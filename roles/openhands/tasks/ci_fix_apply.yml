@@ -1,0 +1,207 @@
+---
+# Create or update the CI-fix automations through the automation service API
+# on this host (openhands-automation: GET and PATCH under /v1, create through
+# POST /v1/preset/prompt). Check mode reads and plans but writes nothing.
+
+- name: Read the backend key for the automation API
+  ansible.builtin.slurp:
+    src: "{{ openhands_backend_key_file }}"
+  register: _openhands_ci_fix_key
+  no_log: true
+
+- name: Resolve the CI-fix agent profiles
+  ansible.builtin.include_tasks: ci_fix_profiles.yml
+
+- name: Scope profile secrets, store the Vikunja task secrets and its event source
+  ansible.builtin.include_tasks: vikunja_task.yml
+  when: openhands_vikunja_task_enabled | bool
+
+- name: Build the CI-fix automation bodies
+  ansible.builtin.include_tasks: ci_fix_bodies.yml
+
+- name: List the existing automations
+  ansible.builtin.uri:
+    url: "{{ _openhands_ci_fix_api }}?limit=100"
+    method: GET
+    headers:
+      X-Session-API-Key: "{{ _openhands_ci_fix_key.content | b64decode | trim }}"
+    return_content: true
+    status_code: 200
+  register: _openhands_ci_fix_list
+  check_mode: false
+  changed_when: false
+  no_log: true
+
+- name: Record the existing automations
+  ansible.builtin.set_fact:
+    _openhands_ci_fix_existing: "{{ _openhands_ci_fix_list.json.automations | default([]) }}"
+
+- name: Plan the CI-fix automation writes
+  ansible.builtin.include_tasks: ci_fix_plan.yml
+
+- name: Report the CI-fix automation plan
+  ansible.builtin.debug:
+    msg: >-
+      {{ (_openhands_ci_fix_plan | map(attribute='name')
+          | zip(_openhands_ci_fix_plan | map(attribute='action')) | list)
+         if not ansible_check_mode else _openhands_ci_fix_plan }}
+
+- name: Create the missing CI-fix automations
+  ansible.builtin.uri:
+    url: "{{ _openhands_ci_fix_api }}/preset/prompt"
+    method: POST
+    headers:
+      X-Session-API-Key: "{{ _openhands_ci_fix_key.content | b64decode | trim }}"
+    body_format: json
+    # The prompt preset rejects unknown fields, so tags follow in a PATCH.
+    body: "{{ item.changes | dict2items | rejectattr('key', 'equalto', 'tags') | items2dict }}"
+    status_code: 201
+  loop: "{{ _openhands_ci_fix_plan | selectattr('action', 'equalto', 'create') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: _openhands_ci_fix_created
+  changed_when: true
+  # A refusal is reported below with the service's own reason, which no_log would hide here.
+  failed_when: false
+  when: not ansible_check_mode
+  no_log: true
+
+- name: Tag the created CI-fix automations
+  ansible.builtin.uri:
+    url: "{{ _openhands_ci_fix_api }}/{{ item.json.id }}"
+    method: PATCH
+    headers:
+      X-Session-API-Key: "{{ _openhands_ci_fix_key.content | b64decode | trim }}"
+    body_format: json
+    body:
+      tags: "{{ item.item.changes.tags }}"
+    status_code: 200
+  loop: "{{ _openhands_ci_fix_created.results | default([]) | selectattr('status', 'equalto', 201) | list }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  changed_when: true
+  when: not ansible_check_mode
+  no_log: true
+
+- name: Fail on each automation the service refused to create, with its reason
+  ansible.builtin.fail:
+    msg: >-
+      {{ _refused | map(attribute='item.name')
+         | zip(_refused | map(attribute='json.detail', default='no detail')) | list }}
+  vars:
+    _refused: "{{ _openhands_ci_fix_created.results | default([]) | rejectattr('status', 'equalto', 201) | list }}"
+  when:
+    - not ansible_check_mode
+    - _refused | length > 0
+
+- name: Update the drifted CI-fix automations
+  ansible.builtin.uri:
+    url: "{{ _openhands_ci_fix_api }}/{{ item.id }}"
+    method: PATCH
+    headers:
+      X-Session-API-Key: "{{ _openhands_ci_fix_key.content | b64decode | trim }}"
+    body_format: json
+    body: "{{ item.changes }}"
+    status_code: 200
+  loop: "{{ _openhands_ci_fix_plan | selectattr('action', 'equalto', 'update') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  changed_when: true
+  when: not ansible_check_mode
+  no_log: true
+
+# Dispatch: each automation named in openhands_automation_dispatch runs once per
+# converge through POST /v1/{id}/dispatch, and the converge waits for that run to end.
+- name: Read back the automations after the load
+  ansible.builtin.uri:
+    url: "{{ _openhands_ci_fix_api }}?limit=100"
+    method: GET
+    headers:
+      X-Session-API-Key: "{{ _openhands_ci_fix_key.content | b64decode | trim }}"
+    return_content: true
+    status_code: 200
+  register: _openhands_dispatch_list
+  changed_when: false
+  when:
+    - not ansible_check_mode
+    - openhands_automation_dispatch | length > 0
+  no_log: true
+
+- name: Report the automations named for dispatch
+  ansible.builtin.debug:
+    msg: >-
+      {{ _openhands_dispatch_targets
+         | map('dict2items') | map('selectattr', 'key', 'in', ['name', 'enabled', 'state', 'trigger', 'id'])
+         | map('items2dict') | list }}
+  vars:
+    _openhands_dispatch_targets: >-
+      {{ _openhands_dispatch_list.json.automations | default([])
+         | selectattr('name', 'in', openhands_automation_dispatch) | list }}
+  when:
+    - not ansible_check_mode
+    - openhands_automation_dispatch | length > 0
+
+- name: Dispatch each named automation once
+  ansible.builtin.uri:
+    url: "{{ _openhands_ci_fix_api }}/{{ item.id }}/dispatch"
+    method: POST
+    headers:
+      X-Session-API-Key: "{{ _openhands_ci_fix_key.content | b64decode | trim }}"
+    status_code: 201
+  loop: >-
+    {{ _openhands_dispatch_list.json.automations | default([])
+       | selectattr('name', 'in', openhands_automation_dispatch) | list }}
+  loop_control:
+    label: "{{ item.name }}"
+  register: _openhands_dispatched
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - openhands_automation_dispatch | length > 0
+  no_log: true
+
+- name: Wait for each dispatched run to end
+  ansible.builtin.uri:
+    url: "{{ _openhands_ci_fix_api }}/{{ item.json.automation_id }}/runs?limit=20"
+    method: GET
+    headers:
+      X-Session-API-Key: "{{ _openhands_ci_fix_key.content | b64decode | trim }}"
+    return_content: true
+    status_code: 200
+  loop: "{{ _openhands_dispatched.results | default([]) | selectattr('json', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  register: _openhands_dispatch_runs
+  until: >-
+    (_openhands_dispatch_runs.json.runs | default([]) | selectattr('id', 'equalto', item.json.id)
+     | map(attribute='status') | first | default('PENDING')) not in ['PENDING', 'RUNNING']
+  retries: "{{ (openhands_automation_dispatch_timeout | int / 30) | round(0, 'ceil') | int }}"
+  delay: 30
+  changed_when: false
+  when: not ansible_check_mode
+  no_log: true
+
+- name: Report each dispatched run's end state
+  ansible.builtin.debug:
+    msg: >-
+      {{ item.json.runs | selectattr('id', 'equalto', item.item.json.id) | first
+         | dict2items | selectattr('key', 'in', ['id', 'automation_id', 'status', 'error_detail', 'status_detail',
+                                                  'conversation_id', 'started_at', 'completed_at', 'resolved_runtime'])
+         | items2dict }}
+  loop: "{{ _openhands_dispatch_runs.results | default([]) | selectattr('json', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.item.item.name }}"
+  when: not ansible_check_mode
+
+- name: Fail when a dispatched run did not complete
+  ansible.builtin.assert:
+    that:
+      - (item.json.runs | selectattr('id', 'equalto', item.item.json.id) | first).status == 'COMPLETED'
+    fail_msg: "{{ item.item.item.name }} did not complete"
+    quiet: true
+  loop: "{{ _openhands_dispatch_runs.results | default([]) | selectattr('json', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.item.item.name }}"
+  when: not ansible_check_mode
+  # A failed item prints the whole loop item, request headers included; the report above shows each run's end state.
+  no_log: true

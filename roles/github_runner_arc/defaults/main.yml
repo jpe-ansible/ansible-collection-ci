@@ -1,0 +1,109 @@
+---
+# =============================================================================
+# Actions Runner Controller (gha-runner-scale-set) configuration.
+#
+# Disabled by default. Inventory host variables enable it on selected hosts.
+# =============================================================================
+github_runner_arc_enabled: false
+
+# Reuse the organization, group, and label values from the systemd runner
+# fleet so workflow `runs-on` values can match both fleets.
+github_runner_arc_org: "{{ github_runner_org | default('', true) }}"
+github_runner_arc_enterprise_name: "{{ github_runner_enterprise_name | default('', true) }}"
+github_runner_arc_config_url: >-
+  {{ ('https://github.com/enterprises/' ~ github_runner_arc_enterprise_name)
+     if github_runner_arc_enterprise_name | length > 0
+     else ('https://github.com/' ~ github_runner_arc_org) }}
+github_runner_arc_group: "{{ github_runner_group | default('', true) }}"
+github_runner_arc_labels: "{{ github_runner_labels | default('self-hosted,Linux,X64,proxmox') }}"
+
+# ---------------------------------------------------------------------------
+# k3s (single-node; xanmanning.k3s Galaxy role, pinned in requirements.yml).
+#
+# The github_runner data_disk.yml task mounts the data disk. This role checks
+# that its configured data directory resolves to a non-root filesystem before
+# using it, so a missing mount does not fill the boot disk.
+# ---------------------------------------------------------------------------
+github_runner_arc_data_dir: /var/lib/docker/k3s
+# renovate: datasource=github-releases depName=k3s-io/k3s
+github_runner_arc_k3s_version: "v1.37.2+k3s1"
+# Helm CLI is not part of the k3s role; installed from the official static
+# release (get.helm.sh), pinned and checksum-verified.
+github_runner_arc_helm_version: "v4.3.0"
+# Kubelet's own rotation for /var/log/containers/*.log, the file
+# syslog_forwarder tails (inventory/group_vars/docker_vms.yml). No
+# tmpfiles/logrotate rule needed — kubelet manages this natively.
+github_runner_arc_container_log_max_size: "10Mi"
+github_runner_arc_container_log_max_files: 5
+
+# ---------------------------------------------------------------------------
+# ARC Helm charts (OCI, GitHub-published). Both charts release together under
+# the same version tag.
+# ---------------------------------------------------------------------------
+github_runner_arc_chart_oci_registry: oci://ghcr.io/actions/actions-runner-controller-charts
+github_runner_arc_chart_version: "0.14.2"
+github_runner_arc_controller_release_name: arc-controller
+github_runner_arc_controller_namespace: arc-systems
+github_runner_arc_scale_set_release_name: arc-runner-set
+# Default name for the ARC scale set. GitHub also adds the implicit
+# "self-hosted" label to every self-hosted runner.
+github_runner_arc_scale_set_name: arc-runner-set
+github_runner_arc_scale_set_namespace: arc-runners
+github_runner_arc_secret_name: github-runner-arc-app
+
+# ---------------------------------------------------------------------------
+# Metrics. Enabling both addrs turns metrics on for the controller-manager AND
+# every listener it manages (a single flag on the controller chart, not
+# per-scale-set) — see gha-runner-scale-set-controller's own values.yaml.
+# Only the listener's port is exposed outside the cluster: it carries the
+# native queue-time signal (gha_job_startup_duration_seconds,
+# gha_assigned_jobs, gha_started_jobs_total, gha_completed_jobs_total) the
+# estate's Prometheus scrapes. No Service is created for the
+# controller-manager's own metrics — cluster-internal only.
+# ---------------------------------------------------------------------------
+github_runner_arc_metrics_addr: ":8080"
+github_runner_arc_metrics_port: 8080
+github_runner_arc_listener_metrics_service_name: arc-listener-metrics
+# Fixed so the estate's Prometheus can target it by node port without a
+# service-discovery hop into the k3s cluster. Never a literal host address —
+# the scrape target is this port on whichever host has the flag enabled.
+github_runner_arc_listener_metrics_node_port: 30880
+
+# ---------------------------------------------------------------------------
+# Default runner count and resource bounds for the ARC scale set. Memory,
+# not CPU, is the bound on the runner hosts. The scheduler admits pods by
+# memory request, so the sum of every scale set's max_runners times its memory
+# request stays inside the host's memory minus the reserve; a limit above the
+# request is burst room that all pods cannot use at once.
+# ---------------------------------------------------------------------------
+github_runner_arc_min_runners: 1
+github_runner_arc_max_runners: 3
+github_runner_arc_runner_cpu_request: "1"
+github_runner_arc_runner_memory_request: "3Gi"
+github_runner_arc_runner_cpu_limit: "2"
+github_runner_arc_runner_memory_limit: "4Gi"
+github_runner_arc_scale_sets:
+  - name: "{{ github_runner_arc_scale_set_name }}"
+    release_name: "{{ github_runner_arc_scale_set_release_name }}"
+    group: "{{ github_runner_arc_group }}"
+    labels: "{{ github_runner_arc_labels }}"
+    min_runners: "{{ github_runner_arc_min_runners }}"
+    max_runners: "{{ github_runner_arc_max_runners }}"
+# Directory reserved for dind sidecar storage; no task in this role reads it.
+github_runner_arc_dind_storage_path: "{{ github_runner_arc_data_dir }}/dind-storage"
+
+# ---------------------------------------------------------------------------
+# Organization mode reads the dedicated ARC GitHub App fields from OpenBao at
+# secret/{{ github_runner_arc_app_secret_path }}. The App is dedicated to ARC
+# and holds one permission, self-hosted runners: its key sits in a namespace
+# beside privileged dind pods, so it must not be a key that can write to
+# repositories. Enterprise mode reads the access token from
+# github_runner_arc_token_env_file.
+# ---------------------------------------------------------------------------
+github_runner_arc_app_secret_path: apps/github-runner-arc
+github_runner_arc_token_env_file: "{{ github_runner_token_env_file | default('', true) }}"
+github_runner_arc_app_id: "{{ bao_apps_secrets.github_runner_arc_app_id | default('', true) }}"
+github_runner_arc_installation_id: >-
+  {{ bao_apps_secrets.github_runner_arc_installation_id | default('', true) }}
+github_runner_arc_app_private_key: >-
+  {{ bao_apps_secrets.github_runner_arc_app_private_key | default('', true) }}

@@ -1,0 +1,44 @@
+---
+namespace: jpe_ansible
+name: ci
+version: 0.0.0  # x-release-please-version
+readme: README.md
+authors:
+  - jpe-ansible
+description: Ansible collection for CI runners, agent sandboxes and build caches.
+license:
+  - Apache-2.0
+# Exact versions are pinned in requirements.yml, which Renovate maintains.
+dependencies:
+  ansible.posix: "*"
+  community.docker: "*"
+  community.general: "*"
+  kubernetes.core: "*"
+tags:
+  - ansible
+  - infrastructure
+repository: https://github.com/jpe-ansible/ansible-collection-ci
+issues: https://github.com/jpe-ansible/ansible-collection-ci/issues
+build_ignore:
+  - "*.tar.gz"
+  - .DS_Store
+  - .token-limits.yaml
+  - .gitleaksignore
+  - .worktrees
+  - .direnv
+  - .github
+  - .envrc
+  - .ansible
+  - .ansible-lint
+  - .yamllint
+  - .markdownlint-cli2.yaml
+  - .pre-commit-config.yaml
+  - .readme-validator.yaml
+  - .release-please-manifest.json
+  - release-please-config.json
+  - renovate.json
+  - flake.nix
+  - flake.lock
+  - molecule
+  - tests
+  - docs

@@ -1,0 +1,228 @@
+---
+# OpenHands role defaults: the Agent Canvas install and its launcher unit, and
+# the identities and limits it runs under.
+
+# Pinned upstream release versions. Agent Canvas, the agent server and the
+# automation server each release independently; both Python services install
+# through the site's PyPI cache and the services' own venv.
+openhands_canvas_version: "1.46.0"
+# The first Agent Canvas install pulls its whole package tree through the npm cache,
+# which can run past the repo-wide 240 s task_timeout; this task alone gets more.
+openhands_canvas_install_timeout: 900
+openhands_agent_server_version: "1.64.1"
+openhands_automation_version: "1.36.0"
+
+# Node.js runtime the Canvas install uses, pinned and checksum-verified per
+# architecture the same way verdaccio_cache pins its runtime. The major must
+# match openhands_node_version; bump both together by hand, like verdaccio_cache.
+openhands_node_major: 24
+openhands_node_version: "24.18.0"
+openhands_node_arch: >-
+  {{ {'x86_64': 'x64', 'aarch64': 'arm64'}[ansible_architecture] }}
+openhands_node_sha256: >-
+  {{ {'x64': '55aa7153f9d88f28d765fcdad5ae6945b5c0f98a36881703817e4c450fa76742',
+      'arm64': '58c9520501f6ae2b52d5b210444e24b9d0c029a58c5011b797bc1fe7105886f6'}[openhands_node_arch] }}
+# Through the site's raw cache, never from nodejs.org directly.
+openhands_node_archive_url: >-
+  {{ openhands_raw_cache_url.rstrip('/') ~ '/nodejs_dist/dist/v' ~ openhands_node_version ~ '/node-v'
+     ~ openhands_node_version ~ '-linux-' ~ openhands_node_arch ~ '.tar.xz' }}
+openhands_node_dir: >-
+  {{ openhands_install_dir }}/node-v{{ openhands_node_version }}-linux-{{ openhands_node_arch }}
+
+# uv, installed with pip so the Canvas launcher's uvx calls resolve. Renovate
+# keeps this pin current.
+# renovate: datasource=pypi depName=uv
+openhands_uv_version: "0.13.12"
+# Seconds uv waits on one cache request during the services install.
+openhands_uv_http_timeout: 300
+# Requirements uv holds the services' dependencies to, in the install and the launcher's
+# uvx calls. shortcut: cryptography 51 rejects the Fernet key openhands-sdk 1.64.1
+# derives; drop the bound with the move to openhands-sdk 1.66.0, which derives it url-safe.
+openhands_uv_constraints: ["cryptography<51"]
+openhands_uv_constraints_file: "{{ openhands_install_dir }}/uv-constraints.txt"
+# OTLP/HTTP trace ingest for the launcher's services. The automation service
+# exports one callback span per finished run; empty turns tracing off.
+openhands_otel_traces_endpoint: >-
+  {{ ('https://otel.' ~ ingress_domain ~ '/v1/traces')
+     if (ingress_domain | default('', true) | length > 0) else '' }}
+
+# Agent server 1.64.1 requires Python 3.12 or newer.
+openhands_services_python_version: "3.12"
+openhands_python_install_dir: "{{ openhands_install_dir }}/python"
+
+# Program files for the install; state stays under openhands_state_dir.
+openhands_install_dir: /opt/openhands
+openhands_canvas_dir: "{{ openhands_install_dir }}/canvas"
+openhands_uv_venv: "{{ openhands_install_dir }}/uv"
+# uv reads $HOME/.config/uv/uv.toml, and the service user's home is the state
+# directory.
+openhands_uv_config_dir: "{{ openhands_state_dir }}/.config/uv"
+# The agent server and automation install into their own venv, so a uv
+# toolchain upgrade never touches the services' dependency tree.
+openhands_services_venv: "{{ openhands_install_dir }}/services-py312"
+
+# Package and release caches from the published inventory; the first URL wins
+# as with the runner role. All three must be declared; OpenHands never fetches
+# packages or its managed Python directly from a public source.
+openhands_npm_cache_url: >-
+  {{ (tofu_data | default({})).get('cache_proxy_urls', {}).get('npm_cache', [])
+     | first | default('', true) }}
+openhands_pypi_cache_url: >-
+  {{ (tofu_data | default({})).get('cache_proxy_urls', {}).get('pypi_cache', [])
+     | first | default('', true) }}
+# The cache is devpi; its PyPI mirror serves the simple index under this path,
+# not at the server root.
+openhands_pypi_index_url: "{{ openhands_pypi_cache_url | regex_replace('/+$', '') }}/root/pypi/+simple/"
+openhands_raw_cache_url: >-
+  {{ (tofu_data | default({})).get('cache_proxy_urls', {}).get('raw_cache', [])
+     | first | default('', true) }}
+openhands_python_install_mirror: >-
+  {{ openhands_raw_cache_url.rstrip('/')
+     }}/github_releases/astral-sh/python-build-standalone/releases/download
+
+# Port the web frontend will listen on.
+openhands_port: 443
+
+# Port the Agent Canvas launcher binds (--port): the published web port the
+# proxy route forwards plain HTTP to. Its UI, agent server, automation server
+# and ingress all share this one port.
+openhands_canvas_port: "{{ openhands_port }}"
+# Seconds the converge waits for the launcher to listen; its first start is slow.
+openhands_canvas_start_timeout: 300
+# Seconds the converge waits for the agent server the launcher starts, twice at
+# most; both waits must fit inside the Semaphore task limit with the install.
+openhands_agent_server_start_timeout: 480
+# Root-path statuses that count as serving: any 2xx or 3xx, or 401 once the
+# launcher requires its key. The probe never sends the key.
+openhands_canvas_health_statuses: [200, 204, 301, 302, 303, 307, 308, 401]
+
+# Disabled by default; see roles/openhands/README.md.
+openhands_service_enabled: false
+
+# Router (LiteLLM) settings. The LLM profile in the Canvas settings uses the
+# base URL and model alias below, and its key comes from the root-only file
+# named by openhands_router_key_file. No unit reads that file.
+openhands_router_base_url: "https://llm.{{ ingress_domain }}/v1"
+# The OpenHands router key allows only the primary (medium) and large capabilities.
+openhands_router_model: medium
+# Path to a root-only file holding the router key; the launcher key agent renders it.
+openhands_router_key_file: ""
+# Path to a root-only file holding the backend key that --public requires; the
+# launcher key agent renders it.
+openhands_backend_key_file: ""
+
+# Launcher key agent: a per-host OpenBao Agent that logs in with the AppRole
+# mapped in inventory/group_vars/openhands_host.yml and renders both key files
+# from one KV path. Its AppRole secret-zero and store address are mapped there
+# too.
+openhands_store_bin: /usr/bin/bao
+openhands_store_config: /etc/openhands/openhands-secrets-agent.hcl
+openhands_approle_dir: /etc/openhands/approle
+openhands_kv_path: secret/data/apps/openhands
+
+# Service secrets, one file per value, root-owned 0600 under the state
+# directory. The launcher loads secret-key and automation-kv-secret as
+# credentials.
+openhands_secrets_dir: "{{ openhands_state_dir }}/.secrets"
+
+openhands_user: openhands
+# State directory, also the service user's home.
+openhands_state_dir: /var/lib/docker/openhands
+
+# One container per conversation; these cap each conversation container.
+openhands_conversation_memory_limit: 4g
+openhands_conversation_cpus: "2.0"
+openhands_conversation_pids_limit: 512
+# Proxy the Docker CLI's "proxies" config hands to each conversation container
+# as HTTP_PROXY, HTTPS_PROXY and NO_PROXY. Empty gives containers no proxy.
+openhands_conversation_proxy_url: ""
+openhands_conversation_no_proxy: "localhost,127.0.0.1,host.docker.internal"
+openhands_conversation_docker_config_dir: "{{ openhands_state_dir }}/.docker-conversations"
+
+# CI-fix automations (see roles/openhands/README.md). The loader runs only when
+# enabled and the converge environment supplies OPENHANDS_CI_FIX_CONFIG, a JSON
+# object with owners and the agent profile names profile_public and
+# profile_private (plus route_public and route_private, router model aliases,
+# when openhands_ci_fix_profiles_create creates missing profiles).
+openhands_ci_fix_enabled: false
+openhands_ci_fix_profiles_create: false
+openhands_ci_fix_config: "{{ lookup('ansible.builtin.env', 'OPENHANDS_CI_FIX_CONFIG') | default('', true) }}"
+openhands_ci_fix_gate_workflows: ["CI Gate"]
+# false loads only the scheduled automations and leaves out ci-fix-public and ci-fix-private.
+openhands_ci_fix_event_automations_enabled: true
+# Automation names the converge dispatches once and waits on (pass with -e for a one-off run).
+openhands_automation_dispatch: []
+openhands_automation_dispatch_timeout: 2100
+# How far back --tags openhands_automation_status reads the launcher's journal (journalctl --since).
+openhands_automation_status_since: "-3h"
+openhands_ci_fix_event_source: github
+# Automation API base on the host: the Canvas ingress serves the automation
+# service under /api/automation.
+_openhands_ci_fix_api: "http://127.0.0.1:{{ openhands_canvas_port }}/api/automation/v1"
+# Agent server API base on the host (agent and LLM profiles).
+_openhands_agent_api: "http://127.0.0.1:{{ openhands_canvas_port }}/api"
+# Prompt handed to both CI-fix automations, read from the pinned prompt catalog.
+openhands_ci_fix_prompt_file: automation/openhands-ci-fix.md
+
+# Floating major reference for the scheduled automation prompts.
+openhands_prompt_catalog_ref: v1
+# Read through the site's raw cache, never from GitHub directly.
+openhands_prompt_catalog_base: >-
+  {{ openhands_raw_cache_url.rstrip('/') }}/github_raw/jpe-ai-agents/ai-llm-prompts/{{
+  openhands_prompt_catalog_ref }}
+
+# Scheduled automations, loaded with the CI-fix automations and through the same
+# plan. Each entry: name, schedule (cron, UTC; never on :00, :15, :30 or :45),
+# profile (the config key whose agent profile runs it: profile_public or
+# profile_private), prompt_file (a path in the prompt catalog; the role appends
+# the configured owners as the last line), and optional enabled (applied on
+# create only) and timeout (seconds).
+openhands_scheduled_automations:
+  - name: repo-fit-audit
+    schedule: "23 5 * * 1"
+    profile: profile_public
+    enabled: true
+    timeout: 1800
+    prompt_file: automation/openhands-repo-fit-audit.md
+
+# Vikunja task to pull request: one event automation that runs prompt_file on a
+# signed Vikunja project webhook. Off unless the inventory turns it on. The
+# profile is created on its route like the CI-fix profiles, and its secret_refs
+# limit it to the four secrets below; every other configured profile gets none.
+openhands_vikunja_task_enabled: false
+openhands_vikunja_task_name: vikunja-task-to-pr
+openhands_vikunja_task_profile: vikunja-task
+openhands_vikunja_task_route: medium
+# Agent and LLM profiles deleted from the agent server on each converge. The
+# forced-failure check names forced-failure-probe as its Vikunja task profile,
+# so the next plain converge removes it.
+openhands_profiles_absent: [forced-failure-probe]
+# Set true for one run (-e) when the agent server cannot decrypt its stores with the
+# current secret key: the role sets them aside and stores every value again.
+openhands_secrets_store_reset: false
+openhands_vikunja_task_prompt_file: automation/openhands-vikunja-ticket-to-pr.md
+# Seconds; the automation API refuses a timeout above 1800.
+openhands_vikunja_task_timeout: 1800
+# Event source on the automation service. Vikunja signs each body with
+# HMAC-SHA256 (hex) in X-Vikunja-Signature, using openhands_webhook_secret from
+# openhands_kv_path, the signing secret this host shares with that webhook.
+openhands_vikunja_task_event_source: vikunja
+openhands_vikunja_task_webhook_secret_file: /etc/openhands/vikunja-task-webhook.secret
+# The pilot installation token from the OpenHands GitHub App mount lasts an hour. The key agent
+# mints a new one on each render and stores it in the agent server as GITHUB_TOKEN, so a run
+# always starts with a current token.
+openhands_vikunja_task_github_token_path: github-openhands/token/openhands-pilot
+openhands_vikunja_task_github_secret_file: /etc/openhands/vikunja-task-github-secret.json
+openhands_vikunja_task_project_id: 0
+# Vikunja adds labels after it creates a task, so only an update carries the openhands label.
+openhands_vikunja_task_event: task.updated
+# Repositories each run may change, handed to it as OPENHANDS_REPO_ALLOWLIST.
+openhands_vikunja_task_repo_allowlist: ""
+# The secret names the Vikunja task prompt reads; vikunja_task.yml stores one
+# value for each. A run reaches the tracker only through the clerk on the
+# router, with the router base URL and the OpenHands router key.
+_openhands_vikunja_task_secret_names: [LLM_ROUTER_URL, LLM_ROUTER_KEY, OPENHANDS_REPO_ALLOWLIST, GITHUB_TOKEN]
+# Credential files the key agent does not render; the converge removes them.
+_openhands_vikunja_task_unrendered_files:
+  - /etc/openhands/vikunja-task-github.token
+  - /etc/openhands/vikunja-task-vikunja.token

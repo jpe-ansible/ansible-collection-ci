@@ -1,0 +1,41 @@
+---
+# Zot OCI registry role defaults
+
+# Pinned upstream release. Bump deliberately; see project-zot/zot releases.
+# renovate: datasource=github-releases depName=project-zot/zot
+zot_registry_version: v2.1.23
+
+# Service configuration
+zot_registry_port: 5000
+zot_registry_bind_address: "0.0.0.0"
+
+# Filesystem layout
+zot_registry_install_dir: /usr/local/bin
+zot_registry_storage_dir: /opt/zot/storage
+zot_registry_config_dir: /etc/zot
+
+# System user
+zot_registry_user: zot
+zot_registry_group: zot
+
+# Binary download (GitHub release asset). The linux-amd64 build is a static
+# binary; the release's checksums.sha256.txt carries its sha256.
+zot_registry_binary_name: zot-linux-amd64
+zot_registry_binary_url: >-
+  https://github.com/project-zot/zot/releases/download/{{ zot_registry_version }}/{{ zot_registry_binary_name }}
+zot_registry_checksums_url: >-
+  https://github.com/project-zot/zot/releases/download/{{ zot_registry_version }}/checksums.sha256.txt
+
+# Logging
+zot_registry_log_level: info
+
+# Pull-through cache upstreams. Each entry becomes one sync registry with
+# onDemand caching enabled. docker.io must use on-demand only (Docker Hub
+# rate-limits pulls and has no catalog listing, so polled mirroring is unsafe).
+zot_registry_upstream_registries:
+  - name: docker.io
+    url: https://registry-1.docker.io
+  - name: ghcr.io
+    url: https://ghcr.io
+  - name: quay.io
+    url: https://quay.io

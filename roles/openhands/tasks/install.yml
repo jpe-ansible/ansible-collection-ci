@@ -1,0 +1,155 @@
+---
+# Agent Canvas and its runtimes. Node.js and uv are pinned in
+# defaults/main.yml; every package fetch goes through the site's package
+# caches and none through the public registries. Services are configured in
+# services.yml.
+
+- name: Require the package caches be declared
+  ansible.builtin.assert:
+    that:
+      - openhands_npm_cache_url | length > 0
+      - openhands_pypi_cache_url | length > 0
+      - openhands_raw_cache_url | length > 0
+    fail_msg: >-
+      The published inventory must declare npm_cache, pypi_cache, and
+      raw_cache URLs. OpenHands installs packages and its managed Python only
+      through the self-hosted caches and never fetches from a public source.
+
+- name: Install the Agent Canvas runtime prerequisites
+  # tmux backs the agent server's BashEventService terminal chains.
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - python3-venv
+      - tmux
+      - xz-utils
+    state: present
+    update_cache: true
+  register: openhands_install_packages
+
+- name: Create the Agent Canvas install directory
+  ansible.builtin.file:
+    path: "{{ openhands_install_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  register: openhands_install_dir_result
+
+# Under --check a first pass only previews the apt task above, so xz-utils is
+# not really present and the unpack is skipped. When the install directory is
+# only previewed too, the download has nowhere to land, so the runtime is skipped.
+- name: Install the pinned Node.js runtime
+  ansible.builtin.include_role:
+    name: jpe_ansible.ci.verdaccio_cache
+    tasks_from: node_runtime
+  vars:
+    verdaccio_cache_node_runtime_archive_url: "{{ openhands_node_archive_url }}"
+    verdaccio_cache_node_runtime_archive: >-
+      {{ openhands_install_dir }}/node-v{{ openhands_node_version }}-linux-{{ openhands_node_arch }}.tar.xz
+    verdaccio_cache_node_runtime_sha256: "{{ openhands_node_sha256 }}"
+    verdaccio_cache_node_runtime_install_root: "{{ openhands_install_dir }}"
+    verdaccio_cache_node_runtime_dir: "{{ openhands_node_dir }}"
+    verdaccio_cache_node_runtime_skip_unpack: "{{ ansible_check_mode and openhands_install_packages is changed }}"
+  when: not (ansible_check_mode and openhands_install_dir_result is changed)
+
+- name: Read the installed Agent Canvas release
+  ansible.builtin.command:
+    argv:
+      - "{{ openhands_node_dir }}/bin/npm"
+      - ls
+      - --global
+      - --prefix
+      - "{{ openhands_canvas_dir }}"
+      - --depth
+      - "0"
+      - "@openhands/agent-canvas"
+  register: openhands_canvas_installed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  environment:
+    PATH: "{{ openhands_node_dir }}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+- name: Install Agent Canvas through the npm cache
+  ansible.builtin.command:
+    argv:
+      - "{{ openhands_node_dir }}/bin/npm"
+      - install
+      - --global
+      - --prefix
+      - "{{ openhands_canvas_dir }}"
+      - --no-audit
+      - --no-fund
+      - "--registry={{ openhands_npm_cache_url }}"
+      - "@openhands/agent-canvas@{{ openhands_canvas_version }}"
+  timeout: "{{ openhands_canvas_install_timeout }}"
+  vars:
+    _canvas_installed_version: >-
+      {{ openhands_canvas_installed.stdout | default('', true)
+         | regex_search('@openhands/agent-canvas@([0-9][0-9.]*)', '\1')
+         | default([''], true) | first }}
+  # Reinstalled only when the installed release is not exactly the pin; npm
+  # ls prints the package line when it is present and exits non-zero (and
+  # empty) when it is not.
+  when: _canvas_installed_version != openhands_canvas_version
+  changed_when: true
+  environment:
+    PATH: "{{ openhands_node_dir }}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+- name: Create the uv virtualenv
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -m
+      - venv
+      - "{{ openhands_uv_venv }}"
+  args:
+    creates: "{{ openhands_uv_venv }}/bin/python"
+  when: not (ansible_check_mode and openhands_install_packages is changed)
+
+- name: Install uv through the PyPI cache
+  ansible.builtin.pip:
+    name: "uv=={{ openhands_uv_version }}"
+    virtualenv: "{{ openhands_uv_venv }}"
+    state: present
+    # The cache may be served over plain HTTP; pip ignores such an index unless its host is trusted.
+    extra_args: >-
+      --index-url {{ openhands_pypi_index_url }}
+      --trusted-host {{ openhands_pypi_cache_url | urlsplit('hostname') }}
+
+- name: Expose uv and uvx on the default PATH
+  ansible.builtin.file:
+    src: "{{ openhands_uv_venv }}/bin/{{ item }}"
+    dest: "/usr/local/bin/{{ item }}"
+    state: link
+    force: true
+  loop:
+    - uv
+    - uvx
+
+- name: Create the uv configuration directory for the service user
+  ansible.builtin.file:
+    path: "{{ openhands_uv_config_dir }}"
+    state: directory
+    owner: "{{ openhands_user }}"
+    group: "{{ openhands_user }}"
+    mode: "0750"
+
+- name: Point the service user's uv default index at the PyPI cache
+  # uv reads $XDG_CONFIG_HOME/uv/uv.toml, which defaults to this path under
+  # the user's home; the state directory is that home. The Canvas launcher's
+  # uvx calls inherit it and fetch through the cache.
+  ansible.builtin.copy:
+    dest: "{{ openhands_uv_config_dir }}/uv.toml"
+    owner: "{{ openhands_user }}"
+    group: "{{ openhands_user }}"
+    mode: "0640"
+    content: |
+      # Managed by ansible-proxmox-apps (role: openhands).
+      # uvx fetches a managed CPython when the host has none the launcher accepts.
+      python-install-mirror = "{{ openhands_python_install_mirror }}"
+
+      [[index]]
+      url = "{{ openhands_pypi_index_url }}"
+      default = true
