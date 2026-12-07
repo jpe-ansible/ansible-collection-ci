@@ -1,0 +1,130 @@
+{{ ansible_managed | comment }}
+# One systemd instance per pooled runner: github-runner@1 .. @{{ github_runner_replicas }}.
+#
+# WHY NOT docker compose, WHICH THIS REPLACED:
+# the compose service set EPHEMERAL=true with `restart: unless-stopped`. A
+# restart policy restarts the SAME container, so its writable layer was never
+# discarded -- EPHEMERAL gives a fresh REGISTRATION, not a fresh FILESYSTEM.
+# Every job's checkout, tool cache and build output accumulated in one layer
+# for the container's whole life. Measured before this change: 54GB, 17.8GB and
+# 14.7GB in three containers on one host, which filled a 99G boot disk to 0
+# bytes free and took the guest down -- sshd included. `docker system df`
+# reported 99% of container space as reclaimable, which is what "nothing ever
+# resets this" looks like from the outside.
+#
+# `docker run --rm` discards the writable layer when the container exits, and
+# an ephemeral runner exits after exactly one job. That makes disk growth
+# bounded by a single job rather than by uptime, with no cleanup timer to fail
+# silently. systemd's Restart= supplies the next container.
+
+[Unit]
+Description=Ephemeral GitHub Actions runner %i
+After=docker.service
+# Wants=, not Requires=: with Requires=, a dependency whose start job fails or
+# times out once (a slow boot) fails this unit's start job with result
+# `dependency`. That job never ran ExecStart, so Restart= never applies and the
+# unit stays inactive until someone starts it. With Wants= the start proceeds,
+# `docker run` fails while the daemon is down, and Restart=always retries it.
+Wants=docker.service
+# A runner is worthless without the daemon; do not spin restarting if it dies.
+PartOf=docker.service
+# The registration token is minted by the agent, not by Ansible. Ordering alone
+# is not enough -- see the ExecStartPre wait below.
+After=openbao-github-runner-agent.service
+Wants=openbao-github-runner-agent.service
+
+[Service]
+Type=exec
+# A prior container of this name can survive an ungraceful stop (SIGKILL, host
+# reset), and `docker run --name` then fails with a name conflict forever.
+# `-` so a clean start is not a failure.
+ExecStartPre=-/usr/bin/docker rm -f {{ github_runner_container_prefix }}-%i
+# Wants= and After= only guarantee the agent PROCESS started, not that it has
+# authenticated and rendered a token yet, so on a cold boot this unit can reach
+# `docker run` with the file still absent and register with an empty token.
+#
+# This waits on the observable condition (a non-empty token file), not on a
+# guessed interval, and gives up loudly rather than starting a runner that
+# cannot register. A timeout here exits 124 and fails the unit; the thing to
+# look at is `systemctl status openbao-github-runner-agent`.
+#
+# `timeout` rather than a counting loop on purpose: systemd expands $VAR in
+# command lines itself, so a shell variable would need escaping as $$VAR and
+# silently becomes the empty string if that is ever forgotten. This form
+# contains no dollar sign to get wrong.
+#
+# Only the registration token is waited for. The e2e env file is deliberately
+# NOT a start condition: it feeds one test suite, and a store path that suite
+# cannot read must fail that suite, never keep every PR's CI runner from
+# starting. Ansible pre-creates it empty so --env-file always has a file.
+ExecStartPre=/usr/bin/timeout 60 /bin/sh -c 'until [ -s {{ github_runner_unit_token_env_file | default(github_runner_token_env_file) }} ]; do sleep 1; done'
+# RUNNER_NAME_PREFIX below, never RUNNER_NAME. The image appends a random
+# suffix to a prefix, but an explicit RUNNER_NAME is used verbatim -- and a
+# FIXED name is unusable for an EPHEMERAL runner. GitHub tears down the
+# registration after every job and releases the listener session a minute or
+# two later, asynchronously. The replacement container starts in RestartSec and
+# re-registers the same name while the outgoing session is still held, so it
+# gets `A session for this runner already exists` -> Conflict, retries for
+# ~2 minutes, then exits when the server garbage-collects the registration
+# underneath it. systemd starts another one straight into the same race.
+#
+# Each cycle leaves a fresh session draining behind it, so the pool degrades
+# from intermittent to permanently wedged: the runners stay "up" while never
+# reaching `Listening for Jobs`, and every job targeting these labels queues
+# with no runner assigned until GitHub's hard 24h ceiling cancels it.
+#
+# A unique name per incarnation cannot collide -- which is the image's own
+# default, and what the variable was always named for.
+# --log-driver journald (never the json-file default) is what makes this
+# container's stdout/stderr -- Runner.Listener's job-assignment log and every
+# job step's own output -- reach the host journal, which syslog_forwarder
+# already ships to Cribl/Splunk for this host. The tag carries the pooled
+# instance id (%i) into CONTAINER_TAG/SYSLOG_IDENTIFIER so a job's output can
+# be found by runner slot without a separate per-container log store; deleting
+# the container (--rm above) never deletes what already left it.
+#
+# The _diag bind mount does the same job for Runner.Listener/Runner.Worker's
+# own log FILES, which carry more detail than what either process writes to
+# stdout. The host-side directory is per-slot (%i) on the same data disk
+# github_runner_data_paths already keeps off the boot disk, and
+# tasks/main.yml creates it every converge. syslog_forwarder's imfile input
+# (inventory/group_vars/docker_vms.yml) tails it into the same journald ->
+# Splunk path as everything else on this host -- no new mount, index, or
+# reaper; the files just outlive the container that wrote them.
+# Host mounts come per slot from runner-mounts.env.j2: none on a review slot.
+EnvironmentFile={{ github_runner_unit_env_file | default(github_runner_env_file) }}-%i.mounts
+ExecStart=/usr/bin/docker run \
+    --rm \
+    --name {{ github_runner_container_prefix }}-%i \
+    --log-driver journald \
+    --log-opt tag={{ github_runner_container_prefix }}-%i \
+    $RUNNER_HOST_MOUNTS \
+    --user {{ github_runner_container_user }} \
+    --security-opt {{ (github_runner_container_seccomp_option | trim)
+                       or undef(hint='github_runner_container_seccomp_option must name a seccomp profile') }} \
+    --env-file {{ github_runner_unit_env_file | default(github_runner_env_file) }}-%i \
+    --env-file {{ github_runner_unit_token_env_file | default(github_runner_token_env_file) }} \
+    --env-file {{ github_runner_e2e_env_file }} \
+    --volume {{ github_runner_inventory_file }}:{{ github_runner_inventory_mount }}:ro \
+    --cpus {{ github_runner_cpu_limit }} \
+    --memory {{ github_runner_memory_limit }} \
+    --network {{ github_runner_network }} \
+    --env RUNNER_NAME_PREFIX={{ github_runner_name_prefix }}-%i \
+    {{ github_runner_image }}
+# `docker run` forwards the container's exit status. An ephemeral runner exits
+# NON-ZERO after a completed job (observed: status=1/FAILURE immediately after
+# `Job ... completed with result: Succeeded`), so `always` -- not `on-failure`
+# -- is what starts the next one. The exit code carries no signal here; do not
+# gate the restart on it.
+Restart=always
+# Only crash-loop protection. It is deliberately NOT the mechanism that avoids
+# a session collision -- the unique runner name above is. Do not tune this to
+# "wait out" a session; that trades throughput for a race it cannot close.
+RestartSec=10s
+# Stop means stop: without this, systemd's SIGTERM reaches `docker run` but the
+# container can outlive it and hold the runner registration.
+ExecStop=/usr/bin/docker stop --time {{ github_runner_stop_timeout }} {{ github_runner_container_prefix }}-%i
+TimeoutStopSec={{ github_runner_stop_timeout + 30 }}
+
+[Install]
+WantedBy=multi-user.target

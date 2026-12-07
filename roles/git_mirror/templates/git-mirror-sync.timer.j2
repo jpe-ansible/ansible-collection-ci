@@ -1,0 +1,12 @@
+{{ ansible_managed | comment }}
+[Unit]
+Description=Refresh read-only Git mirrors every five minutes
+
+[Timer]
+OnBootSec={{ git_mirror_sync_on_boot }}
+OnUnitActiveSec={{ git_mirror_sync_interval }}
+Persistent=true
+Unit=git-mirror-sync.service
+
+[Install]
+WantedBy=timers.target

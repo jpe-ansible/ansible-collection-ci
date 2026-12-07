@@ -1,0 +1,196 @@
+---
+# Hatchet's split control plane runs on each Docker AI guest. Schema migration
+# and first-run seeding complete once before either guest starts its services.
+
+- name: Require the HA replica floor before deploying the control plane
+  ansible.builtin.assert:
+    that:
+      - hatchet_docker_replicas | int >= hatchet_docker_min_replicas | int
+    fail_msg: >-
+      Hatchet's HA contract needs at least {{ hatchet_docker_min_replicas }}
+      {{ hatchet_docker_control_plane_group }} members; found
+      {{ hatchet_docker_replicas }}. Add a docker-ai-tagged guest in
+      tofu-proxmox's deployment, or lower hatchet_docker_min_replicas for a
+      deliberate non-HA deployment.
+    quiet: true
+
+- name: Report Hatchet ingress-pool readiness
+  # tofu-proxmox owns the ingress table; until it publishes the pools this
+  # reports the exact gap instead of failing the converge — the keepalived
+  # role's pre-HA posture. The replica floor above is the hard gate.
+  ansible.builtin.debug:
+    msg: >-
+      Ingress pools behind Traefik — UI/API route 'hatchet':
+      {{ hatchet_docker_ui_ingress_ha_ready | ternary('HA-ready', 'NOT HA-ready') }}
+      ({{ hatchet_docker_ui_ingress_backends | length }} backend(s),
+      health check {{ hatchet_docker_ui_ingress_route.health_check | default(false) | ternary('on', 'off') }});
+      gRPC route 'hatchet-engine':
+      {{ hatchet_docker_engine_ingress_ha_ready | ternary('HA-ready', 'NOT HA-ready') }}
+      ({{ hatchet_docker_engine_ingress_backends | length }} backend(s),
+      health check {{ hatchet_docker_engine_ingress_route.health_check | default(false) | ternary('on', 'off') }}).
+      A route that is not HA-ready needs a `backends` pool listing every
+      docker-ai guest with `health_check: true` in tofu-proxmox's ingress.tf.
+  run_once: true
+  when: not (hatchet_docker_ingress_ha_ready | bool)
+
+- name: Create Hatchet deployment directory
+  ansible.builtin.file:
+    path: "{{ hatchet_docker_data_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Migrate Hatchet PostgreSQL schema
+  community.docker.docker_container:
+    name: hatchet-migrate
+    image: "{{ hatchet_docker_migrate_image }}"
+    env:
+      DATABASE_URL: "{{ hatchet_docker_database_url }}"
+    network_mode: host
+    detach: false
+    cleanup: true
+    state: started
+  run_once: true
+  no_log: true
+  register: hatchet_docker_migrate_result
+  failed_when: false
+
+- name: Report Hatchet migrate result
+  ansible.builtin.include_tasks: oneshot_report.yml
+  vars:
+    hatchet_docker_oneshot_label: hatchet-migrate
+    hatchet_docker_oneshot_result: "{{ hatchet_docker_migrate_result }}"
+
+- name: Seed Hatchet database with shared credentials
+  community.docker.docker_container:
+    name: hatchet-admin-quickstart
+    image: "{{ hatchet_docker_admin_image }}"
+    entrypoint: /hatchet/hatchet-admin
+    command:
+      - quickstart
+      - --skip
+      - certs
+      - --skip
+      - keys
+      - --generated-config-dir
+      - /tmp/hatchet-generated
+    env:
+      DATABASE_URL: "{{ hatchet_docker_database_url }}"
+      SERVER_PORT: "{{ hatchet_docker_api_container_port | string }}"
+      SERVER_URL: "{{ hatchet_docker_server_url }}"
+      SERVER_AUTH_COOKIE_DOMAIN: "{{ hatchet_docker_fqdn }}"
+      SERVER_AUTH_COOKIE_INSECURE: "false"
+      SERVER_GRPC_PORT: "{{ hatchet_docker_grpc_container_port | string }}"
+      SERVER_GRPC_BROADCAST_ADDRESS: "{{ hatchet_docker_engine_broadcast_address }}"
+      SERVER_GRPC_INSECURE: "true"
+      SERVER_MSGQUEUE_KIND: postgres
+      SERVER_MSGQUEUE_PUBSUB_KIND: postgres
+      SERVER_AUTH_COOKIE_SECRETS: "{{ hatchet_docker_server_auth_cookie_secrets }}"
+      SERVER_AUTH_SET_EMAIL_VERIFIED: "true"
+      SERVER_ENCRYPTION_MASTER_KEYSET: "{{ hatchet_docker_server_encryption_master_keyset }}"
+      SERVER_ENCRYPTION_JWT_PRIVATE_KEYSET: "{{ hatchet_docker_server_encryption_jwt_private_keyset }}"
+      SERVER_ENCRYPTION_JWT_PUBLIC_KEYSET: "{{ hatchet_docker_server_encryption_jwt_public_keyset }}"
+      SERVER_ALLOW_SIGNUP: "false"
+      ADMIN_EMAIL: "{{ hatchet_docker_admin_email }}"
+      ADMIN_PASSWORD: "{{ hatchet_docker_admin_password }}"
+      ADMIN_NAME: "{{ hatchet_docker_admin_name }}"
+    network_mode: host
+    detach: false
+    cleanup: true
+    state: started
+  run_once: true
+  no_log: true
+  register: hatchet_docker_seed_result
+  failed_when: false
+
+- name: Report Hatchet seed result
+  ansible.builtin.include_tasks: oneshot_report.yml
+  vars:
+    hatchet_docker_oneshot_label: hatchet-seed
+    hatchet_docker_oneshot_result: "{{ hatchet_docker_seed_result }}"
+
+- name: Render Hatchet docker-compose.yml
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ hatchet_docker_data_dir }}/docker-compose.yml"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  notify: Restart Hatchet
+
+- name: Deploy Hatchet and report the engine log tail on failure
+  block:
+    - name: Deploy Hatchet via Docker Compose
+      community.docker.docker_compose_v2:
+        project_src: "{{ hatchet_docker_data_dir }}"
+        state: present
+        remove_orphans: false
+      register: hatchet_docker_compose_result
+      changed_when: >-
+        (hatchet_docker_compose_result.actions | default([]))
+        | selectattr('status', 'in', ['Creating', 'Recreating', 'Pulling', 'Building'])
+        | list | length > 0
+      no_log: true
+  rescue:
+    - name: Read the Hatchet engine log tail after a failed deploy
+      ansible.builtin.command:
+        cmd: docker compose logs --no-color --tail 40 hatchet-engine
+        chdir: "{{ hatchet_docker_data_dir }}"
+      register: hatchet_docker_engine_logs
+      changed_when: false
+      failed_when: false
+      no_log: true
+
+    # Reuses the one-shot report's masking; status 1 makes it fail the play after printing.
+    - name: Report the Hatchet engine log tail
+      ansible.builtin.include_tasks: oneshot_report.yml
+      vars:
+        hatchet_docker_oneshot_label: hatchet-engine
+        hatchet_docker_oneshot_result:
+          status: 1
+          msg: >-
+            {{ [hatchet_docker_engine_logs.stdout | default(''),
+                hatchet_docker_engine_logs.stderr | default('')] | join('\n') }}
+
+- name: Wait for Hatchet web port to accept TCP connections
+  ansible.builtin.wait_for:
+    host: localhost
+    port: "{{ hatchet_docker_web_port }}"
+    timeout: 220
+  changed_when: false
+
+- name: Wait for Hatchet gRPC port to accept TCP connections
+  ansible.builtin.wait_for:
+    host: localhost
+    port: "{{ hatchet_docker_grpc_port }}"
+    timeout: 220
+  changed_when: false
+
+- name: Wait for Hatchet health port to accept TCP connections
+  ansible.builtin.wait_for:
+    host: localhost
+    port: "{{ hatchet_docker_health_port }}"
+    timeout: 220
+  changed_when: false
+
+- name: Wait for Hatchet dashboard API readiness
+  ansible.builtin.uri:
+    url: "http://localhost:{{ hatchet_docker_web_port }}/api/ready"
+    status_code: 200
+  register: hatchet_docker_api_readiness
+  retries: 44
+  delay: 5
+  until: hatchet_docker_api_readiness.status == 200
+  changed_when: false
+
+- name: Wait for Hatchet engine readiness
+  ansible.builtin.uri:
+    url: "http://localhost:{{ hatchet_docker_health_port }}/ready"
+    status_code: 200
+  register: hatchet_docker_engine_readiness
+  retries: 44
+  delay: 5
+  until: hatchet_docker_engine_readiness.status == 200
+  changed_when: false

@@ -1,0 +1,84 @@
+---
+# Agent sandbox egress boundary: internal docker network + allowlisting
+# CONNECT proxy on the docker-host VM. Agent containers are NOT managed here —
+# dryvist/nix-agent-sandbox's `agent run --host` spawns them ad hoc.
+
+# The defaults file carries the example image repository as a public
+# placeholder; the real repository reaches the role only through the
+# environment. Nothing on the host may change until that input is real.
+- name: Refuse the example image repository while the ZCode Web service is enabled
+  ansible.builtin.assert:
+    that:
+      - >-
+        agent_sandbox_zcode_web_image
+        is not match('^ghcr[.]io/example-org/example-image@')
+    fail_msg: >-
+      agent_sandbox_zcode_web_image still names the example repository, so
+      AGENT_SANDBOX_ZCODE_WEB_IMAGE_REPOSITORY is unset. Set it to the real
+      image repository in the controller environment, or disable
+      agent_sandbox_zcode_web_enabled.
+  when: agent_sandbox_zcode_web_enabled | bool
+
+# Docker's data lives on the guest's dedicated data disk, placed by the same
+# tasks the runner hosts use (declared once, in the docker_vms group vars).
+- name: Place /var/lib/docker on the dedicated data disk
+  ansible.builtin.include_role:
+    name: jpe_ansible.ci.github_runner
+    tasks_from: data_disk
+
+- name: Load the container-egress filter before any container exists
+  ansible.builtin.include_tasks: main/nftables.yml
+
+- name: Prepare the restricted dispatcher account
+  ansible.builtin.include_tasks: main/dispatch_account.yml
+  when: agent_sandbox_dispatch_access_enabled | bool
+
+- name: Deliver refused-login alert settings
+  ansible.builtin.import_tasks: main/dispatcher_alert.yml
+  when: agent_sandbox_dispatch_access_enabled | bool
+  tags: [agent_sandbox]
+
+- name: Deploy the egress boundary network, squid config, and Cribl Edge sidecar
+  ansible.builtin.include_tasks: main/deploy.yml
+
+- name: Validate the boundary with bypass probes and manage the session-log prune timer
+  ansible.builtin.include_tasks: main/validate_and_prune.yml
+
+- name: Install the pinned host dispatcher
+  ansible.builtin.include_tasks: main/dispatcher_install.yml
+  when: agent_sandbox_dispatch_access_enabled | bool
+
+- name: Validate the OpenBao client for dispatcher access
+  ansible.builtin.include_tasks: main/validate_dispatcher.yml
+  when: agent_sandbox_dispatch_access_enabled | bool
+
+- name: Validate operator allowlist SSH access settings
+  ansible.builtin.assert:
+    that:
+      - >-
+        not agent_sandbox_allow_access_enabled | bool
+        or agent_sandbox_dispatch_access_enabled | bool
+      - >-
+        not agent_sandbox_allow_access_enabled | bool
+        or agent_sandbox_allow_authorized_keys | length > 0
+    fail_msg: >-
+      Operator allowlist SSH access requires dispatcher SSH access and at least
+      one separate public key.
+
+- name: Configure dispatcher client access
+  ansible.builtin.include_tasks: main/dispatch_access.yml
+  when: agent_sandbox_dispatch_access_enabled | bool
+
+- name: Deliver sandbox credentials
+  ansible.builtin.import_tasks: main/approle.yml
+  tags:
+    - agent_sandbox
+    - agent_sandbox_credentials
+
+- name: Configure the CI resolver
+  ansible.builtin.include_tasks: main/ci_resolver.yml
+
+- name: Run opt-in host-route and nftables backstop probes
+  ansible.builtin.import_tasks: main/probe.yml
+  tags: [never, agent_sandbox_probe]
+  when: "'agent_sandbox_probe' in ansible_run_tags"

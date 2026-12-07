@@ -1,0 +1,16 @@
+---
+collections:
+  - name: ansible.posix
+    version: "2.2.2"
+  - name: community.docker
+    version: "5.4.1"
+  - name: community.general
+    version: "14.1.0"
+  - name: kubernetes.core
+    version: "6.6.0"
+  - name: https://github.com/jpe-ansible/homelab-contracts.git#/ansible/
+    type: git
+    version: v5
+  - name: https://github.com/jpe-ansible/ansible-collection-platform.git
+    type: git
+    version: v0

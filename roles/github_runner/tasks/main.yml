@@ -1,0 +1,372 @@
+---
+- name: Validate the native runner pool registration scope
+  ansible.builtin.assert:
+    that:
+      - github_runner_org | length > 0 or github_runner_enterprise_name | length > 0
+      - github_runner_enterprise_name | length == 0 or github_runner_enterprise_token_path | length > 0
+      - github_runner_group | length > 0
+      - github_runner_review_orgs is sequence
+      - github_runner_review_orgs is not string
+      - github_runner_extra_orgs is sequence
+      - github_runner_extra_orgs is not string
+      # 0 is a supported state — a host being torn down (github_runner_plane_hosts)
+      # or never enrolled. The role must still run at 0: that is what stops
+      # and deregisters units a previous nonzero converge already started,
+      # rather than a skip that leaves them running and registered forever.
+      - github_runner_replicas | int >= 0
+      # A review-slot count above the pool size, or negative, would either
+      # silently label zero slots (harmless) or -- worse -- be read by a
+      # future caller as "every slot" once replicas shrinks below it. Fail
+      # loudly here instead of at a Jinja range() that just clamps quietly.
+      - github_runner_review_slots | int >= 0
+      - github_runner_review_slots | int <= github_runner_replicas | int
+      - github_runner_openbao_role_id | length > 0
+      - github_runner_openbao_secret_id | length > 0
+      - github_runner_subdomain | length > 0
+    fail_msg: >-
+      The runner pool needs an organization or enterprise name and runner
+      group. Enterprise scope needs github_runner_enterprise_token_path. It
+      needs a replica count
+      >= 0, a review-slot count between 0 and the replica count, and the
+      github-runner AppRole secret-zero
+      (OPENBAO_APPROLE_GITHUB_RUNNER_ROLE_ID / _SECRET_ID) and
+      PROXMOX_SUBDOMAIN in the converge environment. An empty PROXMOX_SUBDOMAIN
+      is checked here rather than with `mandatory`, which cannot see it: an env
+      lookup yields an empty string, not Undefined.
+
+- name: Validate and select the optional review and extra-org runner pools
+  ansible.builtin.include_tasks: pools.yml
+
+# Before anything is rendered or restarted: an over-committed host must fail
+# at the first tasks of the converge, not after units have been replaced.
+- name: Validate the pools fit inside this host
+  ansible.builtin.include_tasks: validate_pool_limits.yml
+
+# Runs before anything touches Docker: the migration stops and restarts the
+# daemon, and the converge-time assertion must fail before runners are started
+# onto a boot disk that is about to fill.
+# Play tags reach these tasks too, so `never` alone would not keep them out of
+# a `--tags github_runner` converge; the run-tags test does.
+- name: Reclaim the Docker data disk when the run asks for runner_prune_now
+  ansible.builtin.import_tasks: prune_now.yml
+  when: "'runner_prune_now' in ansible_run_tags"
+  tags: [never, runner_prune_now]
+
+- name: Remove the containers the run names when it asks for runner_remove_containers
+  ansible.builtin.import_tasks: remove_containers.yml
+  when: "'runner_remove_containers' in ansible_run_tags"
+  tags: [never, runner_remove_containers]
+
+- name: Place /var/lib/docker on the dedicated data disk
+  ansible.builtin.include_tasks: data_disk.yml
+
+- name: Check for a legacy compose-managed fleet
+  ansible.builtin.stat:
+    path: "{{ github_runner_work_dir }}/docker-compose.yml"
+  register: github_runner_compose_stat
+
+- name: Create GitHub runner work directory
+  ansible.builtin.file:
+    path: "{{ github_runner_work_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Look up the host docker group GID
+  ansible.builtin.getent:
+    database: group
+    key: docker
+
+- name: Set docker GID fact
+  ansible.builtin.set_fact:
+    github_runner_docker_gid: "{{ ansible_facts['getent_group']['docker'][1] }}"
+
+- name: Stat the Docker socket
+  ansible.builtin.stat:
+    path: /var/run/docker.sock
+  register: github_runner_docker_sock
+
+- name: Validate runner Docker socket access
+  ansible.builtin.assert:
+    that:
+      - github_runner_docker_sock.stat.exists
+      - github_runner_docker_sock.stat.gid | int == github_runner_docker_gid | int
+
+# ---------------------------------------------------------------------------
+# The compose project this replaced. Left running it would be a second fleet
+# racing the systemd one for the same runner group, and its containers are
+# exactly the ones whose writable layers filled the boot disk.
+# ---------------------------------------------------------------------------
+- name: Retire the compose-managed runner fleet
+  community.docker.docker_compose_v2:
+    project_src: "{{ github_runner_work_dir }}"
+    project_name: github-runner
+    state: absent
+    remove_orphans: true
+  when: github_runner_legacy_compose.stat.exists
+  vars:
+    github_runner_legacy_compose: "{{ github_runner_compose_stat }}"
+
+- name: Remove the retired compose file
+  ansible.builtin.file:
+    path: "{{ github_runner_work_dir }}/docker-compose.yml"
+    state: absent
+
+# compose created this network as part of the project. Nothing does now.
+- name: Ensure the runner network exists
+  community.docker.docker_network:
+    name: "{{ github_runner_network }}"
+    driver: bridge
+    driver_options:
+      com.docker.network.bridge.enable_ip_masquerade: "true"
+
+- name: Create the runner environment directory
+  ansible.builtin.file:
+    path: "{{ github_runner_env_file | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+# ---------------------------------------------------------------------------
+# Registration credential. Ansible delivers the AppRole secret-zero and the
+# agent that spends it; it never renders a GitHub token itself, because a
+# GitHub App installation token outlives its usefulness in about an hour and
+# converges are days apart.
+# ---------------------------------------------------------------------------
+- name: Install the OpenBao client (bao agent mints the registration token)
+  ansible.builtin.apt:
+    deb: "{{ github_runner_openbao_deb_url }}"
+    state: present
+
+- name: Create the AppRole credential directory
+  ansible.builtin.file:
+    path: "{{ github_runner_approle_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+# Two bare-value files, not KEY=VALUE: role_id_file_path/secret_id_file_path
+# read the whole file as the value, so an env-file shape would authenticate as
+# the literal string "OPENBAO_APPROLE_...=..." and fail.
+- name: Deploy the AppRole secret-zero
+  ansible.builtin.copy:
+    content: "{{ item.value }}"
+    dest: "{{ github_runner_approle_dir }}/{{ item.name }}"
+    owner: root
+    group: root
+    mode: "0600"
+  loop:
+    - name: role_id
+      value: "{{ github_runner_openbao_role_id }}"
+    - name: secret_id
+      value: "{{ github_runner_openbao_secret_id }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+  notify: Restart the runner token agent
+
+- name: Deploy the OpenBao Agent configuration
+  ansible.builtin.template:
+    src: >-
+      {{ 'openbao-agent-pools.hcl.j2'
+         if (github_runner_active_pools | length > 0)
+         else 'openbao-agent.hcl.j2' }}
+    dest: "{{ github_runner_agent_config }}"
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart the runner token agent
+
+# Under --check a first install only previews unit files, so service steps skip.
+- name: Check for the GitHub runner token agent systemd unit
+  ansible.builtin.stat:
+    path: /etc/systemd/system/openbao-github-runner-agent.service
+  register: github_runner_agent_unit_file
+  when: ansible_check_mode
+
+- name: Deploy the OpenBao Agent systemd unit
+  ansible.builtin.template:
+    src: openbao-github-runner-agent.service.j2
+    dest: /etc/systemd/system/openbao-github-runner-agent.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart the runner token agent
+
+- name: Enable and start the runner token agent
+  ansible.builtin.systemd:
+    name: openbao-github-runner-agent.service
+    state: started
+    enabled: true
+    daemon_reload: true
+  when: not ansible_check_mode or github_runner_agent_unit_file.stat.exists
+
+# Without this, a changed agent config would not take effect until the end of
+# the play -- after the runner units had already been started against the old
+# one. The wait below would then be checking the wrong agent.
+- name: Apply any pending agent restart before the runners depend on it
+  ansible.builtin.meta: flush_handlers
+
+# The runner units refuse to start without this file, so a converge that got
+# this far but cannot mint should say so here rather than surface as N failed
+# runner units with an opaque docker error.
+- name: Wait for the agent to render a registration token
+  ansible.builtin.wait_for:
+    path: "{{ github_runner_token_env_file }}"
+    search_regex: "ACCESS_TOKEN=."
+    timeout: 60
+
+- name: Wait for the agent to render each pool registration token
+  ansible.builtin.wait_for:
+    path: "{{ github_runner_token_env_file | dirname }}/access-token-{{ item.org }}.env"
+    search_regex: "ACCESS_TOKEN=."
+    timeout: 60
+  loop: "{{ github_runner_active_pools }}"
+  loop_control:
+    label: "{{ item.kind }}-{{ item.org }}"
+
+# `docker run --env-file` refuses a missing file, and the agent writes this
+# one only once it can read the Splunk bucket. An empty placeholder keeps the
+# fleet starting either way; the e2e job checks the values and fails on its
+# own when they are absent. force: false so a rendered file is never blanked.
+- name: Ensure the e2e environment file exists before the agent renders it
+  ansible.builtin.copy:
+    content: ""
+    dest: "{{ github_runner_e2e_env_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+    force: false
+
+# Resolve the image's runner identity at converge time. The image entrypoint
+# supports running as this named account; using its actual IDs also lets the
+# host-side _diag bind mount be writable by the runner process.
+- name: Pull the runner image
+  community.docker.docker_image:
+    name: "{{ github_runner_image }}"
+    source: pull
+    timeout: "{{ github_runner_image_pull_timeout }}"
+  timeout: "{{ github_runner_image_pull_timeout }}"
+  async: "{{ github_runner_image_pull_timeout }}"
+  poll: 10
+
+- name: Read the runner account identity from the image
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/docker
+      - run
+      - --rm
+      - --entrypoint
+      - id
+      - "{{ github_runner_image }}"
+      - "{{ github_runner_container_user_name }}"
+  register: github_runner_container_identity
+  changed_when: false
+  check_mode: false
+
+- name: Set the runner UID and GID facts from the image
+  ansible.builtin.set_fact:
+    github_runner_container_uid: >-
+      {{ github_runner_container_identity.stdout
+         | regex_findall('uid=([^ ]+)') | first | split('(') | first }}
+    github_runner_container_gid: >-
+      {{ github_runner_container_identity.stdout
+         | regex_findall('gid=([^ ]+)') | first | split('(') | first }}
+
+- name: Set the Docker user fact from the image identity
+  ansible.builtin.set_fact:
+    github_runner_container_user: >-
+      {{ github_runner_container_uid }}:{{ github_runner_container_gid }}
+
+# The inventory is a topology map. Only the discovered runner identity can
+# read it, and the systemd unit exposes it to the container through a read-only
+# bind mount.
+- name: Deploy the published inventory for the e2e suite
+  ansible.builtin.copy:
+    content: "{{ tofu_data | to_nice_json }}\n"
+    dest: "{{ github_runner_inventory_file }}"
+    owner: "{{ github_runner_container_uid }}"
+    group: "{{ github_runner_container_gid }}"
+    mode: "0400"
+  no_log: true
+  notify: Restart github runners
+
+# One directory per pooled slot, bind-mounted into that slot's container
+# below (github-runner@.service.j2) so _diag survives past --rm. Idempotent
+# and safe to run every converge, including when replicas shrinks -- a slot
+# no longer wanted just stops getting new files; nothing here deletes one.
+# Recursive, so files and subdirectories the runner wrote under an earlier
+# identity become writable by the current one. The symbolic mode keeps log
+# files non-executable.
+- name: Create the runner diagnostics directories
+  ansible.builtin.file:
+    path: "{{ github_runner_diag_host_dir }}/{{ item }}"
+    state: directory
+    recurse: true
+    owner: "{{ github_runner_container_uid }}"
+    group: "{{ github_runner_container_gid }}"
+    mode: "u=rwX,g=rX,o=rX"
+  loop: "{{ range(1, github_runner_replicas | int + 1) | list }}"
+
+# One tool-cache directory per pooled slot, bind-mounted at the image's
+# AGENT_TOOLSDIRECTORY (github-runner@.service.j2) so downloaded Node and
+# similar toolchains survive --rm and the next job on the slot reuses them.
+- name: Create the runner tool cache directories
+  ansible.builtin.file:
+    path: "{{ github_runner_tool_cache_host_dir }}/{{ item }}"
+    state: directory
+    owner: "{{ github_runner_container_uid }}"
+    group: "{{ github_runner_container_gid }}"
+    mode: "0755"
+  loop: "{{ range(1, github_runner_replicas | int + 1) | list }}"
+
+# Every _diag directory grows a new file per job forever without this --
+# systemd-tmpfiles-clean.timer (already enabled on every systemd host) reads
+# it, so nothing role-specific needs to run or be scheduled.
+- name: Deploy the runner diagnostics retention policy
+  ansible.builtin.template:
+    src: github-runner-diag-tmpfiles.conf.j2
+    dest: /etc/tmpfiles.d/github-runner-diag.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+# One file per slot, not one shared file: LABELS must differ for the first
+# github_runner_review_slots slots, and the unit is a systemd template where
+# %i is expanded by systemd at service-start time -- Jinja never sees it, so
+# a single shared render cannot vary by slot. github-runner@.service.j2 reads
+# "{{ github_runner_env_file }}-%i" to match.
+- name: Deploy the runner environment file
+  ansible.builtin.template:
+    src: runner.env.j2
+    dest: "{{ github_runner_env_file }}-{{ github_runner_slot }}"
+    owner: root
+    group: root
+    mode: "0600"
+  loop: "{{ range(1, github_runner_replicas | int + 1) | list }}"
+  loop_control:
+    loop_var: github_runner_slot
+  no_log: true
+  notify: Restart github runners
+
+- name: Deploy the runner host mounts file
+  ansible.builtin.template:
+    src: runner-mounts.env.j2
+    dest: "{{ github_runner_env_file }}-{{ github_runner_slot }}.mounts"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ range(1, github_runner_replicas | int + 1) | list }}"
+  loop_control:
+    loop_var: github_runner_slot
+  notify: Restart github runners
+
+- name: Reconcile the runner systemd units
+  ansible.builtin.include_tasks: reconcile_service_units.yml
+
+- name: Audit the runner host's containers
+  ansible.builtin.import_tasks: container_audit.yml
+  tags: [runner_container_audit]

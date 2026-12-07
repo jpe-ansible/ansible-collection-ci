@@ -1,0 +1,116 @@
+---
+# Build the CI-fix and scheduled automation request bodies as a fact from the validated config
+# and the resolved profile ids (_openhands_ci_fix_profile_ids). No API calls.
+
+- name: Render the CI-fix trigger filter for each visibility
+  ansible.builtin.set_fact:
+    _openhands_ci_fix_filter: >-
+      workflow_run.conclusion == 'failure'
+      && contains({{ openhands_ci_fix_gate_workflows | to_json | replace('"', "'") }}, workflow_run.name)
+      && length(workflow_run.pull_requests) > `0`
+      && workflow_run.head_repository.full_name == workflow_run.repository.full_name
+      && repository.private == `PRIVATE`
+      && contains({{ _openhands_ci_fix.owners | to_json | replace('"', "'") }}, repository.owner.login)
+
+# The CI-fix prompt lives in the prompt catalog; a prompt already in the fact is kept.
+- name: Read the CI-fix prompt from the pinned prompt catalog
+  ansible.builtin.set_fact:
+    _openhands_ci_fix_prompt: >-
+      {{ lookup('ansible.builtin.url', openhands_prompt_catalog_base ~ '/' ~ openhands_ci_fix_prompt_file,
+                split_lines=false)
+         | regex_replace('(?s)^---\n.*?\n---\n+', '') }}
+  when: _openhands_ci_fix_prompt is not defined
+
+- name: Build the CI-fix automation request bodies
+  vars:
+    _ids: "{{ _openhands_ci_fix_profile_ids }}"
+    _trigger:
+      type: event
+      source: "{{ openhands_ci_fix_event_source }}"
+      "on": workflow_run.completed
+      destination: continue_conversation
+      subject_key_expr: >-
+        join('#', [repository.full_name, to_string(workflow_run.pull_requests[0].number), workflow_run.name])
+    _common:
+      enabled: false
+      timeout: 3600
+      tags: [ci-fix]
+      prompt: "{{ _openhands_ci_fix_prompt }}"
+  ansible.builtin.set_fact:
+    _openhands_ci_fix_bodies:
+      - >-
+        {{ _common | combine({'name': 'ci-fix-public', 'agent_profile_id': _ids[_openhands_ci_fix.profile_public],
+           'trigger': _trigger | combine({'filter': _openhands_ci_fix_filter | replace('PRIVATE', 'false')})}) }}
+      - >-
+        {{ _common | combine({'name': 'ci-fix-private', 'agent_profile_id': _ids[_openhands_ci_fix.profile_private],
+           'trigger': _trigger | combine({'filter': _openhands_ci_fix_filter | replace('PRIVATE', 'true')})}) }}
+
+- name: Leave out the CI-fix automations when they are switched off
+  ansible.builtin.set_fact:
+    _openhands_ci_fix_bodies: []
+  when: not (openhands_ci_fix_event_automations_enabled | bool)
+
+# The controller reads each prompt once; a prompt already in the fact is kept.
+- name: Read the scheduled automation prompts from the pinned prompt catalog
+  ansible.builtin.set_fact:
+    _openhands_scheduled_prompts: >-
+      {{ _openhands_scheduled_prompts | default({}) | combine({item.name:
+           lookup('ansible.builtin.url', openhands_prompt_catalog_base ~ '/' ~ item.prompt_file, split_lines=false)
+           | regex_replace('(?s)^---\n.*?\n---\n+', '')}) }}
+  loop: "{{ openhands_scheduled_automations }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.name not in (_openhands_scheduled_prompts | default({}))
+
+- name: Add the scheduled automation request bodies
+  ansible.builtin.set_fact:
+    _openhands_ci_fix_bodies: >-
+      {{ _openhands_ci_fix_bodies + [{
+           'name': item.name,
+           'enabled': item.enabled | default(false) | bool,
+           'timeout': item.timeout | default(1800) | int,
+           'tags': ['scheduled'],
+           'prompt': _openhands_scheduled_prompts[item.name] | trim ~ _newline
+                     ~ 'Owners: ' ~ (_openhands_ci_fix.owners | join(', ')),
+           'agent_profile_id': _openhands_ci_fix_profile_ids[_openhands_ci_fix[item.profile]],
+           'trigger': {'type': 'cron', 'schedule': item.schedule, 'timezone': 'UTC'}}] }}
+  loop: "{{ openhands_scheduled_automations }}"
+  loop_control:
+    label: "{{ item.name }}"
+  vars:
+    # A '\n' inside the folded template above stays a literal backslash-n.
+    _newline: "\n"
+
+# The Vikunja task automation: every event for one task continues one
+# conversation, keyed on the task id; the filter admits only tasks in the
+# configured project that carry the openhands label.
+- name: Read the Vikunja task prompt from the pinned prompt catalog
+  ansible.builtin.set_fact:
+    _openhands_scheduled_prompts: >-
+      {{ _openhands_scheduled_prompts | default({}) | combine({openhands_vikunja_task_name:
+           lookup('ansible.builtin.url', openhands_prompt_catalog_base ~ '/' ~ openhands_vikunja_task_prompt_file,
+                  split_lines=false)
+           | regex_replace('(?s)^---\n.*?\n---\n+', '')}) }}
+  when:
+    - openhands_vikunja_task_enabled | bool
+    - openhands_vikunja_task_name not in (_openhands_scheduled_prompts | default({}))
+
+- name: Add the Vikunja task automation request body
+  ansible.builtin.set_fact:
+    _openhands_ci_fix_bodies: >-
+      {{ _openhands_ci_fix_bodies + [{
+           'name': openhands_vikunja_task_name,
+           'enabled': true,
+           'timeout': openhands_vikunja_task_timeout | int,
+           'tags': ['vikunja'],
+           'prompt': _openhands_scheduled_prompts[openhands_vikunja_task_name] | trim,
+           'agent_profile_id': _openhands_ci_fix_profile_ids[openhands_vikunja_task_profile],
+           'trigger': {
+             'type': 'event',
+             'source': openhands_vikunja_task_event_source,
+             'on': openhands_vikunja_task_event,
+             'destination': 'continue_conversation',
+             'subject_key_expr': 'to_string(data.task.id)',
+             'filter': 'data.task.project_id == `' ~ (openhands_vikunja_task_project_id | int) ~ '`'
+                       ~ " && contains(data.task.labels[].title || `[]`, 'openhands')"}}] }}
+  when: openhands_vikunja_task_enabled | bool

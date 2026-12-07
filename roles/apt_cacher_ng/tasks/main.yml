@@ -1,0 +1,166 @@
+---
+# Apt-Cacher-NG installation and configuration
+
+- name: Block service actions during apt-cacher-ng package install
+  # Debian's postinst calls invoke-rc.d to start the service immediately
+  # after unpacking, using whatever default acng.conf ships in the .deb --
+  # before "Deploy apt-cacher-ng configuration" below overwrites it. On a
+  # guest where the package has never been installed, that vendor-default
+  # first start can fail and abort the whole apt transaction (dpkg exits 1,
+  # package left half-configured), even though the role's own config works
+  # fine once deployed. policy-rc.d is the standard Debian mechanism for
+  # deferring service actions during package operations; only invoke-rc.d
+  # consults it, so the explicit `systemd` calls below are unaffected.
+  ansible.builtin.copy:
+    dest: /usr/sbin/policy-rc.d
+    content: |
+      #!/bin/sh
+      exit 101
+    mode: '0755'
+
+# Under --check a first install only previews, so the service steps below skip.
+- name: Install apt-cacher-ng package
+  ansible.builtin.apt:
+    name: apt-cacher-ng
+    state: present
+    update_cache: true
+  register: apt_cacher_ng_package_install
+
+- name: Remove the policy-rc.d install guard
+  ansible.builtin.file:
+    path: /usr/sbin/policy-rc.d
+    state: absent
+
+- name: Remove /etc/hosts pins for upstream mirror hosts
+  # Upstreams resolve through DNS; a static pin here is drift, not config.
+  # The daemon keeps its own resolver cache, so a stripped pin only takes
+  # effect after a restart.
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^\s*[^#\s]+\s+.*\b{{ item | regex_escape }}\b'
+    state: absent
+  loop: "{{ apt_cacher_ng_dns_only_hosts }}"
+  notify: Restart apt-cacher-ng
+
+- name: Ensure cache directory exists
+  ansible.builtin.file:
+    path: "{{ apt_cacher_ng_cache_dir }}"
+    state: directory
+    owner: apt-cacher-ng
+    group: apt-cacher-ng
+    mode: '0755'
+
+- name: Ensure log directory exists
+  ansible.builtin.file:
+    path: "{{ apt_cacher_ng_log_dir }}"
+    state: directory
+    owner: apt-cacher-ng
+    group: apt-cacher-ng
+    mode: '0755'
+
+- name: Deploy apt-cacher-ng configuration
+  # Mode 0640 + apt-cacher-ng group — required because AdminAuth (with
+  # credentials) is inlined into acng.conf. World-readable (0644) would
+  # expose the admin password to any local user.
+  ansible.builtin.template:
+    src: acng.conf.j2
+    dest: /etc/apt-cacher-ng/acng.conf
+    owner: root
+    group: apt-cacher-ng
+    mode: '0640'
+    backup: true
+  notify: Restart apt-cacher-ng
+
+- name: Deploy security configuration
+  ansible.builtin.template:
+    src: security.conf.j2
+    dest: /etc/apt-cacher-ng/security.conf
+    owner: apt-cacher-ng
+    group: apt-cacher-ng
+    mode: '0600'
+  notify: Restart apt-cacher-ng
+
+- name: Deploy backends configuration for Debian
+  ansible.builtin.template:
+    src: backends_debian.j2
+    dest: /etc/apt-cacher-ng/backends_debian
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart apt-cacher-ng
+
+- name: Deploy backends configuration for Debian Security
+  ansible.builtin.template:
+    src: backends_debian_security.j2
+    dest: /etc/apt-cacher-ng/backends_debian_security
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart apt-cacher-ng
+
+- name: Deploy backends configuration for Ubuntu
+  ansible.builtin.template:
+    src: backends_ubuntu.j2
+    dest: /etc/apt-cacher-ng/backends_ubuntu
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart apt-cacher-ng
+
+- name: Create apt-cacher-ng systemd override directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/apt-cacher-ng.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Deploy apt-cacher-ng restart backoff systemd override
+  # The Debian unit already restarts on failure but sets no RestartSec, so a
+  # crash-loop hammers restarts. A drop-in adds a backoff without forking the
+  # vendor unit.
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/apt-cacher-ng.service.d/restart-backoff.conf
+    content: |
+      # Managed by Ansible (apt_cacher_ng role) — crash-recovery backoff.
+      [Service]
+      Restart=on-failure
+      RestartSec={{ apt_cacher_ng_restart_sec }}
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart apt-cacher-ng
+
+- name: Enable apt-cacher-ng service
+  ansible.builtin.systemd:
+    name: apt-cacher-ng
+    state: started
+    enabled: true
+    daemon_reload: true
+  when: not (ansible_check_mode and apt_cacher_ng_package_install is changed)
+
+- name: Configure UFW firewall rule for apt-cacher-ng
+  community.general.ufw:
+    rule: allow
+    port: "{{ apt_cacher_ng_port }}"
+    proto: tcp
+    comment: "Apt-Cacher-NG proxy"
+  when: apt_cacher_ng_firewall_enabled
+
+- name: Wait for apt-cacher-ng to be ready
+  # apt-cacher-ng 3.x treats HTTP paths as proxy targets, so fetching
+  # /acng-report.html locally returns 503 ("Host not found"). Use a TCP
+  # port check instead — it is unambiguous and works from inside the container.
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ apt_cacher_ng_port }}"
+    state: started
+    timeout: 30
+
+- name: Display apt-cacher-ng access information
+  ansible.builtin.debug:
+    msg:
+      - "Apt-Cacher-NG is running on port {{ apt_cacher_ng_port }}"
+      - "Admin interface: http://{{ inventory_hostname }}:{{ apt_cacher_ng_port }}/{{ apt_cacher_ng_report_page }}"
+      - "To configure clients, add to /etc/apt/apt.conf.d/00proxy:"
+      - "  Acquire::http::Proxy \"http://{{ inventory_hostname }}:{{ apt_cacher_ng_port }}\";"

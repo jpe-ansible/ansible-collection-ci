@@ -1,0 +1,40 @@
+{{ ansible_managed | comment }}
+[Unit]
+Description=OpenHands Agent Canvas
+{% if openhands_service_enabled | bool %}
+After=openhands-secrets-agent.service
+Wants=openhands-secrets-agent.service
+{% endif %}
+{{ lookup('ansible.builtin.template', _service_common_template) }}
+{% if openhands_service_enabled | bool %}
+LoadCredential=openhands-backend-key:{{ openhands_backend_key_file }}
+LoadCredential=openhands-secret-key:{{ openhands_secrets_dir }}/secret-key
+LoadCredential=openhands-automation-kv-secret:{{ openhands_secrets_dir }}/automation-kv-secret
+{% endif %}
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+Environment=OH_CONVERSATION_RUNTIME=docker
+# The launcher runs these through uvx; pin them to the releases the PyPI cache already holds.
+Environment=OH_AGENT_SERVER_VERSION={{ openhands_agent_server_version }}
+Environment=OH_AUTOMATION_VERSION={{ openhands_automation_version }}
+Environment=UV_HTTP_TIMEOUT={{ openhands_uv_http_timeout }}
+Environment=UV_CONSTRAINT={{ openhands_uv_constraints_file }}
+Environment=OH_CONVERSATION_CONTAINER_MEMORY={{ openhands_conversation_memory_limit }}
+Environment=OH_CONVERSATION_CONTAINER_CPUS={{ openhands_conversation_cpus }}
+Environment=OH_CONVERSATION_CONTAINER_PIDS_LIMIT={{ openhands_conversation_pids_limit }}
+# No product telemetry: the first stops the prebuilt frontend's, the second the automation service's.
+Environment=AGENT_CANVAS_DISABLE_TELEMETRY=1
+Environment=VITE_DO_NOT_TRACK=1
+{% if openhands_otel_traces_endpoint | length > 0 %}
+# The OpenHands SDK starts its OTLP exporter when a traces endpoint is set; gRPC is its default.
+Environment=OTEL_EXPORTER_OTLP_TRACES_ENDPOINT={{ openhands_otel_traces_endpoint }}
+Environment=OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf
+{% endif %}
+{% if openhands_conversation_proxy_url | length > 0 %}
+# The runtime sets HOME to a container path for docker run, so point the CLI at its config explicitly.
+Environment=DOCKER_CONFIG={{ openhands_conversation_docker_config_dir }}
+{% endif %}
+ExecStart=/bin/sh -ec 'test -s "$$CREDENTIALS_DIRECTORY/openhands-backend-key"; test -s "$$CREDENTIALS_DIRECTORY/openhands-secret-key"; test -s "$$CREDENTIALS_DIRECTORY/openhands-automation-kv-secret"; export LOCAL_BACKEND_API_KEY="$$(cat "$$CREDENTIALS_DIRECTORY/openhands-backend-key")" OH_SECRET_KEY="$$(cat "$$CREDENTIALS_DIRECTORY/openhands-secret-key")" AUTOMATION_KV_SECRET="$$(cat "$$CREDENTIALS_DIRECTORY/openhands-automation-kv-secret")"; exec {{ openhands_node_dir }}/bin/node {{ openhands_canvas_dir }}/bin/agent-canvas --public --port {{ openhands_canvas_port }}'
+
+[Install]
+WantedBy=multi-user.target

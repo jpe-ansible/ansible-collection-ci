@@ -1,0 +1,165 @@
+---
+# Vikunja task automation inputs, through the agent server and automation APIs
+# on this host. Each configured agent profile is saved with its secret scope
+# (secret_refs): the Vikunja task profile sees only its four secrets, and the
+# CI-fix profiles see none. Three values go into the agent server's secret
+# store (PUT /api/settings/secrets), and the Vikunja event source is created or
+# updated with the signing secret this host shares with the Vikunja webhook. Tasks that carry a credential hide their
+# arguments; the asserts after them name only status codes. Check mode writes
+# nothing. Expects _openhands_ci_fix_key and _openhands_ci_fix_profile_ids.
+
+- name: Require the Vikunja task inputs
+  ansible.builtin.assert:
+    that:
+      - openhands_vikunja_task_repo_allowlist | length > 0
+      - openhands_vikunja_task_project_id | int > 0
+    fail_msg: >-
+      The Vikunja task automation needs openhands_vikunja_task_repo_allowlist
+      and openhands_vikunja_task_project_id.
+    quiet: true
+
+- name: Save each configured agent profile with its secret scope
+  ansible.builtin.uri:
+    url: "{{ _openhands_agent_api }}/agent-profiles/{{ item.key }}"
+    method: POST
+    headers:
+      X-Session-API-Key: "{{ _openhands_ci_fix_key.content | b64decode | trim }}"
+    body_format: json
+    # Saving over a namesake keeps its id, so the automations that name it keep working.
+    body:
+      agent_kind: openhands
+      llm_profile_ref: "{{ item.key }}"
+      secret_refs: "{{ item.value }}"
+    status_code: 201
+  loop: "{{ _scopes | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  vars:
+    _scopes: >-
+      {{ {_openhands_ci_fix.profile_public: [], _openhands_ci_fix.profile_private: [],
+          openhands_vikunja_task_profile: _openhands_vikunja_task_secret_names} }}
+  register: _openhands_vikunja_task_scopes
+  # Re-saved each converge: a profile's scope can't be read back without its full body.
+  changed_when: false
+  failed_when: false
+  when: not ansible_check_mode
+  no_log: true
+
+- name: Read the router key and the webhook signing secret the launcher key agent renders
+  ansible.builtin.slurp:
+    src: "{{ item }}"
+  loop:
+    - "{{ openhands_router_key_file }}"
+    - "{{ openhands_vikunja_task_webhook_secret_file }}"
+  register: _openhands_vikunja_task_files
+  when: not ansible_check_mode
+  no_log: true
+
+- name: Store the Vikunja task secrets in the agent server
+  ansible.builtin.uri:
+    url: "{{ _openhands_agent_api }}/settings/secrets"
+    method: PUT
+    headers:
+      X-Session-API-Key: "{{ _openhands_ci_fix_key.content | b64decode | trim }}"
+    body_format: json
+    body:
+      name: "{{ item.key }}"
+      value: "{{ item.value }}"
+      description: "{{ openhands_vikunja_task_name }}"
+    status_code: 200
+  loop: "{{ _secrets | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  vars:
+    _files: >-
+      {{ _openhands_vikunja_task_files.results | map(attribute='content') | map('b64decode') | map('trim') | list }}
+    _secrets:
+      LLM_ROUTER_URL: "{{ openhands_router_base_url }}"
+      LLM_ROUTER_KEY: "{{ _files[0] }}"
+      OPENHANDS_REPO_ALLOWLIST: "{{ openhands_vikunja_task_repo_allowlist }}"
+  register: _openhands_vikunja_task_stored
+  # The store returns no value to compare, so each converge rewrites all three. The key agent stores GITHUB_TOKEN.
+  changed_when: false
+  failed_when: false
+  when: not ansible_check_mode
+  no_log: true
+
+- name: Restart the launcher key agent so it stores GITHUB_TOKEN again after the stores were set aside
+  # The agent stores the token each time it renders it, and it renders on start. This is
+  # an explicit task, not a handler: the store write needs the agent server up, and a
+  # handler would run in the flush that restarts the launcher, before it answers.
+  ansible.builtin.systemd_service:
+    name: openhands-secrets-agent.service
+    state: restarted
+  when:
+    - openhands_service_enabled | bool
+    - openhands_stores_set_aside | default({}) is changed
+
+- name: List the automation event sources
+  ansible.builtin.uri:
+    url: "{{ _openhands_ci_fix_api }}/webhooks"
+    method: GET
+    headers:
+      X-Session-API-Key: "{{ _openhands_ci_fix_key.content | b64decode | trim }}"
+    return_content: true
+    status_code: 200
+  register: _openhands_vikunja_task_sources
+  check_mode: false
+  changed_when: false
+  no_log: true
+
+- name: Create or update the Vikunja event source
+  ansible.builtin.uri:
+    url: >-
+      {{ _openhands_ci_fix_api }}/webhooks{{ ('/' ~ (_existing | first).id) if _existing | length > 0 else '' }}
+    method: "{{ 'PATCH' if _existing | length > 0 else 'POST' }}"
+    headers:
+      X-Session-API-Key: "{{ _openhands_ci_fix_key.content | b64decode | trim }}"
+    body_format: json
+    # The secret and source are set only on create: an update refuses a secret for
+    # any non-Teams source. shortcut: a rotated signing secret does not reach an
+    # existing source; delete the source so the next converge recreates it.
+    body: >-
+      {{ {'name': openhands_vikunja_task_event_source,
+          'event_key_expr': 'event_name',
+          'signature_header': 'X-Vikunja-Signature',
+          'signature_scheme': 'hmac_sha256_hex'}
+         | combine({} if _existing | length > 0 else
+                   {'source': openhands_vikunja_task_event_source,
+                    'webhook_secret': _openhands_vikunja_task_files.results[1].content | b64decode | trim}) }}
+    status_code: [200, 201]
+  vars:
+    # The list endpoint answers {webhooks: [...], total}.
+    _existing: >-
+      {{ (_openhands_vikunja_task_sources.json | default({}, true)).webhooks | default([], true)
+         | selectattr('source', 'equalto', openhands_vikunja_task_event_source) | list }}
+  register: _openhands_vikunja_task_source
+  changed_when: _existing | length == 0
+  failed_when: false
+  when: not ansible_check_mode
+  no_log: true
+
+- name: Fail on any Vikunja task write the service refused, by status only
+  ansible.builtin.assert:
+    that:
+      - _scope_statuses | reject('equalto', 201) | list | length == 0
+      - _secret_statuses | reject('equalto', 200) | list | length == 0
+      - _openhands_vikunja_task_source.status | default(0) in [200, 201]
+    # Status codes only: a validation error's detail can echo the submitted secret.
+    fail_msg: >-
+      profile scopes {{ _scope_statuses }}, secrets {{ _secret_statuses }},
+      event source {{ _openhands_vikunja_task_source.status | default('none') }}
+    quiet: true
+  vars:
+    _scope_statuses: "{{ _openhands_vikunja_task_scopes.results | map(attribute='status', default=0) | list }}"
+    _secret_statuses: "{{ _openhands_vikunja_task_stored.results | map(attribute='status', default=0) | list }}"
+  when: not ansible_check_mode
+
+- name: Report the Vikunja event source the project webhook must target
+  ansible.builtin.debug:
+    msg: >-
+      {{ 'status ' ~ (_openhands_vikunja_task_source.status | default('none'))
+         ~ ' org_id ' ~ ((_openhands_vikunja_task_source.json | default({}, true)).org_id | default('none')) }}
+  # The API can echo the submitted webhook secret in its answer, so only the
+  # status and the org_id (the events URL's path segment) are shown.
+  when: not ansible_check_mode

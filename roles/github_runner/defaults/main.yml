@@ -1,0 +1,301 @@
+---
+github_runner_image: "myoung34/github-runner:2.338.2-ubuntu-noble"
+# The first pull of this image can exceed the controller's 240-second
+# task_timeout; the pull task polls asynchronously up to this limit.
+github_runner_image_pull_timeout: 900
+github_runner_container_user_name: runner
+# The installed Docker Engine release names the seccomp profile module it
+# vendors; the default profile is fetched from that module release. Each
+# manifest URL takes the engine version; the first one naming the module wins.
+github_runner_container_seccomp_engine_manifest_urls:
+  - https://raw.githubusercontent.com/moby/moby/docker-v%s/go.mod
+  - https://raw.githubusercontent.com/moby/moby/v%s/vendor.mod
+github_runner_container_seccomp_profile_module: github.com/moby/profiles/seccomp
+github_runner_container_seccomp_default_profile: >-
+  https://raw.githubusercontent.com/moby/profiles/seccomp/%s/seccomp/default.json
+github_runner_container_seccomp_profile_path: /etc/docker/seccomp/github-runner.json
+github_runner_container_seccomp_profile_directory_mode: "0755"
+github_runner_container_seccomp_profile_file_mode: "0644"
+github_runner_container_seccomp_option: >-
+  seccomp={{ github_runner_container_seccomp_profile_path }}
+# Bubblewrap needs a user namespace and its mount namespace when cloning the
+# sandbox. Keep namespace bits masked so other namespace types remain denied.
+github_runner_container_seccomp_user_namespace_flag: 268435456
+github_runner_container_seccomp_mount_namespace_flag: 131072
+github_runner_container_seccomp_namespace_flags_mask: 2114060288
+github_runner_container_seccomp_clone_user_mount_namespace_flags: >-
+  {{ github_runner_container_seccomp_user_namespace_flag | int
+     + github_runner_container_seccomp_mount_namespace_flag | int }}
+github_runner_container_seccomp_namespace_flags_argument_index: 0
+# This pool is Linux/X64 and uses the Ubuntu amd64 runner image. If another
+# syscall ABI is added, set its Docker clone argument index here.
+github_runner_container_seccomp_clone_flags_argument_index: 0
+github_runner_container_seccomp_setns_flags_argument_index: 1
+github_runner_container_seccomp_allow_action: SCMP_ACT_ALLOW
+github_runner_container_seccomp_masked_equal_operator: SCMP_CMP_MASKED_EQ
+github_runner_container_seccomp_bubblewrap_clone_syscall: clone
+github_runner_container_seccomp_bubblewrap_unshare_syscall: unshare
+github_runner_container_seccomp_bubblewrap_setns_syscall: setns
+github_runner_container_seccomp_bubblewrap_mount_syscalls:
+  - mount
+  - umount2
+  - pivot_root
+github_runner_work_dir: "/opt/github-runner"
+
+# ---------------------------------------------------------------------------
+# One org-level pool. Set these per host group (see docker_vms.yml), not here.
+# ---------------------------------------------------------------------------
+github_runner_org: ""
+# This name scopes the main pool at GitHub Enterprise level.
+github_runner_enterprise_name: ""
+# KV v2 data path and field that hold the personal access token for
+# enterprise registration.
+github_runner_enterprise_token_path: ""
+github_runner_enterprise_token_field: token
+github_runner_group: ""
+github_runner_replicas: 1
+# Additional organization-scoped review pools. Each entry accepts `org`,
+# optional `replicas` (2), and optional `group` (pr-agent). Empty by default.
+github_runner_review_orgs: []
+# Additional organization-scoped GENERAL pools for other organizations: same
+# entry shape as above, with `replicas` defaulting to 1 and `group` to
+# Default. Unlike a review pool, every slot registers like a main-pool slot --
+# github_runner_labels_common plus github_runner_labels_pool and the host
+# mounts -- so `runs-on: self-hosted` jobs in that organization's public
+# repositories get a runner. Empty by default.
+github_runner_extra_orgs: []
+github_runner_review_token_path: github-runner/token
+# Review pool owners with their own registration set (runner-register-<owner>);
+# a listed owner's pool mints from that set, every other pool keeps the path above.
+github_runner_register_owners: []
+github_runner_registration_token_path_prefix: github-admin/token/runner-register
+# Labels every slot on this host carries regardless of pool -- never
+# "proxmox": that is the heavy-pool label (github_runner_labels_pool below)
+# and belongs on exactly the slots NOT dedicated to review, or a review job's
+# runner would also match every Molecule job's `runs-on: proxmox` and the
+# lane it exists to protect stops being dedicated.
+github_runner_labels_common: "self-hosted,Linux,X64"
+# The label the pooled (non-review) slots carry, appended to
+# github_runner_labels_common. A Molecule job requests `runs-on: proxmox`;
+# this is what makes it land only on those slots.
+github_runner_labels_pool: "proxmox"
+# The FIRST N pooled slots on this host carry `review` (github_runner_labels_common
+# plus this, in place of github_runner_labels_pool) instead, so AI-review jobs
+# (a router-backed classify/policy-gate call, seconds not minutes) get a lane
+# that never queues behind a Molecule matrix on the same pool -- and a
+# Molecule job can never occupy one, since it does not carry `proxmox`.
+# Derived per slot index in runner.env.j2 -- never a literal per-slot list.
+# 0 means no slot on this host carries it; the per-host value lives in
+# host_vars next to github_runner_replicas.
+github_runner_review_slots: 0
+github_runner_name_prefix: "proxmox-runner"
+
+# Docker container name prefix; the systemd instance number is appended.
+# Distinct from github_runner_name_prefix, which names the runner to GitHub.
+github_runner_container_prefix: "github-runner"
+github_runner_network: ci_runners
+github_runner_env_file: /etc/github-runner/runner.env
+# Seconds given to `docker stop` before SIGKILL. A runner mid-job needs long
+# enough to finish or abandon it cleanly; the unit's TimeoutStopSec adds 30s
+# on top so systemd never kills the stop itself.
+github_runner_stop_timeout: 120
+# Ceilings on the runner container itself. They do NOT bound the test
+# containers it starts through docker.sock — those are siblings on the shared
+# daemon. What bounds those is github_runner_replicas. An Astro site build
+# peaks just above 2 GiB, so the cap matches the ARC runners' 4Gi.
+#
+# Also the role-wide values every pool keeps unless it overrides them: a
+# review pool entry's cpu_limit/memory_limit, the heavy pool below.
+github_runner_cpu_limit: "1.0"
+github_runner_memory_limit: "4g"
+
+# Extra labels appended to a slot's LABELS after the common and pooled or
+# review labels. A pool sets it per pool; empty renders byte-identically.
+github_runner_labels_extra: ""
+
+# Optional heavy pool, for CI jobs too large for the standard pool. Example
+# values; a host opts in via github_runner_heavy_pool_enabled in its
+# host_vars. Its slots carry github_runner_heavy_pool_label INSTEAD OF
+# github_runner_labels_pool, so a job pinning the pool label never lands on
+# one. tasks/validate_pool_limits.yml fails a host whose pools would
+# overcommit it past ansible_processor_vcpus / github_runner_host_memory_mb
+# minus the two reserves.
+github_runner_heavy_pool_enabled: false
+github_runner_heavy_pool_replicas: 1
+github_runner_heavy_pool_label: heavy
+github_runner_heavy_pool_cpu_limit: "8.0"
+github_runner_heavy_pool_memory_limit: "24g"
+github_runner_host_cpu_reserve: 1
+github_runner_host_memory_reserve_mb: 2048
+github_runner_host_memory_mb: >-
+  {{ (tofu_data | default({})).get('docker_vms', {}).get(inventory_hostname, {}).get('memory_mb')
+  | default(ansible_memtotal_mb, true) }}
+
+# ---------------------------------------------------------------------------
+# Docker data disk (see tasks/data_disk.yml).
+#
+# No default value: this must be the stable /dev/disk/by-id path of THIS
+# guest's data disk, and a wrong guess is a mkfs against the wrong device.
+# Declared per host group in the inventory. Left empty here so a guest that
+# has not been given one fails loudly at converge rather than silently letting
+# the image cache fill its boot disk.
+# ---------------------------------------------------------------------------
+github_runner_data_device: ""
+github_runner_data_fstype: ext4
+# Formatting a large data disk can exceed the controller's 240-second
+# task_timeout; the format task polls asynchronously up to this limit.
+github_runner_data_mkfs_timeout: 900
+
+# Every directory Docker writes bulk data into. The converge-time guard asserts
+# each one is off the boot disk.
+#
+# /var/lib/containerd is here because Docker's default snapshotter is the
+# containerd one, and it stores image layers and container writable layers
+# there rather than under Docker's own root. A guard that checked only
+# /var/lib/docker passed while the boot disk filled — the mount it verified was
+# real, it just was not where the bytes were going.
+github_runner_data_paths:
+  - /var/lib/docker
+  - /var/lib/containerd
+
+# ---------------------------------------------------------------------------
+# Runner diagnostics (_diag), bind-mounted from the container onto this same
+# data disk -- see github-runner@.service.j2 and the directory creation in
+# tasks/main.yml. Runner.Listener/Runner.Worker's own log files are richer
+# than the container's stdout (which --log-driver journald above already
+# covers) and would otherwise die with the container's writable layer on
+# every --rm. A subdirectory of /var/lib/docker rather than a path of its
+# own: that is already this role's data disk, so nothing new is mounted or
+# partitioned, and the boot-disk guard above already covers it by covering
+# its parent.
+#
+# inventory/group_vars/docker_vms.yml points syslog_forwarder's imfile input
+# at this same path so the files reach Splunk (index os); keep the two in
+# sync if either ever changes -- they cannot share one definition across the
+# plays that use them (syslog_forwarder converges before this role does).
+# ---------------------------------------------------------------------------
+github_runner_diag_host_dir: /var/lib/docker/github-runner-diag
+
+# ---------------------------------------------------------------------------
+# Runner tool cache. The runner image sets AGENT_TOOLSDIRECTORY to the mount
+# path below, and the runner derives RUNNER_TOOL_CACHE from it (RUNNER_* is
+# runner-owned and cannot be overridden), so mounting a host directory there is
+# all it takes for setup-node and similar actions to hit a local copy instead of
+# re-downloading on every ephemeral container. One directory per slot, so
+# concurrent jobs never write the same tool directory. It sits under the
+# Docker data disk like _diag, so the boot-disk guard already covers it.
+# ---------------------------------------------------------------------------
+github_runner_tool_cache_host_dir: /var/lib/docker/github-runner-toolcache
+github_runner_tool_cache_mount: /opt/hostedtoolcache
+
+# Each job writes NEW _diag files (Runner.Listener/Runner.Worker never append
+# to one growing file), so logrotate's rotate-and-truncate model does not fit
+# here -- there is nothing to truncate, only an ever-growing count of already-
+# closed files. systemd-tmpfiles' age-based `e` line is the native tool for
+# exactly that shape (see github-runner-diag-tmpfiles.conf.j2), and it runs
+# on the systemd-tmpfiles-clean.timer every host already ships -- no role-
+# specific timer or reaper. 2 days, down from 7: the diag lines already reach
+# Splunk through the syslog_forwarder imfile input on the same hosts, so the
+# local copies only need to outlive a recent failure for triage, and the
+# shorter age keeps the finished-file pile small that the wildcard input has
+# to scan and close.
+github_runner_diag_retention_days: 2
+
+# ---------------------------------------------------------------------------
+# Recurring reclaim (see tasks/data_disk.yml). The one-time migration prune
+# only fires once; nothing pruned the shared daemon afterwards, and unused
+# image/build-cache layers from every Molecule run across every PR grew until
+# the data disk hit 0 bytes free.
+# ---------------------------------------------------------------------------
+# Off-peak and infrequent enough that it never races a job's own image pull —
+# `docker system prune` never touches an image backing a running container
+# regardless of age, so this can only ever evict what nothing is using.
+github_runner_prune_schedule: "*-*-* 06:55:00 UTC"
+# Images/containers must be unused for at least this long before a prune run
+# will evict them, so an image a job pulled between runs is never a target.
+github_runner_prune_min_age_hours: 24
+
+# Headroom the Docker data filesystem must still have at converge time. The
+# daily reclaim keeps the disk from growing without bound, but it says nothing
+# about whether it is winning: a fleet whose scenario matrix grows faster than
+# one nightly pass reclaims crosses into ENOSPC between two green converges,
+# and the first report of it is an unrelated job failing an apt signature
+# check on a truncated index. This threshold turns that into a converge
+# failure naming the disk, which is the point at which it is still cheap.
+github_runner_data_min_free_percent: 20
+
+# Orphaned Molecule container reaper (see tasks/data_disk.yml). No scenario's
+# own timeout-minutes exceeds 45 (.github/workflows/_molecule.yml); anything
+# still running well past that missed its own `molecule destroy` and is a
+# leak, not a slow test.
+github_runner_reaper_interval: "15m"
+github_runner_reaper_max_age_minutes: 90
+
+# ---------------------------------------------------------------------------
+# Registration credential (OpenBao github secrets engine, never a static PAT).
+#
+# The container's ACCESS_TOKEN is a GitHub App installation token scoped to
+# organization_self_hosted_runners:write. GitHub fixes its lifetime at roughly
+# an hour and exposes no way to extend it, so a token rendered once at converge
+# time is expired for every container start after the first hour -- an outage
+# that arrives on a delay and looks nothing like a converge failure.
+#
+# So it is not rendered by Ansible at all. A per-host `bao agent` holds the
+# AppRole session and keeps github_runner_token_env_file current; the runner
+# units only read that file. Ansible delivers the AppRole secret-zero and
+# nothing else.
+# ---------------------------------------------------------------------------
+github_runner_openbao_role_id: >-
+  {{ (hostvars['localhost'].openbao_platform_env_doc | default({}))
+     ['OPENBAO_APPROLE_GITHUB_RUNNER_ROLE_ID'] | default('', true) }}
+github_runner_openbao_secret_id: >-
+  {{ (hostvars['localhost'].openbao_platform_env_doc | default({}))
+     ['OPENBAO_APPROLE_GITHUB_RUNNER_SECRET_ID'] | default('', true) }}
+# `mandatory` is deliberately NOT used here, and its removal is the point:
+# `lookup('env', ...)` returns an EMPTY STRING for an unset variable, never
+# Undefined, so the filter can never fire on the case it was written for. The
+# guard read as fail-closed and was fail-open -- a missing variable rendered
+# `https://openbao.` and the agent then failed DNS resolution in a restart loop,
+# which looks like a network fault rather than a missing input. The assertion in
+# tasks/main.yml checks emptiness instead, where it actually works.
+github_runner_subdomain: "{{ lookup('env', 'PROXMOX_SUBDOMAIN') }}"
+github_runner_bao_addr: "https://openbao.{{ github_runner_subdomain }}"
+# Use the inventory's shared OpenBao client release for agent installation.
+github_runner_openbao_version: "{{ openbao_client_version }}"
+github_runner_openbao_deb_url: >-
+  https://github.com/openbao/openbao/releases/download/v{{
+  github_runner_openbao_version }}/openbao_{{ github_runner_openbao_version
+  }}_linux_amd64.deb
+github_runner_bao_bin: /usr/bin/bao
+github_runner_approle_dir: /etc/github-runner/approle
+github_runner_agent_config: /etc/github-runner/openbao-agent.hcl
+# Written by the agent, read by every runner container as a second --env-file.
+github_runner_token_env_file: /etc/github-runner/access-token.env
+# Organization-scoped runner registration set. Its stored permission map is
+# organization_self_hosted_runners:write and cannot be widened by the request.
+github_runner_token_path: github-admin/token/runner-register-dryvist
+
+# e2e inputs for the self-hosted jobs (.github/workflows/_e2e-tests.yml).
+#
+# Splunk credentials: written by the agent from secret/apps/splunk (promoted
+# there by dryvist.secrets_management/roles/openbao, openbao_promoted_app_secrets) and read by every
+# runner container as a third --env-file. Keep in sync with dryvist.secrets_management/roles/openbao
+# `openbao_kv_mount`.
+github_runner_kv_mount: secret
+github_runner_e2e_env_file: /etc/github-runner/e2e.env
+# The published inventory, as this converge resolved it (tofu_data), bind
+# mounted read-only into each container at TOFU_INVENTORY_PATH.
+# ponytail: a converge-time copy, refreshed on every runner-host converge; the
+# object store has no per-bucket read-only identity yet, and its aws:SourceIp
+# condition is header-spoofable (GHSA-fc6g-2gcp-2qrq), so a live fetch from the
+# bucket is not available to the runner without an admin key. Replace with a
+# scoped read-only key once object-store IAM is managed.
+github_runner_inventory_file: /etc/github-runner/tofu_inventory.json
+github_runner_inventory_mount: /opt/e2e/tofu_inventory.json
+# The apt cache handed to the jobs' own containers as APT_PROXY_URL. The
+# published inventory owns the sorted URLs derived from `apt-cache` guests;
+# apt accepts one proxy, so this role uses the first. Empty when none is
+# declared, and the env file then omits the variable.
+github_runner_apt_proxy_url: >-
+  {{ (tofu_data | default({})).get('cache_proxy_urls', {}).get('apt_cache', [])
+     | first | default('', true) }}

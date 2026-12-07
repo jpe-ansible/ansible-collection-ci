@@ -1,0 +1,5 @@
+# Debian Security backend mirrors
+# Managed by Ansible - do not edit manually
+{% for mirror in apt_cacher_ng_debian_security_mirrors %}
+{{ mirror }}
+{% endfor %}

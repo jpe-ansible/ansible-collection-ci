@@ -1,0 +1,25 @@
+AGENT_TASK_PROFILES="$(cat {{ agent_sandbox_dir }}/agent-task-profiles.json)"
+export AGENT_TASK_PROFILES
+export AGENT_MEMORY_DEFAULT=8g
+export AGENT_CPUS_DEFAULT=4
+export AGENT_PIDS_LIMIT_DEFAULT=512
+export AGENT_TIMEOUT_DEFAULT={{ agent_sandbox_job_timeout | int }}
+export AGENT_IMAGE={{ agent_sandbox_dispatch_image | quote }}
+export AGENT_DISPATCH_STATE_DIR={{ agent_sandbox_dispatch_state_dir | quote }}
+export BAO_ADDR={{ agent_sandbox_dispatch_bao_addr | quote }}
+export BAO_BIN={{ agent_sandbox_dispatch_bao_bin | quote }}
+export AGENT_ROUTER_BASE_URL={{ agent_sandbox_dispatch_router_base_url | quote }}
+export AGENT_DISPATCH_VIKUNJA_PROJECT={{ agent_sandbox_dispatch_vikunja_project | int }}
+export AGENT_REPO_DENYLIST={{ agent_sandbox_dispatch_repo_denylist | quote }}
+export AGENT_REPO_ALLOWLIST={{ agent_sandbox_dispatch_repo_allowlist | join(',') | quote }}
+export GIT_MIRROR_URL={{ agent_sandbox_git_mirror_url | quote }}
+export VIKUNJA_URL={{ agent_sandbox_dispatch_vikunja_url | quote }}
+export ZAMMAD_URL={{ agent_sandbox_dispatch_zammad_url | quote }}
+{% if agent_sandbox_mirror_docs_enabled | bool %}
+export AGENT_DOCS_HOST_PATH={{ agent_sandbox_docs_checkout_path | quote }}
+{% endif %}
+export AGENT_JOB_GITHUB_WRITE={{ agent_sandbox_job_github_write | bool | ternary("true", "false") }}
+export AGENT_OPENCODE_CONTEXT_TOKENS={{ agent_sandbox_opencode_context_tokens | int }}
+export AGENT_OPENCODE_OUTPUT_TOKENS={{ agent_sandbox_opencode_output_tokens | int }}
+export AGENT_JOB_ENTRYPOINT={{ agent_sandbox_job_entrypoint | quote }}
+export AGENT_JOB_IMAGE_ENTRYPOINT={{ _agent_sandbox_image_entrypoint.stdout | quote }}

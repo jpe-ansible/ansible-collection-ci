@@ -1,0 +1,24 @@
+---
+# Task-tracker web apps agent containers must never reach, even if an operator
+# later adds them to either allowlist file. Squid denies them ahead of every
+# allow rule (see templates/squid.conf.j2) and agent-allow refuses to add them
+# or their subdomains. Names build from PROXMOX_SUBDOMAIN exactly like
+# agent_sandbox_cribl_stream_host in defaults/main/00-runtime.yml; never write a literal
+# domain. Role vars, not defaults: inventory cannot override the deny list.
+agent_sandbox_denied_domains:
+  - >-
+    youtrack.{{ lookup('env', 'PROXMOX_SUBDOMAIN')
+    | default(undef('PROXMOX_SUBDOMAIN is empty'), true)
+    | mandatory('PROXMOX_SUBDOMAIN must be set in the environment') }}
+  - >-
+    vikunja.{{ lookup('env', 'PROXMOX_SUBDOMAIN')
+    | default(undef('PROXMOX_SUBDOMAIN is empty'), true)
+    | mandatory('PROXMOX_SUBDOMAIN must be set in the environment') }}
+
+# Every image the compose project renders (templates/docker-compose.yml.j2), in
+# template order. The pre-pull task pulls exactly this list, so the list cannot
+# drift from the template; role vars, not defaults, so inventory cannot
+# override the derived list.
+agent_sandbox_compose_images: >-
+  {{ [agent_sandbox_squid_image, agent_sandbox_cribl_image]
+     + ([agent_sandbox_zcode_web_image] if agent_sandbox_zcode_web_enabled | bool else []) }}

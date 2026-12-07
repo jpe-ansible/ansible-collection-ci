@@ -1,0 +1,121 @@
+---
+# {{ ansible_managed }}
+# Cribl Edge inputs — agent-sandbox session logs and allow-list audit log.
+#
+# Mirrors the Mac Edge shape (dryvist/nix-darwin hosts/common/cribl.nix): one
+# worker-level file input per CLI, a 4 MiB newline breaker for the oversized
+# session-log lines, per-CLI datatype metadata, each QuickConnected into a
+# worker-level pack pipeline (codex/gemini) or straight to its per-CLI tcpjson
+# output (claude, whose index/sourcetype is stamped Stream-side).
+#
+# `filenames` globs match the FULL PATH and must lead with "*/" — a pattern
+# without a leading wildcard silently matches nothing (nix-darwin #1623). The
+# launcher bind-mounts each run's session logs under {{ agent_sandbox_spool_mount }}/<run-id>/<cli>/,
+# so the CLI is selected by a distinctive filename (codex `rollout-*.jsonl`,
+# gemini `session-*.json`) or by the `/claude/` path segment.
+inputs:
+  # codex rollout session logs: <spool>/<run>/codex/<date-dirs>/rollout-*.jsonl
+  in_agent_codex:
+    type: file
+    disabled: false
+    mode: manual
+    interval: 30
+    path: {{ agent_sandbox_spool_mount }}
+    filenames:
+      - "*/rollout-*.jsonl"
+    recurse: true
+    tailOnly: false
+    sendToRoutes: false
+    breakerRulesets:
+      - AI CLI JSONL
+    metadata:
+      - name: datatype
+        value: "'codex-cli-session'"
+    connections:
+      - pipeline: codex_sessions
+        output: cribl_codex
+  # claude session logs: <spool>/<run>/claude/<project>/<uuid>.jsonl.
+  # Filename is not distinctive (.jsonl), so scope by the /claude/ segment.
+  # Ships raw — Stream stamps index/sourcetype (mirrors the Mac in_claude_logs,
+  # no local pipeline).
+  in_agent_claude:
+    type: file
+    disabled: false
+    mode: manual
+    interval: 30
+    path: {{ agent_sandbox_spool_mount }}
+    filenames:
+      - "*/claude/*.jsonl"
+    recurse: true
+    tailOnly: false
+    sendToRoutes: false
+    connections:
+      - output: cribl_claude
+  # gemini-cli session logs: <spool>/<run>/gemini/<hash>/session-*.json(l)
+  in_agent_gemini:
+    type: file
+    disabled: false
+    mode: manual
+    interval: 30
+    path: {{ agent_sandbox_spool_mount }}
+    filenames:
+      - "*/session-*.json"
+      - "*/session-*.jsonl"
+    recurse: true
+    tailOnly: false
+    sendToRoutes: false
+    breakerRulesets:
+      - AI CLI JSONL
+    metadata:
+      - name: datatype
+        value: "'gemini-cli-session'"
+    connections:
+      - pipeline: llm_normalize
+        output: cribl_agy
+  # ZCode's daily CLI event JSONL: <spool>/<run>/zcode/zcode-YYYY-MM-DD.jsonl.
+  # Stamp its existing Splunk destination before the generic Stream S2S hop;
+  # force_splunk_meta preserves these fields on in_cribl_s2s.
+  in_agent_zcode:
+    type: file
+    disabled: false
+    mode: manual
+    interval: 30
+    path: {{ agent_sandbox_spool_mount }}
+    filenames:
+      - "*/zcode/*.jsonl"
+    recurse: true
+    tailOnly: false
+    sendToRoutes: false
+    breakerRulesets:
+      - AI CLI JSONL
+    metadata:
+      - name: index
+        value: "'llm'"
+      - name: sourcetype
+        value: "'zcode:cli'"
+      - name: source
+        value: "'zcode-cli'"
+    connections:
+      - output: cribl_stream_s2s
+  # Operator allow-list changes are plain-text audit records. Stamp the
+  # existing LLM index and a dedicated sourcetype before the generic S2S hop.
+  in_agent_allowlist:
+    type: file
+    disabled: false
+    mode: manual
+    interval: 30
+    path: {{ agent_sandbox_allowlist_log_dir }}
+    filenames:
+      - "*/allowed-domains.log"
+    recurse: true
+    tailOnly: false
+    sendToRoutes: false
+    metadata:
+      - name: index
+        value: "'llm'"
+      - name: sourcetype
+        value: "'agent-sandbox:allowlist'"
+      - name: source
+        value: "'allowed-domains.log'"
+    connections:
+      - output: cribl_stream_s2s

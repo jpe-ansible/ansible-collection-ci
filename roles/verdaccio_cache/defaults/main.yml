@@ -1,0 +1,28 @@
+---
+verdaccio_cache_version: "6.11.1"
+verdaccio_cache_node_version: "22.23.4"
+verdaccio_cache_dependency_cutoff: "2026-11-04T00:00:00Z"
+verdaccio_cache_port: 4873
+verdaccio_cache_bind_address: 0.0.0.0
+verdaccio_cache_service_user: verdaccio
+verdaccio_cache_service_group: verdaccio
+verdaccio_cache_root: /opt/verdaccio
+verdaccio_cache_data_dir: /var/lib/verdaccio
+verdaccio_cache_storage_dir: /var/lib/verdaccio/storage
+verdaccio_cache_htpasswd_file: /var/lib/verdaccio/htpasswd
+verdaccio_cache_config_file: /etc/verdaccio/config.yaml
+verdaccio_cache_node_arch: >-
+  {{ {'x86_64': 'x64', 'aarch64': 'arm64'}[ansible_architecture] }}
+verdaccio_cache_node_sha256: >-
+  {{ {'x64': '1805bcd35e6815559bd2eb97db438d3fdb0eb3a5e6a977b7c1badca76337e9ce',
+      'arm64': '6287aa46b6c375d816e63ae66d024fbbfd70404825aabdfdf898a970871d2f4b'}[verdaccio_cache_node_arch] }}
+# Through the raw cache on the same host (deployed before this role), never
+# from nodejs.org directly.
+verdaccio_cache_node_archive_url: >-
+  {{ 'http://127.0.0.1:' ~ raw_cache_port ~ '/nodejs_dist/dist/v' ~ verdaccio_cache_node_version ~ '/node-v'
+     ~ verdaccio_cache_node_version ~ '-linux-' ~ verdaccio_cache_node_arch
+     ~ '.tar.xz' }}
+verdaccio_cache_node_dir: >-
+  {{ verdaccio_cache_root }}/node-v{{ verdaccio_cache_node_version }}-linux-{{ verdaccio_cache_node_arch }}
+verdaccio_cache_app_dir: >-
+  {{ verdaccio_cache_root }}/app-{{ verdaccio_cache_version }}

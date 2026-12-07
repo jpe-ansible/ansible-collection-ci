@@ -1,0 +1,76 @@
+# Apt-Cacher-NG configuration
+# Managed by Ansible - do not edit manually
+
+# Admin authentication (apt-cacher-ng 3.x does not support Include directives)
+{% if apt_cacher_ng_admin_enabled %}
+AdminAuth: admin:{{ apt_cacher_ng_admin_password | mandatory('apt_cacher_ng_admin_password must be set via inventory or extra-vars when admin is enabled.') }}
+{% endif %}
+
+# Cache directory
+CacheDir: {{ apt_cacher_ng_cache_dir }}
+
+# Log directory
+LogDir: {{ apt_cacher_ng_log_dir }}
+
+# Port to listen on
+Port: {{ apt_cacher_ng_port }}
+
+# Bind address
+BindAddress: {{ apt_cacher_ng_bind_address }}
+
+# Report page
+ReportPage: {{ apt_cacher_ng_report_page }}
+
+# Expiry threshold (days)
+ExThreshold: {{ apt_cacher_ng_expiry_threshold }}
+
+# Verbose logging
+VerboseLog: {{ apt_cacher_ng_verbose_log }}
+
+# Debug logging
+Debug: {{ apt_cacher_ng_debug_log }}
+
+# Backend server mappings
+Remap-debrep: file:backends_debian /debian
+
+# Debian security updates repository mapping
+Remap-secdeb: file:backends_debian_security /debian-security
+
+# Ubuntu support (if needed)
+Remap-uburep: file:backends_ubuntu /ubuntu
+
+# HTTPS passthrough for repos that require it (typically because of HTTPS
+# plus token-based authentication).
+#
+# apt-cacher-ng's PassThroughPattern is matched against the full CONNECT
+# target — `host:port`, e.g. `download.docker.com:443`. A pattern that
+# only names the host without `:<port>$` never matches a real CONNECT
+# request and apt-cacher-ng returns
+#   HTTP/1.0 403 CONNECT denied (ask the admin to allow HTTPS tunnels)
+#
+# Each host in apt_cacher_ng_passthrough_hosts renders with that anchor. The
+# user-supplied `apt_cacher_ng_passthrough_pattern` is rendered verbatim —
+# callers who enable it must include their own `:<port>$` anchor, e.g.
+# `(^|\.)my\.repo\.example\.com:443$`.
+{% set passthrough_patterns = [] %}
+{% if apt_cacher_ng_passthrough_enabled %}
+{% set _ = passthrough_patterns.append(apt_cacher_ng_passthrough_pattern) %}
+{% endif %}
+{% if apt_cacher_ng_passthrough_hosts | length > 0 %}
+{% set _ = passthrough_patterns.append('(^|\\.)(' ~ (apt_cacher_ng_passthrough_hosts | map('regex_escape') | join('|')) ~ '):443$') %}
+{% endif %}
+{% if passthrough_patterns %}
+PassThroughPattern: {{ passthrough_patterns | join('|') }}
+{% endif %}
+
+# Support for Index files
+SupportDir: /usr/lib/apt-cacher-ng
+
+# Network timeout
+NetworkTimeout: 60
+
+# Freshness of index files (hours)
+FreshIndexMaxAge: 1
+
+# Don't serve stale data when upstream is unavailable
+OfflineMode: 0

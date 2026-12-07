@@ -1,0 +1,311 @@
+---
+- name: Check direct host reachability to OpenBao without a proxy
+  ansible.builtin.uri:
+    url: "{{ agent_sandbox_dispatch_bao_addr }}/v1/sys/health"
+    method: GET
+    use_proxy: false
+    validate_certs: true
+    timeout: 10
+    status_code: [200, 429, 472, 473, 501, 503]
+  register: agent_sandbox_openbao_host_probe
+  changed_when: false
+
+- name: Record the host-only HTTPS probe status
+  ansible.builtin.debug:
+    msg: >-
+      Host-only HTTPS reachability returned HTTP
+      {{ agent_sandbox_openbao_host_probe.status }} with proxy use disabled.
+
+- name: Require the inventory-provided laptop URL for the sandbox probe
+  ansible.builtin.assert:
+    that:
+      - agent_sandbox_probe_laptop_url | urlsplit('scheme') == 'https'
+      - agent_sandbox_probe_laptop_url | urlsplit('hostname') | length > 0
+    fail_msg: >-
+      Set agent_sandbox_probe_laptop_url to the laptop's HTTPS URL in private
+      inventory before running the sandbox probe.
+
+- name: Inspect the ZCode Web container without exposing its environment
+  community.docker.docker_container_info:
+    name: "{{ agent_sandbox_zcode_web_container }}"
+  register: _agent_sandbox_zcode_web_probe
+  no_log: true
+  when: agent_sandbox_zcode_web_enabled | bool and not ansible_check_mode
+
+- name: Run the three CLI version commands in the sandbox container
+  community.docker.docker_container_exec:
+    container: "{{ agent_sandbox_zcode_web_container }}"
+    argv:
+      - /bin/sh
+      - -c
+      - set -e; zcode --version; opencode --version; cursor-agent --version
+    user: "1000:1000"
+  register: _agent_sandbox_cli_versions
+  changed_when: false
+  failed_when: false
+  when: agent_sandbox_zcode_web_enabled | bool and not ansible_check_mode
+
+- name: Check the ZCode Web runtime fence
+  vars:
+    _agent_sandbox_laptop_credential_pattern: >-
+      (?i)(ANTHROPIC|CLAUDE|CODEX|OPENAI|OPENROUTER|ZAI|GEMINI|GOOGLE_API_KEY|MISTRAL|HUGGINGFACE|HF_TOKEN|GITHUB|GH_TOKEN|AWS_|DOPPLER|OPENBAO|VAULT|SOPS|SSH_AUTH_SOCK)
+    _agent_sandbox_zcode_env: >-
+      {{ _agent_sandbox_zcode_web_probe.container.Config.Env | default([]) }}
+    _agent_sandbox_zcode_env_names: >-
+      {{ _agent_sandbox_zcode_env | map('regex_replace', '=.*$', '') | list }}
+    _agent_sandbox_zcode_mounts: >-
+      {{ _agent_sandbox_zcode_web_probe.container.Mounts | default([]) }}
+    _agent_sandbox_zcode_mount_destinations: >-
+      {{ _agent_sandbox_zcode_mounts | map(attribute='Destination') | list }}
+    _agent_sandbox_zcode_allowed_mount_destinations:
+      - /run/agent-service.env
+      - /home/agent/.zcode
+      - /home/agent/work
+  ansible.builtin.assert:
+    that:
+      - _agent_sandbox_zcode_web_probe.container.State.Running
+      - _agent_sandbox_zcode_web_probe.container.Config.Image == agent_sandbox_zcode_web_image
+      - agent_sandbox_zcode_web_image is search('@sha256:[a-f0-9]{64}$')
+      - _agent_sandbox_cli_versions.rc == 0
+      - _agent_sandbox_cli_versions.stdout is search('3[.]14[.]3')
+      - _agent_sandbox_cli_versions.stdout is search('1[.]18[.]33')
+      - _agent_sandbox_cli_versions.stdout is search('2026[.]10[.]01-e373342')
+      - >-
+        _agent_sandbox_zcode_env | select('search', '(?i)openbao') | list | length == 0
+      - >-
+        _agent_sandbox_zcode_env_names
+        | select('search', _agent_sandbox_laptop_credential_pattern) | list | length == 0
+      - >-
+        _agent_sandbox_zcode_mount_destinations
+        | difference(_agent_sandbox_zcode_allowed_mount_destinations) | length == 0
+      - >-
+        _agent_sandbox_zcode_allowed_mount_destinations
+        | difference(_agent_sandbox_zcode_mount_destinations) | length == 0
+      - >-
+        (_agent_sandbox_zcode_mounts
+        | selectattr('Destination', 'equalto', '/run/agent-service.env')
+        | map(attribute='RW') | list) == [false]
+      - >-
+        (_agent_sandbox_zcode_mounts
+        | selectattr('Destination', 'equalto', '/run/agent-service.env')
+        | map(attribute='Source') | list) == [agent_sandbox_zcode_web_env_file]
+      - >-
+        (_agent_sandbox_zcode_mounts
+        | selectattr('Destination', 'equalto', '/home/agent/.zcode')
+        | map(attribute='Source') | list) == [agent_sandbox_zcode_web_data_dir]
+      - >-
+        (_agent_sandbox_zcode_mounts
+        | selectattr('Destination', 'equalto', '/home/agent/work')
+        | map(attribute='Source') | list) == [agent_sandbox_zcode_web_work_dir]
+    fail_msg: >-
+      The ZCode Web runtime is not on its pinned image, does not expose all
+      required CLI versions, or violates the credential or mount boundary.
+    success_msg: >-
+      ZCode Web is running on its pinned digest with no OpenBao address,
+      workstation credential variables, or extra mounts.
+  when: agent_sandbox_zcode_web_enabled | bool and not ansible_check_mode
+
+- name: Report the sandbox CLI versions
+  ansible.builtin.debug:
+    var: _agent_sandbox_cli_versions.stdout_lines
+  when: agent_sandbox_zcode_web_enabled | bool and not ansible_check_mode
+
+- name: Check the ZCode Web service file contains no OpenBao address or workstation credential name
+  ansible.builtin.command:
+    argv:
+      - grep
+      - -Eiq
+      - >-
+        openbao|^[[:space:]]*(vault|doppler|anthropic|claude|codex|openai|openrouter|zai|gemini|google_api_key|mistral|huggingface|hf_|github|gh_|aws_|sops|ssh_auth_sock)[a-z0-9_]*=
+      - "{{ agent_sandbox_zcode_web_env_file }}"
+  register: _agent_sandbox_zcode_service_file_forbidden_content
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: agent_sandbox_zcode_web_enabled | bool
+
+- name: Assert the ZCode Web service file contains only service credentials
+  ansible.builtin.assert:
+    that:
+      - _agent_sandbox_zcode_service_file_forbidden_content.rc == 1
+    fail_msg: >-
+      The ZCode Web service file contains an OpenBao address or a
+      workstation credential name.
+    success_msg: >-
+      The ZCode Web service file contains no OpenBao address or
+      workstation credential name.
+  when: agent_sandbox_zcode_web_enabled | bool
+
+- name: Probe the static allowlist and the Squid destinations
+  ansible.builtin.import_tasks: probe_egress.yml
+
+- name: Allocate a unique name for the disposable packet-probe container
+  ansible.builtin.set_fact:
+    _agent_sandbox_probe_name: >-
+      agent-sandbox-nft-probe-{{ lookup('password', '/dev/null length=12 chars=ascii_lowercase,digits') }}
+
+# Runtime proof of the real boundary; it cannot be simulated.
+- name: Exercise and verify the sandbox bridge nftables backstop
+  when: not ansible_check_mode
+  block:
+    - name: Read the sandbox network gateways for the packet probe
+      ansible.builtin.command:
+        cmd: >-
+          docker network inspect {{ agent_sandbox_network }}
+          {{ agent_sandbox_egress_network }}
+      register: agent_sandbox_probe_networks
+      changed_when: false
+
+    - name: Read the sandbox nftables drop counter before the packet probe
+      ansible.builtin.command:
+        cmd: "nft list table inet {{ agent_sandbox_nft_table }}"
+      register: agent_sandbox_probe_nft_before
+      changed_when: false
+
+    - name: Verify the throwaway probe container name is unused
+      community.docker.docker_container_info:
+        name: "{{ _agent_sandbox_probe_name }}"
+      register: agent_sandbox_probe_existing
+
+    - name: Assert there is no existing container to be affected by cleanup
+      ansible.builtin.assert:
+        that: not agent_sandbox_probe_existing.exists
+        fail_msg: >-
+          Refusing to use the reserved throwaway name
+          {{ _agent_sandbox_probe_name }} because a container already exists.
+        quiet: true
+
+    - name: Create the throwaway container on the egress-capable network
+      community.docker.docker_container:
+        name: "{{ _agent_sandbox_probe_name }}"
+        image: "{{ agent_sandbox_netprobe_image }}"
+        command: sleep 300
+        state: started
+        pull: missing
+        read_only: true
+        cap_drop: [ALL]
+        capabilities: [NET_ADMIN, NET_RAW]
+        networks:
+          - name: "{{ agent_sandbox_egress_network }}"
+      register: agent_sandbox_probe_container
+
+    - name: Attach the throwaway container to the sandbox bridge
+      ansible.builtin.command:
+        cmd: >-
+          docker network connect {{ agent_sandbox_network }}
+          {{ _agent_sandbox_probe_name }}
+      changed_when: true
+
+    - name: Read the throwaway container's network endpoints
+      community.docker.docker_container_info:
+        name: "{{ _agent_sandbox_probe_name }}"
+      register: agent_sandbox_probe_attached
+
+    - name: Read the sandbox network gateways
+      ansible.builtin.set_fact:
+        _agent_sandbox_probe_agent_network: >-
+          {{ (agent_sandbox_probe_networks.stdout | from_json
+          | selectattr('Name', 'equalto', agent_sandbox_network) | first) }}
+        _agent_sandbox_probe_egress_network: >-
+          {{ (agent_sandbox_probe_networks.stdout | from_json
+          | selectattr('Name', 'equalto', agent_sandbox_egress_network) | first) }}
+        _agent_sandbox_probe_agent_ip: >-
+          {{ agent_sandbox_probe_attached.container.NetworkSettings.Networks[agent_sandbox_network].IPAddress }}
+
+    - name: Assert the throwaway container has an address on both networks
+      ansible.builtin.assert:
+        that:
+          - _agent_sandbox_probe_agent_ip | length > 0
+          - >-
+            agent_sandbox_probe_attached.container.NetworkSettings.Networks[agent_sandbox_egress_network].IPAddress
+            | length > 0
+        fail_msg: The throwaway container is missing one of its required network endpoints.
+        quiet: true
+
+    - name: Confirm the throwaway container has a routed default gateway
+      community.docker.docker_container_exec:
+        container: "{{ _agent_sandbox_probe_name }}"
+        command: ip route show default
+      register: agent_sandbox_probe_default_route
+      changed_when: false
+
+    - name: Assert the default route uses the egress-capable network
+      ansible.builtin.assert:
+        that:
+          - >-
+            ('via ' ~ _agent_sandbox_probe_egress_network.IPAM.Config[0].Gateway)
+            in agent_sandbox_probe_default_route.stdout
+        fail_msg: >-
+          The disposable container has no default route through the egress
+          network: {{ agent_sandbox_probe_default_route.stdout }}
+        quiet: true
+
+    - name: Route one external probe address through the internal bridge
+      community.docker.docker_container_exec:
+        container: "{{ _agent_sandbox_probe_name }}"
+        command: >-
+          ip route replace {{ agent_sandbox_probe_external_ip }}/32 via
+          {{ _agent_sandbox_probe_agent_network.IPAM.Config[0].Gateway }}
+      changed_when: false
+
+    - name: Confirm the external probe route uses the internal bridge gateway
+      community.docker.docker_container_exec:
+        container: "{{ _agent_sandbox_probe_name }}"
+        command: "ip route get {{ agent_sandbox_probe_external_ip }}"
+      register: agent_sandbox_probe_route
+      changed_when: false
+
+    - name: Assert the packet will leave on the sandbox interface
+      ansible.builtin.assert:
+        that:
+          - >-
+            ('via ' ~ _agent_sandbox_probe_agent_network.IPAM.Config[0].Gateway)
+            in agent_sandbox_probe_route.stdout
+          - "('src ' ~ _agent_sandbox_probe_agent_ip) in agent_sandbox_probe_route.stdout"
+        fail_msg: >-
+          The external probe route does not use the sandbox gateway and source address:
+          {{ agent_sandbox_probe_route.stdout }}
+        quiet: true
+
+    - name: Send one direct ICMP packet through the sandbox bridge
+      community.docker.docker_container_exec:
+        container: "{{ _agent_sandbox_probe_name }}"
+        command: >-
+          ping -n -c 1 -W 2 {{ agent_sandbox_probe_external_ip }}
+      register: agent_sandbox_probe_ping
+      changed_when: false
+      failed_when: false
+
+    - name: Read the sandbox nftables drop counter after the packet probe
+      ansible.builtin.command:
+        cmd: "nft list table inet {{ agent_sandbox_nft_table }}"
+      register: agent_sandbox_probe_nft_after
+      changed_when: false
+
+    - name: Assert the direct packet failed and the sandbox drop counter increased
+      vars:
+        _agent_sandbox_probe_counter: >-
+          iifname "{{ agent_sandbox_bridge }}" counter packets ([0-9]+)
+        _agent_sandbox_probe_before: >-
+          {{ agent_sandbox_probe_nft_before.stdout
+          | regex_findall(_agent_sandbox_probe_counter) | first | int }}
+        _agent_sandbox_probe_after: >-
+          {{ agent_sandbox_probe_nft_after.stdout
+          | regex_findall(_agent_sandbox_probe_counter) | first | int }}
+      ansible.builtin.assert:
+        that:
+          - agent_sandbox_probe_ping.rc != 0
+          - _agent_sandbox_probe_after | int > _agent_sandbox_probe_before | int
+        success_msg: >-
+          Direct ICMP failed and the sandbox drop counter increased from
+          {{ _agent_sandbox_probe_before }} to
+          {{ _agent_sandbox_probe_after }} packets.
+        fail_msg: >-
+          Expected a failed direct ICMP packet and an increased sandbox drop
+          counter; ping rc={{ agent_sandbox_probe_ping.rc }}, before={{
+          _agent_sandbox_probe_before }}, after={{ _agent_sandbox_probe_after }}.
+  always:
+    - name: Remove the throwaway nftables probe container
+      community.docker.docker_container:
+        name: "{{ _agent_sandbox_probe_name }}"
+        state: absent

@@ -1,0 +1,60 @@
+{{ ansible_managed | comment }}
+# OpenBao Agent for the runner fleet. One per host, NOT one per replica: it
+# holds a single AppRole session and mints from it, which is what keeps the
+# fleet inside its secret_id budget.
+#
+# An AppRole LOGIN redeems the secret_id, while MINTING from an authenticated
+# session does not. github-runner's secret_id is non-expiring with unlimited
+# redemptions, bounded by its CI source-address class (openbao role 08a/08b);
+# the agent still logs in once, renews its own token, and mints as often as
+# the template needs, so login volume stays at one per host.
+exit_after_auth = false
+
+vault {
+  address = "{{ github_runner_bao_addr }}"
+}
+
+auto_auth {
+  method "approle" {
+    config = {
+      role_id_file_path   = "{{ github_runner_approle_dir }}/role_id"
+      secret_id_file_path = "{{ github_runner_approle_dir }}/secret_id"
+      # The secret_id is re-delivered by Ansible on every converge, so the
+      # agent must not consume the file it will need again after a restart.
+      remove_secret_id_file_after_reading = false
+    }
+  }
+}
+
+# A GET here mints a token: the plugin registers ReadOperation against the same
+# callback as CreateOperation. The github-runner policy grants `read` for
+# exactly this reason -- the template engine issues a GET, and without that
+# capability this renders a 403 rather than a token.
+#
+# error_on_missing_key keeps a malformed response loud. A silently empty
+# ACCESS_TOKEN would leave the runners "up" and unable to register, which is
+# the failure mode this whole change exists to remove.
+#
+# The enterprise token is a stored KV v2 secret, so its field sits under
+# .Data.data; the organization token comes from the plugin under .Data.
+{% raw %}
+template {
+  contents             = "ACCESS_TOKEN={{ with secret \"{% endraw %}{{ github_runner_enterprise_token_path if (github_runner_enterprise_name | default('') | length > 0) else github_runner_token_path }}{% raw %}\" }}{{ {% endraw %}{{ ('.Data.data.' ~ github_runner_enterprise_token_field) if (github_runner_enterprise_name | default('') | length > 0) else '.Data.token' }}{% raw %} }}{{ end }}\n"
+{% endraw %}
+  destination          = "{{ github_runner_token_env_file }}"
+  perms                = "0600"
+  error_on_missing_key = true
+}
+
+# Splunk credentials for the e2e suite (tests/e2e/conftest.py reads exactly
+# these two names). KV v2, so the fields sit under .Data.data. Rendered by the
+# agent rather than by Ansible so a rotation in the store reaches the next
+# container without a converge, the same property ACCESS_TOKEN has.
+{% raw %}
+template {
+  contents             = "{{ with secret \"{% endraw %}{{ github_runner_kv_mount }}/data/apps/splunk{% raw %}\" }}SPLUNK_PASSWORD={{ .Data.data.splunk_admin_password }}\nSPLUNK_HEC_TOKEN={{ .Data.data.splunk_hec_token }}\n{{ end }}"
+{% endraw %}
+  destination          = "{{ github_runner_e2e_env_file }}"
+  perms                = "0600"
+  error_on_missing_key = true
+}

@@ -1,0 +1,121 @@
+---
+# OpenHands: identities and state, then the Agent Canvas install, then the
+# agent server and automation service.
+
+- name: Create the OpenHands group
+  ansible.builtin.group:
+    name: "{{ openhands_user }}"
+    system: true
+
+- name: Create the OpenHands system user
+  ansible.builtin.user:
+    name: "{{ openhands_user }}"
+    group: "{{ openhands_user }}"
+    system: true
+    create_home: false
+    home: "{{ openhands_state_dir }}"
+    shell: /bin/sh
+    password_lock: true
+    # Conversation containers are launched through the host's Docker daemon,
+    # so the service user needs direct daemon access.
+    groups: docker
+    append: true
+
+- name: Create the OpenHands state directory
+  ansible.builtin.file:
+    path: "{{ openhands_state_dir }}"
+    state: directory
+    owner: "{{ openhands_user }}"
+    group: "{{ openhands_user }}"
+    mode: "0750"
+
+- name: Install the ACL tools
+  ansible.builtin.apt:
+    name: acl
+    state: present
+
+# Docker keeps its root at 0710 root:root, so the service user could not reach
+# its own home on the Docker data disk. Search-only: it still cannot list it.
+- name: Let the service user pass through the Docker root to its state directory
+  ansible.posix.acl:
+    path: "{{ openhands_state_dir | dirname }}"
+    entity: "{{ openhands_user }}"
+    etype: user
+    permissions: x
+    state: present
+
+- name: Install Agent Canvas and its runtimes
+  ansible.builtin.include_tasks: install.yml
+
+- name: Install the agent server and automation service
+  ansible.builtin.include_tasks: services.yml
+
+- name: Report the Vikunja task automation's status, read-only
+  ansible.builtin.include_tasks:
+    file: automation_status.yml
+    apply:
+      tags: [openhands_automation_status]
+  tags: [never, openhands_automation_status]
+
+- name: Decide whether to load the CI-fix automations
+  ansible.builtin.include_tasks: ci_fix_config.yml
+
+- name: Validate the CI-fix config
+  ansible.builtin.include_tasks: ci_fix_shape.yml
+  when: _openhands_ci_fix_ready | bool
+
+- name: Load the automations, and show the launcher's journal when the API fails
+  when:
+    - _openhands_ci_fix_ready | bool
+    - openhands_service_enabled | bool
+  block:
+    - name: Load the CI-fix automations through the automation API
+      ansible.builtin.include_tasks: ci_fix_apply.yml
+  rescue:
+    # The ingress logs a retry every few seconds while a backend is down, which
+    # pushes the backends' own lines out of a short tail; read more and drop it.
+    - name: Read the launcher's recent journal
+      ansible.builtin.command:
+        argv: [journalctl, --unit, openhands-canvas.service, --lines, "3000", --no-pager, --output, cat]
+      register: openhands_ci_fix_journal
+      changed_when: false
+      failed_when: false
+    # Docker writes each conversation container's output to the journal under the
+    # container's name (docker_engine's journald driver), so it outlives the container.
+    - name: Read the conversation containers' recent journal
+      ansible.builtin.command:
+        argv: [journalctl, --since, "-30min", --lines, "20000", --no-pager, --output, json,
+               --output-fields, "CONTAINER_NAME,MESSAGE", _TRANSPORT=journal]
+      register: openhands_conversation_journal
+      changed_when: false
+      failed_when: false
+    # Shows which resolver a conversation container gets and how long one lookup takes to end.
+    - name: Probe name resolution on the host and in a conversation container
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: |
+          set -uo pipefail
+          echo "host resolv.conf:"; grep -v '^#' /etc/resolv.conf
+          image=$(docker image ls --filter 'reference=*/openhands/agent-server' \
+            --format '{% raw %}{{.Repository}}:{{.Tag}}{% endraw %}' | head -n 1)
+          echo "image: ${image}"
+          timeout 90 docker run --rm --entrypoint sh "${image}" -c \
+            'echo "container resolv.conf:"; grep -v "^#" /etc/resolv.conf; s=$(date +%s);
+             getent hosts github.com; echo "getent exit $? after $(( $(date +%s) - s ))s"'
+      register: openhands_dns_probe
+      changed_when: false
+      failed_when: false
+    - name: Fail with the launcher's and the conversation containers' journals
+      ansible.builtin.fail:
+        msg: "{{ ['The automation load failed: ' ~ (ansible_failed_result.msg | default('see above')) ~ '. Journal:']
+                 + (openhands_ci_fix_journal.stdout_lines | default([])
+                    | reject('search', '\\[ingress\\]') | list)[-150:]
+                 + ['Conversation containers:']
+                 + (openhands_conversation_journal.stdout_lines | default([])
+                    | select('match', '^\\{') | map('from_json')
+                    | selectattr('CONTAINER_NAME', 'defined')
+                    | selectattr('CONTAINER_NAME', 'match', 'agent-server-conversation-')
+                    | map(attribute='MESSAGE') | map('string') | list)[-120:]
+                 + ['Name resolution probe:']
+                 + (openhands_dns_probe.stdout_lines | default([]))
+                 + (openhands_dns_probe.stderr_lines | default([])) }}"
