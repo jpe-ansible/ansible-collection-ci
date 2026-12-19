@@ -66,7 +66,7 @@ doppler run -- ansible-playbook -i inventory/hosts.yml playbooks/site.yml \
   hosts: apt_cacher_group
   become: true
   roles:
-    - apt_cacher_ng
+    - jacobpevans.ci.apt_cacher_ng
 ```
 
 ## Admin Interface

@@ -45,7 +45,7 @@ the deploy play in `playbooks/site.yml`, or apply the role directly:
   hosts: registry_group
   become: true
   roles:
-    - zot_registry
+    - jacobpevans.ci.zot_registry
 ```
 
 ## Usage
