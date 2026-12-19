@@ -7,7 +7,7 @@ collections:
   - name: community.general
     version: "14.1.0"
   - name: kubernetes.core
-    version: "6.6.1"
+    version: "7.0.0"
   - name: https://github.com/jpe-ansible/homelab-contracts.git#/ansible/
     type: git
     version: v5
