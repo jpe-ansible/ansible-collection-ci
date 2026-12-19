@@ -1,4 +1,11 @@
 ---
+- name: Run the Docker data reclaim service
+  ansible.builtin.systemd:
+    name: github-runner-docker-prune.service
+    state: started
+    daemon_reload: true
+  when: not ansible_check_mode
+
 - name: Restart pool github runners
   ansible.builtin.systemd:
     name: "{{ item }}"

@@ -9,7 +9,7 @@ github_runner_arc_enabled: false
 # Reuse the organization, group, and label values from the systemd runner
 # fleet so workflow `runs-on` values can match both fleets.
 github_runner_arc_org: "{{ github_runner_org | default('', true) }}"
-github_runner_arc_enterprise_name: "{{ github_runner_enterprise_name | default('', true) }}"
+github_runner_arc_enterprise_name: ""
 github_runner_arc_config_url: >-
   {{ ('https://github.com/enterprises/' ~ github_runner_arc_enterprise_name)
      if github_runner_arc_enterprise_name | length > 0
@@ -26,7 +26,7 @@ github_runner_arc_labels: "{{ github_runner_labels | default('self-hosted,Linux,
 # ---------------------------------------------------------------------------
 github_runner_arc_data_dir: /var/lib/docker/k3s
 # renovate: datasource=github-releases depName=k3s-io/k3s
-github_runner_arc_k3s_version: "v1.37.2+k3s1"
+github_runner_arc_k3s_version: "v1.37.3+k3s1"
 # Helm CLI is not part of the k3s role; installed from the official static
 # release (get.helm.sh), pinned and checksum-verified.
 github_runner_arc_helm_version: "v4.3.0"
@@ -101,7 +101,9 @@ github_runner_arc_dind_storage_path: "{{ github_runner_arc_data_dir }}/dind-stor
 # github_runner_arc_token_env_file.
 # ---------------------------------------------------------------------------
 github_runner_arc_app_secret_path: apps/github-runner-arc
-github_runner_arc_token_env_file: "{{ github_runner_token_env_file | default('', true) }}"
+github_runner_arc_token_env_file: >-
+  {{ (github_runner_token_env_file | default('/etc/github-runner/access-token.env', true)
+      | dirname) }}/arc-access-token.env
 github_runner_arc_app_id: "{{ bao_apps_secrets.github_runner_arc_app_id | default('', true) }}"
 github_runner_arc_installation_id: >-
   {{ bao_apps_secrets.github_runner_arc_installation_id | default('', true) }}

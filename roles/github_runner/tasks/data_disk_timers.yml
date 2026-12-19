@@ -8,6 +8,7 @@
     owner: root
     group: root
     mode: "0644"
+  notify: Run the Docker data reclaim service
 
 - name: Check for the Docker data reclaim systemd timer unit
   ansible.builtin.stat:

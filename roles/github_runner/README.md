@@ -62,6 +62,10 @@ The agent reads the field named by
 keeps organization registration through `github_runner_org` and the existing
 token path. Per-organization pools retain organization registration.
 
+The enterprise token reaches ARC only through its own `github_runner_arc_token_env_file`;
+static runner containers continue to use the organization-scoped App token in
+`github_runner_token_env_file` because they execute repository jobs.
+
 `inventory/group_vars/docker_vms.yml` reads both pool lists from the OpenBao
 platform env document (`GITHUB_RUNNER_REVIEW_ORGS`,
 `GITHUB_RUNNER_EXTRA_ORGS`); organization names never enter the public

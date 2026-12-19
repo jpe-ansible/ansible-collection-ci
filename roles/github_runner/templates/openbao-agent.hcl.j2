@@ -46,6 +46,21 @@ template {
   error_on_missing_key = true
 }
 
+{# The ARC role defaults load later; derive its token file for this template. #}
+{% if github_runner_arc_enabled | default(false) | bool
+      and github_runner_arc_enterprise_name | default('') | length > 0 %}
+{% raw %}
+template {
+  contents             = "ACCESS_TOKEN={{ with secret \"{% endraw %}{{ github_runner_enterprise_token_path }}{% raw %}\" }}{{ .Data.data.{% endraw %}{{ github_runner_enterprise_token_field }}{% raw %} }}{{ end }}\n"
+{% endraw %}
+  destination          = "{{ github_runner_arc_token_env_file
+                             | default((github_runner_token_env_file | dirname)
+                             ~ '/arc-access-token.env') }}"
+  perms                = "0600"
+  error_on_missing_key = true
+}
+{% endif %}
+
 # Splunk credentials for the e2e suite (tests/e2e/conftest.py reads exactly
 # these two names). KV v2, so the fields sit under .Data.data. Rendered by the
 # agent rather than by Ansible so a rotation in the store reaches the next

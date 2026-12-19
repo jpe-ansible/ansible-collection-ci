@@ -1,11 +1,23 @@
 ---
 # Single-node k3s server (xanmanning.k3s, pinned in requirements.yml). Data
 # dir pinned off the boot disk — see the assertion in tasks/main.yml.
+# xanmanning.k3s reads Python, platform and service-manager facts; the runner
+# play runs with gather_facts: false, so collect the minimal subset here. Its
+# host mapping needs fqdn even if a partial cached fact set already has Python.
+- name: Gather the minimal facts the k3s role reads
+  ansible.builtin.setup:
+    gather_subset: [min]
+  when: >-
+    ansible_facts.python_version is not defined or
+    ansible_facts.fqdn is not defined
+
 - name: Install k3s (single-node server)
   ansible.builtin.include_role:
     name: xanmanning.k3s
   vars:
-    k3s_control_node: true
+    # This ARC server is standalone. Leave k3s_control_node undefined so the
+    # upstream role sets it as a host fact for its hostvars-based controller scan.
+    k3s_build_cluster: false
     k3s_release_version: "{{ github_runner_arc_k3s_version }}"
     k3s_server:
       data-dir: "{{ github_runner_arc_data_dir }}"

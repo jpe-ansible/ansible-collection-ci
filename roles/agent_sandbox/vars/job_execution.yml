@@ -1,6 +1,28 @@
 ---
 agent_sandbox_job_source_changes:
   dispatcher:
+    - before: 'run_job() {'
+      after: |2-
+        agent_model_class() {
+          case "${1,,}" in
+            *flash*) printf '%s\n' flash ;;
+            *) printf '%s\n' full ;;
+          esac
+        }
+        agent_timeout_for_class() {
+          case "$1" in
+            flash) printf '%s\n' "${AGENT_TIMEOUT_FLASH}" ;;
+            full) printf '%s\n' "${AGENT_TIMEOUT_DEFAULT}" ;;
+            *) return 64 ;;
+          esac
+        }
+        run_job() {
+    - before: '# container_args <id> <run> <tool> <repo> <continue> <tty> <mode>:'
+      after: '# container_args <id> <run> <tool> <repo> <continue> <tty> <mode> <model-class>:'
+    - before: '  local -a names args'
+      after: |2-
+          local -a names args
+          local model_id model_class
     - before: |2-
           if [ "$mode" = fix ]; then
             request=$(jq -cn
@@ -25,8 +47,26 @@ agent_sandbox_job_source_changes:
             -e "AGENT_JOB_GITHUB_WRITE=${AGENT_JOB_GITHUB_WRITE:-false}"
             -e "AGENT_OPENCODE_CONTEXT_TOKENS=${AGENT_OPENCODE_CONTEXT_TOKENS:-}"
             -e "AGENT_OPENCODE_OUTPUT_TOKENS=${AGENT_OPENCODE_OUTPUT_TOKENS:-}"
+            -e "AGENT_ZCODE_REFRESH_STALL_SECONDS_DEFAULT=${AGENT_ZCODE_REFRESH_STALL_SECONDS_DEFAULT:-}"
+            -e "AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH=${AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH:-}"
+            -e "AGENT_ZCODE_FIRST_RESPONSE_SECONDS=${AGENT_ZCODE_FIRST_RESPONSE_SECONDS:-}"
+            -e "AGENT_MODEL_CLASS=$8"
             -e "AGENT_JOB_RUN=$2"
             -v "$AGENT_JOB_ENTRYPOINT:$AGENT_JOB_IMAGE_ENTRYPOINT:ro"
+    - before: '  budget="${AGENT_TIMEOUT:-$AGENT_TIMEOUT_DEFAULT}"'
+      after: |2-
+          model_id=
+          for name in "${names[@]}"; do
+            if [ "$name" = ZAI_MODEL ]; then model_id=$(credential_value ZAI_MODEL); break; fi
+          done
+          model_class=$(agent_model_class "$model_id")
+          if [ -n "${AGENT_TIMEOUT:-}" ]; then
+            budget=$AGENT_TIMEOUT
+          else
+            budget=$(agent_timeout_for_class "$model_class")
+          fi
+    - before: '  container_args "$id" "$run" "$tool" "$repo" "$cont" "$tty" "$mode"'
+      after: '  container_args "$id" "$run" "$tool" "$repo" "$cont" "$tty" "$mode" "$model_class"'
     - before: '  mode=$(job_get "$id" .mode 2>/dev/null || echo start)'
       after: |2-
           mode=$(job_get "$id" .mode 2>/dev/null || echo start)
@@ -57,6 +97,189 @@ agent_sandbox_job_source_changes:
       after: '  if [ "${AGENT_MODE:-start}" = fix ] || [ "${AGENT_JOB_GITHUB_WRITE:-false}" != true ]; then'
     - before: '      git checkout --detach "${AGENT_EXPECTED_SHA}"'
       after: '      git checkout --no-track -b "${branch}" "${AGENT_EXPECTED_SHA}" || exit $?'
+    - before: '    zcode --prompt "${AGENT_PROMPT}" --mode yolo || status=$?'
+      # The dispatcher passes the selected model class and both windows;
+      # rendered role defaults also keep direct entrypoint use configured.
+      after: |2-
+            stall_class="${AGENT_MODEL_CLASS:-full}"
+            if [ "${stall_class}" = flash ]; then
+              export AGENT_ZCODE_REFRESH_STALL_SECONDS="${AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH:-\
+        {{ agent_sandbox_zcode_refresh_stall_seconds_flash | default(1500) }}}"
+            elif [ "${stall_class}" = full ]; then
+              export AGENT_ZCODE_REFRESH_STALL_SECONDS="${AGENT_ZCODE_REFRESH_STALL_SECONDS_DEFAULT:-\
+        {{ agent_sandbox_zcode_refresh_stall_seconds | default(2700) }}}"
+            else
+              echo "agent-entrypoint: unsupported model class for ZCode stall guard." >&2
+              exit 64
+            fi
+            first_response_window_seconds="${AGENT_ZCODE_FIRST_RESPONSE_SECONDS:-}"
+            if [ -z "${first_response_window_seconds}" ]; then
+              first_response_window_seconds="{{ agent_sandbox_zcode_first_response_seconds | default(300) }}"
+            fi
+            workspace_root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+            workspace_checkpoint_dir=$(mktemp -d "${TMPDIR:-/tmp}/agent-sandbox-progress.XXXXXX")
+            trap 'rm -rf -- "${workspace_checkpoint_dir}"' EXIT
+            workspace_checkpoint="${workspace_checkpoint_dir}/checkpoint"
+            touch "${workspace_checkpoint}"
+            workspace_changed_since_checkpoint() {
+              find "${workspace_root}" -name .git -prune -o \
+                \( -type f -o -type d \) -newer "${workspace_checkpoint}" -print -quit | grep -q .
+            }
+            reset_stall_clock() {
+              touch "${workspace_checkpoint}"
+              now=${EPOCHREALTIME}
+              now_microseconds=$((10#${now%%.*} * 1000000 + 10#${now#*.}))
+              stall_deadline_microseconds=$((now_microseconds + stall_window_microseconds))
+              workspace_check_deadline_microseconds=$((now_microseconds + workspace_poll_interval_microseconds))
+              first_progress=true
+            }
+            record_zcode_line() {
+              local line="$1"
+              local lower_line="${line,,}"
+              zcode_recent_lines+=("${line}")
+              zcode_recent_line_count=$((zcode_recent_line_count + 1))
+              if [ "${zcode_recent_line_count}" -gt 20 ]; then
+                zcode_recent_lines=("${zcode_recent_lines[@]:1}")
+                zcode_recent_line_count=20
+              fi
+              zcode_line_is_api_status=false
+              if [[ "${lower_line}" =~ http.*[[:space:]/:]([45][0-9]{2})([^[:digit:]]|$) ]] \
+                || [[ "${lower_line}" == *1302* ]] \
+                || [[ "${lower_line}" == *"rate limit"* ]] \
+                || [[ "${lower_line}" == *rate_limit* ]] \
+                || [[ "${lower_line}" == *quota* ]] \
+                || { [[ "${lower_line}" == *error* ]] && [[ "${lower_line}" == *code* ]]; }; then
+                last_zcode_api_status="${line}"
+                zcode_line_is_api_status=true
+              fi
+            }
+            report_zcode_failure_diagnostics() {
+              local recent_line
+              printf 'agent-entrypoint: last zcode API status: %s\n' "${last_zcode_api_status}" >&2
+              for recent_line in "${zcode_recent_lines[@]}"; do
+                printf 'agent-entrypoint: zcode> %s\n' "${recent_line}" >&2
+              done
+            }
+            coproc zcode_cli { exec zcode --prompt "${AGENT_PROMPT}" --mode yolo 2>&1; }
+            zcode_cli_pid="${zcode_cli_PID}"
+            exec {zcode_cli_output_fd}<&"${zcode_cli[0]}"
+            stall_window_microseconds=$((AGENT_ZCODE_REFRESH_STALL_SECONDS * 1000000))
+            first_response_window_microseconds=$((first_response_window_seconds * 1000000))
+            workspace_poll_interval_microseconds=5000000
+            now=${EPOCHREALTIME}
+            now_microseconds=$((10#${now%%.*} * 1000000 + 10#${now#*.}))
+            stall_deadline_microseconds=$((now_microseconds + stall_window_microseconds))
+            first_response_deadline_microseconds=$((now_microseconds + first_response_window_microseconds))
+            workspace_check_deadline_microseconds=$((now_microseconds + workspace_poll_interval_microseconds))
+            stalled=false
+            first_response_failed=false
+            first_progress=false
+            zcode_recent_lines=()
+            zcode_recent_line_count=0
+            last_zcode_api_status="none seen"
+            while :; do
+              now=${EPOCHREALTIME}
+              now_microseconds=$((10#${now%%.*} * 1000000 + 10#${now#*.}))
+              if [ "${now_microseconds}" -ge "${workspace_check_deadline_microseconds}" ]; then
+                if workspace_changed_since_checkpoint; then
+                  reset_stall_clock
+                else
+                  now=${EPOCHREALTIME}
+                  now_microseconds=$((10#${now%%.*} * 1000000 + 10#${now#*.}))
+                  workspace_check_deadline_microseconds=$((now_microseconds + workspace_poll_interval_microseconds))
+                fi
+              fi
+              failure_deadline_microseconds=${stall_deadline_microseconds}
+              if [ "${first_progress}" = false ] \
+                && [ "${first_response_deadline_microseconds}" -lt "${failure_deadline_microseconds}" ]; then
+                failure_deadline_microseconds=${first_response_deadline_microseconds}
+              fi
+              remaining_microseconds=$((failure_deadline_microseconds - now_microseconds))
+              if [ "${remaining_microseconds}" -le 0 ]; then
+                if workspace_changed_since_checkpoint; then
+                  reset_stall_clock
+                  continue
+                fi
+                if [ "${first_progress}" = false ]; then
+                  first_response_failed=true
+                else
+                  stalled=true
+                fi
+                break
+              fi
+              workspace_remaining_microseconds=$((workspace_check_deadline_microseconds - now_microseconds))
+              read_timeout_microseconds=${remaining_microseconds}
+              read_timeout_at_failure_deadline=true
+              if [ "${workspace_remaining_microseconds}" -lt "${read_timeout_microseconds}" ]; then
+                read_timeout_microseconds=${workspace_remaining_microseconds}
+                read_timeout_at_failure_deadline=false
+              fi
+              remaining_seconds=$((read_timeout_microseconds / 1000000))
+              remaining_fraction=$((read_timeout_microseconds % 1000000))
+              printf -v remaining_timeout '%d.%06d' "${remaining_seconds}" "${remaining_fraction}"
+              line=
+              line_is_progress=false
+              if IFS= read -r -t "${remaining_timeout}" line <&"${zcode_cli_output_fd}"; then
+                line_complete=true
+              else
+                read_status=$?
+                line_complete=false
+              fi
+              if [ "${line_complete}" = true ] || [ -n "${line}" ]; then
+                record_zcode_line "${line}"
+                if [ "${line_complete}" = true ]; then
+                  printf '%s\n' "${line}"
+                else
+                  printf '%s' "${line}"
+                fi
+                case "${line}" in
+                  *"ZCode Built-in missing"*|*"ZCode Built-in skipped (not-due)"*) ;;
+                  *)
+                    if [ "${first_progress}" = true ] || [ "${zcode_line_is_api_status}" = false ]; then
+                      reset_stall_clock
+                      line_is_progress=true
+                    fi
+                    ;;
+                esac
+              fi
+              if [ "${line_complete}" = true ]; then
+                continue
+              fi
+              if [ "${read_status}" -gt 128 ]; then
+                if [ "${read_timeout_at_failure_deadline}" = true ] && [ "${line_is_progress}" = false ]; then
+                  if workspace_changed_since_checkpoint; then
+                    reset_stall_clock
+                    continue
+                  fi
+                  if [ "${first_progress}" = false ]; then
+                    first_response_failed=true
+                  else
+                    stalled=true
+                  fi
+                  break
+                fi
+                continue
+              fi
+              break
+            done
+            if [ "${first_response_failed}" = true ]; then
+              report_zcode_failure_diagnostics
+              echo "agent-entrypoint: zcode gave no first model response within" \
+                "${first_response_window_seconds}s; failing the job." >&2
+              kill "${zcode_cli_pid}" 2>/dev/null || true
+              wait "${zcode_cli_pid}" 2>/dev/null || true
+              status=76
+            elif [ "${stalled}" = true ]; then
+              report_zcode_failure_diagnostics
+              echo "agent-entrypoint: zcode made no workspace or output progress for the stall" \
+                "window; failing the job." >&2
+              kill "${zcode_cli_pid}" 2>/dev/null || true
+              wait "${zcode_cli_pid}" 2>/dev/null || true
+              status=75
+            elif [ "${status}" -eq 0 ]; then
+              wait "${zcode_cli_pid}" || status=$?
+            fi
+            exec {zcode_cli_output_fd}<&-
     - before: |-
         if [ "${AGENT_MODE}" = fix ]; then
           make_fix_outputs || exit $?

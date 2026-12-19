@@ -2,6 +2,32 @@
 # Hatchet's split control plane runs on each Docker AI guest. Schema migration
 # and first-run seeding complete once before either guest starts its services.
 
+- name: Validate the Hatchet work-loop worker configuration
+  ansible.builtin.assert:
+    that:
+      - hatchet_docker_work_loop_pepper_model | length > 0
+      - hatchet_docker_work_loop_audit_task | int > 0
+      - hatchet_docker_work_loop_openhands_project | int > 0
+      - hatchet_docker_work_loop_repo_allowlist | length > 0
+    fail_msg: >-
+      Enabling the Hatchet work-loop worker requires a Pepper model, an audit task id,
+      an OpenHands project id, and a repository allowlist.
+    quiet: true
+  when: hatchet_docker_work_loop_enabled | bool
+
+- name: Validate the Hatchet work-loop worker secrets
+  ansible.builtin.assert:
+    that:
+      - hatchet_docker_work_loop_secrets.HATCHET_CLIENT_TOKEN | default('', true) | length > 0
+      - hatchet_docker_work_loop_secrets.work_loop_llm_router_key | default('', true) | length > 0
+      - hatchet_docker_work_loop_secrets.hindsight_api_key | default('', true) | length > 0
+    fail_msg: >-
+      Enabling the Hatchet work-loop worker requires the worker token, the router key and the
+      Hindsight API key in hatchet_docker_work_loop_secrets; none of them is printed here.
+    quiet: true
+  no_log: true
+  when: hatchet_docker_work_loop_enabled | bool
+
 - name: Require the HA replica floor before deploying the control plane
   ansible.builtin.assert:
     that:
@@ -40,6 +66,23 @@
     owner: root
     group: root
     mode: "0750"
+
+- name: Copy the Hatchet work-loop worker package
+  ansible.builtin.copy:
+    src: work_loop/
+    dest: "{{ hatchet_docker_data_dir }}/work_loop/"
+    owner: root
+    group: root
+    mode: "0644"
+    directory_mode: "0755"
+  when: hatchet_docker_work_loop_enabled | bool
+  notify: Restart Hatchet
+
+- name: Remove the Hatchet work-loop worker package when the worker is disabled
+  ansible.builtin.file:
+    path: "{{ hatchet_docker_data_dir }}/work_loop"
+    state: absent
+  when: not (hatchet_docker_work_loop_enabled | bool)
 
 - name: Migrate Hatchet PostgreSQL schema
   community.docker.docker_container:

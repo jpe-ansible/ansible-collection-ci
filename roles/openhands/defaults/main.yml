@@ -32,7 +32,7 @@ openhands_node_dir: >-
 # uv, installed with pip so the Canvas launcher's uvx calls resolve. Renovate
 # keeps this pin current.
 # renovate: datasource=pypi depName=uv
-openhands_uv_version: "0.13.12"
+openhands_uv_version: "0.13.13"
 # Seconds uv waits on one cache request during the services install.
 openhands_uv_http_timeout: 300
 # Requirements uv holds the services' dependencies to, in the install and the launcher's

@@ -52,6 +52,8 @@
     virtualenv_command: python3 -m venv
     state: present
   when: not (ansible_check_mode and devpi_server_runtime_packages is changed)
+  # The running service keeps the old code in memory until it restarts.
+  notify: Restart devpi_server
 
 - name: Initialize the devpi_server data directory
   ansible.builtin.command:

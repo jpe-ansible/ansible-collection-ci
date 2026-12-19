@@ -23,6 +23,6 @@ ExecStart=/usr/bin/bash -c 'now=$(date +%%s); \
     age=$(( (now - started) / 60 )); \
     if [ "$age" -gt {{ github_runner_reaper_max_age_minutes }} ]; then \
       echo "reaping orphaned molecule container $c (running ${age}m)"; \
-      docker rm -f "$c"; \
+      docker rm -f -v "$c"; \
     fi; \
   done'

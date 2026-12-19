@@ -87,7 +87,7 @@ agent_sandbox_zcode_web_enabled: true
 agent_sandbox_zcode_web_image: >-
   {{ (lookup('env', 'AGENT_SANDBOX_ZCODE_WEB_IMAGE_REPOSITORY')
   | default('ghcr.io/example-org/example-image', true))
-  ~ '@sha256:03e6250647b5f43089eb1016768a990ca28c2c0800a58a1d9c8cec278065cb57' }}
+  ~ '@sha256:28b0650152509cee4f501b2d5aada8aa3b0f4f2eb8bc45307b4271e78527cb2d' }}
 agent_sandbox_zcode_web_container: agent-zcode-web
 # VM inventory IPs may be FQDNs; bind to this host's IPv4 fact.
 agent_sandbox_zcode_web_bind_address: "{{ ansible_facts['default_ipv4']['address'] }}"
@@ -124,15 +124,24 @@ agent_sandbox_job_github_write: false
 agent_sandbox_opencode_context_tokens: 98304
 agent_sandbox_opencode_output_tokens: 8192
 agent_sandbox_job_entrypoint: /usr/local/lib/agent-sandbox/job-entrypoint
-# Seconds the dispatcher lets one run keep going (AGENT_TIMEOUT_DEFAULT in the
-# profile below). Each job authenticates its sandbox AppRole exactly once and
-# the in-job OpenBao Agent renews that token up to the role's token_max_ttl;
+# Fail ZCode jobs that make no output or workspace progress for this long.
+# Model ids containing "flash" use the shorter flash-class stall window.
+agent_sandbox_zcode_refresh_stall_seconds: 2700
+agent_sandbox_zcode_refresh_stall_seconds_flash: 1500
+# Fail ZCode jobs that make no first response within this window.
+agent_sandbox_zcode_first_response_seconds: 300
+# Seconds the dispatcher lets one run keep going (AGENT_TIMEOUT_DEFAULT and
+# AGENT_TIMEOUT_FLASH in the profile below). Each job authenticates its
+# sandbox AppRole exactly once and the in-job OpenBao Agent renews that token
+# up to the role's token_max_ttl;
 # dryvist.secrets_management declares that bound for every per-job identity in
 # roles/openbao/defaults/main/07h-sandbox-agent-approles.yml. That bound must
-# stay above this timeout plus a margin — the single-use SecretID makes any
-# second login impossible — and tests/test_agent_sandbox_openbao_client.py
-# fails when the two sides drift apart. Raise the bound there first.
-agent_sandbox_job_timeout: 3600
+# stay above the longest model-class timeout plus a margin — the single-use
+# SecretID makes any second login impossible — and
+# tests/test_agent_sandbox_openbao_client.py fails when the two sides drift
+# apart. Raise the bound there first.
+agent_sandbox_job_timeout: 5400
+agent_sandbox_job_timeout_flash: 3600
 # Read the checksum from OpenBao's signed release manifest at converge time.
 # renovate: datasource=github-releases depName=openbao/openbao
 agent_sandbox_dispatch_bao_version: "2.7.3"
@@ -258,7 +267,7 @@ agent_sandbox_cribl_packs:
   - name: cc-edge-codex-io
     repo: jpe-cribl/cc-edge-codex-io
     # renovate: datasource=github-tags depName=jpe-cribl/cc-edge-codex-io
-    version: v0.1.4
+    version: v0.1.5
     pipeline: codex_sessions
   - name: cc-edge-gemini-antigravity-io
     repo: JacobPEvans-personal/cc-edge-gemini-antigravity-io

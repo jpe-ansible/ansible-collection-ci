@@ -3,7 +3,7 @@
 
 # Pinned upstream release. Bump deliberately; see project-zot/zot releases.
 # renovate: datasource=github-releases depName=project-zot/zot
-zot_registry_version: v2.1.23
+zot_registry_version: v2.1.24
 
 # Service configuration
 zot_registry_port: 5000

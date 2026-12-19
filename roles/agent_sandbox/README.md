@@ -150,14 +150,23 @@ path; the role derives its read-only container mount target from the pinned imag
 into every job container; the pinned image renders them into the opencode-local
 model limits.
 
-Each run stops at `agent_sandbox_job_timeout` (3600 seconds), exported to the
-dispatcher as `AGENT_TIMEOUT_DEFAULT`. A job authenticates its sandbox AppRole
-once — the SecretID is single-use — and the in-job OpenBao Agent keeps that
-token renewed up to the `token_max_ttl` declared for the per-job identities in
-`dryvist.secrets_management` (`roles/openbao/defaults/main/07h-sandbox-agent-approles.yml`).
-That bound must stay above this timeout plus a margin, so raise it there before
-raising this one; the contract in `tests/test_agent_sandbox_openbao_client.py`
-fails when the two sides drift apart.
+Each run uses a timeout based on its model ID: IDs containing `flash` use
+`agent_sandbox_job_timeout_flash` (3600 seconds), exported as
+`AGENT_TIMEOUT_FLASH`; all other IDs use `agent_sandbox_job_timeout` (5400
+seconds), exported as `AGENT_TIMEOUT_DEFAULT`. ZCode's no-progress stall
+windows follow the same class: `agent_sandbox_zcode_refresh_stall_seconds_flash`
+(1500 seconds) for flash and `agent_sandbox_zcode_refresh_stall_seconds` (2700
+seconds) otherwise. Workspace file changes and ordinary output reset the stall
+clock; ZCode's built-in missing and not-due status lines and `.git` activity do
+not.
+
+A job authenticates its sandbox AppRole once — the SecretID is single-use — and
+the in-job OpenBao Agent keeps that token renewed up to the `token_max_ttl`
+declared for the per-job identities in `dryvist.secrets_management`
+(`roles/openbao/defaults/main/07h-sandbox-agent-approles.yml`). That bound must
+stay above the longest timeout plus a margin, so raise it there before raising
+these limits; the contract in `tests/test_agent_sandbox_openbao_client.py`
+checks the largest model-class timeout against every token bound.
 
 ## Session-log shipping
 

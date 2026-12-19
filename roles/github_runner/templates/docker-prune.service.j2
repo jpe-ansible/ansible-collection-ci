@@ -18,16 +18,6 @@ Type=oneshot
 # this cannot evict what another in-flight job is using. The age filter keeps
 # it from evicting an image a job pulled seconds ago between prune runs.
 ExecStart=/usr/bin/docker system prune --all --force --filter "until={{ github_runner_prune_min_age_hours }}h"
-# `docker system prune` never touches volumes (removing one destroys data, not
-# a rebuildable layer) — verified against the installed CLI (29.4.0):
-# `docker volume prune` takes no `until`/age filter at all, only `--filter
-# label` and `-a`. Its safety is instead structural: a volume attached to any
-# existing container, running or not, is never a candidate, with or without
-# `-a`. Durable state on this host lives in NAMED volumes attached to
-# long-running platform services, so it is never in the unreferenced set this
-# targets — that property, not the flags below, is what makes an automated
-# volume reclaim on a shared host defensible. Deliberately without `-a`:
-# scoped to anonymous volumes only (one per Molecule test run, confirmed the
-# majority contributor on this host), never a named one temporarily detached
-# from a service mid-restart.
-ExecStartPost=/usr/bin/docker volume prune --force
+# Named CI volumes survive the default anonymous-only prune. The label filter
+# keeps Compose project volumes, including detached platform volumes.
+ExecStartPost=/usr/bin/docker volume prune --all --force --filter "label!=com.docker.compose.project"
