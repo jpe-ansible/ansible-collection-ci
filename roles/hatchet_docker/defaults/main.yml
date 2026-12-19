@@ -127,7 +127,7 @@ hatchet_docker_work_loop_enabled: false
 hatchet_docker_work_loop_image: >-
   python:3.13.18-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 # renovate: datasource=pypi depName=hatchet-sdk
-hatchet_docker_work_loop_sdk_version: "2.0.3"
+hatchet_docker_work_loop_sdk_version: "2.1.1"
 hatchet_docker_work_loop_router_base_url: "https://llm.{{ ingress_domain }}/v1"
 # Pepper's router model name; required when the worker is enabled.
 hatchet_docker_work_loop_pepper_model: "hermes-pepper"

@@ -29,7 +29,7 @@ agent_sandbox_dispatch_authorized_keys: []
 agent_sandbox_dir: /opt/agent-sandbox
 agent_sandbox_squid_image: >-
   ubuntu/squid:6.6-24.04_beta@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029
-agent_sandbox_probe_image: "curlimages/curl:8.23.0"
+agent_sandbox_probe_image: "curlimages/curl:8.24.0"
 # busybox adds nc/ping/nslookup/ip for UDP, ICMP, raw-DNS and IPv6 checks that
 # curl lacks. The public literals below test route existence, not infrastructure.
 agent_sandbox_netprobe_image: "busybox:1.38.0"
@@ -235,7 +235,7 @@ agent_sandbox_spool_mount: /spool
 
 # Cribl Edge (container) that tails the spool. Pinned to the same image the
 # cribl_docker_stack role uses so the estate runs one Cribl build; keep in sync.
-agent_sandbox_cribl_image: cribl/cribl:4.21.0
+agent_sandbox_cribl_image: cribl/cribl:4.21.1
 agent_sandbox_cribl_container: agent-cribl-edge
 agent_sandbox_cribl_edge_mac_address: >-
   {{ '02:00:00' | community.general.random_mac(seed=agent_sandbox_cribl_container) }}
