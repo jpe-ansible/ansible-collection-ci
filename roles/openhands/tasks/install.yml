@@ -41,7 +41,7 @@
 # only previewed too, the download has nowhere to land, so the runtime is skipped.
 - name: Install the pinned Node.js runtime
   ansible.builtin.include_role:
-    name: jpe_ansible.ci.verdaccio_cache
+    name: jacobpevans.ci.verdaccio_cache
     tasks_from: node_runtime
   vars:
     verdaccio_cache_node_runtime_archive_url: "{{ openhands_node_archive_url }}"

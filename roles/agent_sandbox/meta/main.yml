@@ -21,5 +21,5 @@ dependencies:
   # requirement. It used to be present only because another role on the same
   # host pulled it in; declaring it keeps a dedicated agent host self-sufficient.
   # The daemon's storage layout belongs to the host, not to this role.
-  - role: jpe_ansible.platform.docker_engine
+  - role: jacobpevans.platform.docker_engine
     docker_engine_install_fuse_overlayfs: false

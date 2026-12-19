@@ -17,7 +17,7 @@ galaxy_info:
     - hatchet
 
 dependencies:
-  - role: jpe_ansible.platform.docker_engine
+  - role: jacobpevans.platform.docker_engine
     docker_engine_configure_daemon_json: true
 
 collections:

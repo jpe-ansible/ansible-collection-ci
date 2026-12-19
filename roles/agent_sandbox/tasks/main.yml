@@ -23,7 +23,7 @@
 # tasks the runner hosts use (declared once, in the docker_vms group vars).
 - name: Place /var/lib/docker on the dedicated data disk
   ansible.builtin.include_role:
-    name: jpe_ansible.ci.github_runner
+    name: jacobpevans.ci.github_runner
     tasks_from: data_disk
 
 - name: Load the container-egress filter before any container exists

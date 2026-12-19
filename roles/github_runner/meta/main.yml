@@ -38,5 +38,5 @@ dependencies:
   # siblings on this daemon, so the storage driver and daemon.json belong to
   # the host, not to this role. No venv -- this role uses community.docker's
   # modules against the system interpreter and adds no SDK-based tasks.
-  - role: jpe_ansible.platform.docker_engine
+  - role: jacobpevans.platform.docker_engine
     docker_engine_install_fuse_overlayfs: false
