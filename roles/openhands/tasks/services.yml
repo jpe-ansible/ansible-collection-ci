@@ -1,0 +1,406 @@
+---
+# The Agent Canvas launcher: the agent server and automation venv install, the
+# generate-once secrets the launcher loads, its systemd unit, and the unit's
+# enable state. Units and files from earlier revisions are removed on every
+# converge.
+
+- name: Require the service inputs when enabled
+  ansible.builtin.include_tasks: assert_service_inputs.yml
+
+- name: Create the services virtualenv
+  # Guarded by a versioned marker, not bin/python, so a bump of
+  # openhands_services_python_version rebuilds the venv.
+  ansible.builtin.command:
+    argv:
+      - "{{ openhands_uv_venv }}/bin/uv"
+      - venv
+      - --clear
+      - --python
+      - "{{ openhands_services_python_version }}"
+      - "{{ openhands_services_venv }}"
+  args:
+    creates: "{{ openhands_services_venv }}/.python-{{ openhands_services_python_version }}"
+  environment:
+    UV_PYTHON_INSTALL_DIR: "{{ openhands_python_install_dir }}"
+    UV_PYTHON_INSTALL_MIRROR: "{{ openhands_python_install_mirror }}"
+  when: not (ansible_check_mode and openhands_install_packages is changed)
+
+- name: Mark the services virtualenv's Python version
+  ansible.builtin.copy:
+    content: "{{ openhands_services_python_version }}\n"
+    dest: "{{ openhands_services_venv }}/.python-{{ openhands_services_python_version }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when: not (ansible_check_mode and openhands_install_packages is changed)
+
+- name: Read the installed service releases
+  ansible.builtin.command:
+    argv:
+      - "{{ openhands_services_venv }}/bin/python"
+      - -c
+      - "from importlib.metadata import version; print(version('{{ item }}'))"
+  loop:
+    - openhands-agent-server
+    - openhands-automation
+  loop_control:
+    label: "{{ item }}"
+  register: openhands_services_installed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Write the uv constraints for the services' dependencies
+  ansible.builtin.copy:
+    content: "{{ (openhands_uv_constraints + ['']) | join('\n') }}"
+    dest: "{{ openhands_uv_constraints_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart the OpenHands launcher
+
+- name: Install the agent server and automation through the PyPI cache
+  ansible.builtin.command:
+    argv:
+      - "{{ openhands_uv_venv }}/bin/uv"
+      - pip
+      - install
+      - --python
+      - "{{ openhands_services_venv }}/bin/python"
+      - "--index-url={{ openhands_pypi_index_url }}"
+      - "openhands-agent-server=={{ openhands_agent_server_version }}"
+      - "openhands-automation=={{ openhands_automation_version }}"
+  environment:
+    # The cache fetches a project from upstream on its first request, which can
+    # outlast uv's 30-second default.
+    UV_HTTP_TIMEOUT: "{{ openhands_uv_http_timeout }}"
+    UV_CONSTRAINT: "{{ openhands_uv_constraints_file }}"
+  vars:
+    _openhands_installed_versions: >-
+      {{ dict(
+           openhands_services_installed.results | map(attribute='item')
+           | zip(openhands_services_installed.results
+                 | map(attribute='stdout', default=''))) }}
+  # Reinstalled only when an installed release is not exactly the pin; the
+  # automation package itself pins the matching openhands-sdk release.
+  when: >-
+    _openhands_installed_versions['openhands-agent-server']
+    != openhands_agent_server_version
+    or _openhands_installed_versions['openhands-automation']
+    != openhands_automation_version
+  changed_when: true
+  notify: Restart the OpenHands launcher
+
+- name: Create the service secrets directory
+  ansible.builtin.file:
+    path: "{{ openhands_secrets_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  when: openhands_service_enabled | bool
+
+- name: Read the generate-once service secrets
+  ansible.builtin.slurp:
+    src: "{{ openhands_secrets_dir }}/{{ item }}"
+  loop:
+    - secret-key
+    - automation-kv-secret
+  register: openhands_service_secret_files
+  changed_when: false
+  # Only a missing file may fall through to generation; any other read error stops the run.
+  failed_when: >-
+    openhands_service_secret_files is failed
+    and 'file not found' not in (openhands_service_secret_files.msg | default('') | lower)
+  check_mode: false
+  no_log: true
+  when: openhands_service_enabled | bool
+
+- name: Generate the service secrets a first enable is missing
+  # python3's own secrets module, so the generation needs no extra package.
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - "import secrets; print(secrets.token_hex(32))"
+  loop: >-
+    {{ openhands_service_secret_files.results
+       | default([], true)
+       | rejectattr('content', 'defined')
+       | map(attribute='item')
+       | list }}
+  loop_control:
+    label: "{{ item }}"
+  register: openhands_service_secrets_generated
+  changed_when: true
+  no_log: true
+  # Under --check a first enable previews everything without generating, so
+  # the resolved secrets below resolve empty and the launcher renders unarmed.
+  when: openhands_service_enabled | bool and not ansible_check_mode
+
+- name: Store the generated service secrets
+  ansible.builtin.copy:
+    content: "{{ item.stdout }}\n"
+    dest: "{{ openhands_secrets_dir }}/{{ item.item }}"
+    owner: root
+    group: root
+    mode: "0600"
+    # A key already on disk encrypts stored data, so it is never replaced.
+    force: false
+  loop: "{{ openhands_service_secrets_generated.results | default([], true) }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item is not skipped
+  no_log: true
+  notify: Restart the OpenHands launcher
+
+- name: Resolve the effective service secrets
+  ansible.builtin.set_fact:
+    openhands_service_secrets: >-
+      {{ dict(
+           openhands_service_secret_files.results | default([], true)
+           | map(attribute='item')
+           | zip(openhands_service_secret_files.results | default([], true)
+                 | map(attribute='content', default='')
+                 | map('b64decode')
+                 | map('trim')))
+         | combine(dict(
+             openhands_service_secrets_generated.results | default([], true)
+             | map(attribute='item')
+             | zip(openhands_service_secrets_generated.results
+                   | default([], true)
+                   | map(attribute='stdout', default='')
+                   | map('trim')))) }}
+  no_log: true
+  when: openhands_service_enabled | bool
+
+- name: Require the resolved service secrets
+  ansible.builtin.assert:
+    that:
+      - openhands_service_secrets['secret-key'] | length > 0
+      - openhands_service_secrets['automation-kv-secret'] | length > 0
+    fail_msg: >-
+      The service secrets did not resolve. A real (non-check) run with the
+      service enabled must find or generate both values under
+      {{ openhands_secrets_dir }}.
+    quiet: true
+  when: openhands_service_enabled | bool and not ansible_check_mode
+
+- name: Find the retired OpenHands units
+  # The agent-server and automation units from earlier revisions. A host
+  # converged from one of them still has both, so they are stopped and removed.
+  ansible.builtin.stat:
+    path: "/etc/systemd/system/{{ item }}.service"
+  loop:
+    - openhands-agent-server
+    - openhands-automation
+  loop_control:
+    label: "{{ item }}"
+  register: openhands_retired_units
+  check_mode: false
+
+- name: Stop and disable the retired OpenHands units
+  ansible.builtin.systemd_service:
+    name: "{{ item.item }}"
+    state: stopped
+    enabled: false
+  loop: "{{ openhands_retired_units.results | selectattr('stat.exists') | list }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Remove the retired OpenHands units, environment file and secrets
+  # The shared environment file held every service secret in one place. The
+  # two secrets below were read only by the retired units.
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/systemd/system/openhands-agent-server.service
+    - /etc/systemd/system/openhands-automation.service
+    - "{{ openhands_install_dir }}/openhands.env"
+    - "{{ openhands_secrets_dir }}/session-api-key"
+    - "{{ openhands_secrets_dir }}/automation-local-api-key"
+  loop_control:
+    label: "{{ item }}"
+
+- name: Set aside the agent server stores a lost secret key left unreadable, when asked
+  # Every value in them is stored again on this run: the launcher seeds its automation
+  # key on restart, the key agent stores GITHUB_TOKEN, and the role recreates the
+  # profiles and the Vikunja task secrets. The originals stay beside them, renamed.
+  ansible.builtin.command:
+    argv:
+      - mv
+      - --
+      - "{{ _home }}/{{ item }}"
+      - "{{ _home }}/{{ item }}.unreadable-{{ now(utc=true, fmt='%Y%m%dT%H%M%SZ') }}"
+    removes: "{{ _home }}/{{ item }}"
+  loop: [secrets.json, settings.json, profiles, agent-profiles]
+  vars:
+    _home: "{{ openhands_state_dir }}/.openhands"
+  register: openhands_stores_set_aside
+  when: openhands_service_enabled | bool and openhands_secrets_store_reset | bool and not ansible_check_mode
+  notify: Restart the OpenHands launcher
+
+- name: Deploy the launcher key agent
+  # Before the launcher unit: the agent runs and writes the key files before the
+  # launcher is enabled and started.
+  ansible.builtin.include_tasks: key_agent.yml
+  when: openhands_service_enabled | bool
+
+- name: Read the Docker default bridge address for the conversation proxy
+  ansible.builtin.setup:
+    gather_subset: ["!all", "!min", network]
+    filter: ansible_docker0
+  when: openhands_conversation_proxy_url | length > 0
+
+- name: Create the conversation containers' Docker CLI config directory
+  ansible.builtin.file:
+    path: "{{ openhands_conversation_docker_config_dir }}"
+    state: directory
+    owner: "{{ openhands_user }}"
+    group: "{{ openhands_user }}"
+    mode: "0750"
+  when: openhands_conversation_proxy_url | length > 0
+
+- name: Give conversation containers the proxy through the Docker CLI config
+  ansible.builtin.copy:
+    content: >-
+      {{ {'proxies': {'default': {'httpProxy': openhands_conversation_proxy_url,
+                                  'httpsProxy': openhands_conversation_proxy_url,
+                                  'noProxy': openhands_conversation_no_proxy}}} | to_nice_json }}
+    dest: "{{ openhands_conversation_docker_config_dir }}/config.json"
+    owner: "{{ openhands_user }}"
+    group: "{{ openhands_user }}"
+    mode: "0640"
+  when: openhands_conversation_proxy_url | length > 0
+
+- name: Install the Agent Canvas launcher unit
+  ansible.builtin.template:
+    src: openhands-canvas.service.j2
+    dest: /etc/systemd/system/openhands-canvas.service
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    _service_hardening_template: >-
+      {{ role_path }}/../_shared/templates/systemd-service-hardening.conf.j2
+    _service_common_template: "{{ role_path }}/templates/openhands-service-common.conf.j2"
+  notify: Restart the OpenHands launcher
+
+- name: Set the Agent Canvas launcher's enable state
+  ansible.builtin.systemd_service:
+    name: openhands-canvas
+    enabled: "{{ openhands_service_enabled | bool }}"
+    state: "{{ 'started' if (openhands_service_enabled | bool) else 'stopped' }}"
+    daemon_reload: true
+
+- name: Check for the launcher key agent unit while the service is off
+  ansible.builtin.stat:
+    path: /etc/systemd/system/openhands-secrets-agent.service
+  register: openhands_key_agent_unit_off
+  when: not (openhands_service_enabled | bool)
+
+- name: Stop and disable the launcher key agent while the service is off
+  ansible.builtin.systemd_service:
+    name: openhands-secrets-agent
+    enabled: false
+    state: stopped
+  when:
+    - not (openhands_service_enabled | bool)
+    - openhands_key_agent_unit_off.stat.exists | default(false)
+
+- name: Remove the key agent login files and rendered keys while the service is off
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: >-
+    {{ [openhands_approle_dir, openhands_backend_key_file, openhands_router_key_file,
+        openhands_vikunja_task_webhook_secret_file] | select | list }}
+  loop_control:
+    label: "{{ item }}"
+  when: not (openhands_service_enabled | bool)
+
+- name: Restart the Agent Canvas launcher before probing it
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for the Agent Canvas launcher, and show why when it never listens
+  when: openhands_service_enabled | bool and not ansible_check_mode
+  block:
+    - name: Wait for the Agent Canvas launcher to accept connections
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: "{{ openhands_canvas_port }}"
+        timeout: "{{ openhands_canvas_start_timeout }}"
+      changed_when: false
+  rescue:
+    - name: Read the launcher's unit state and recent journal
+      ansible.builtin.command:
+        argv: [journalctl, --unit, openhands-canvas.service, --lines, "80", --no-pager, --output, cat]
+      register: openhands_canvas_journal
+      changed_when: false
+      failed_when: false
+
+    - name: Fail with the launcher's journal
+      ansible.builtin.fail:
+        msg: "{{ ['The Agent Canvas launcher did not listen on port ' ~ openhands_canvas_port ~ '. Journal:']
+                 + openhands_canvas_journal.stdout_lines | default([]) }}"
+
+- name: Verify the Agent Canvas launcher answers on loopback
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ openhands_canvas_port }}/"
+    method: GET
+    status_code: "{{ openhands_canvas_health_statuses }}"
+  register: openhands_canvas_health
+  retries: 12
+  delay: 5
+  until: openhands_canvas_health.status in openhands_canvas_health_statuses
+  changed_when: false
+  check_mode: false
+  when: openhands_service_enabled | bool and not ansible_check_mode
+
+# The launcher restarts only its ingress. When the agent server it starts exits
+# (for example, a package fetch that timed out), the launcher keeps running with
+# the API down, so systemd never restarts it. Restart it once here.
+- name: Wait for the agent server behind the launcher, restarting the launcher once
+  when: openhands_service_enabled | bool and not ansible_check_mode
+  block:
+    - name: Wait for the agent server to report healthy
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ openhands_canvas_port }}/health"
+        status_code: 200
+      register: openhands_agent_server_health
+      retries: "{{ (openhands_agent_server_start_timeout | int / 10) | int }}"
+      delay: 10
+      until: openhands_agent_server_health.status == 200
+      changed_when: false
+  rescue:
+    - name: Restart the launcher whose agent server never became healthy
+      ansible.builtin.systemd:
+        name: openhands-canvas
+        state: restarted
+
+    - name: Wait for the agent server after the restart
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ openhands_canvas_port }}/health"
+        status_code: 200
+      register: openhands_agent_server_health
+      retries: "{{ (openhands_agent_server_start_timeout | int / 10) | int }}"
+      delay: 10
+      until: openhands_agent_server_health.status == 200
+      changed_when: false
+      failed_when: false
+
+    - name: Read the launcher's journal when the agent server still never came up
+      when: openhands_agent_server_health.status | default(0) != 200
+      ansible.builtin.command:
+        argv: [journalctl, --unit, openhands-canvas.service, --lines, "3000", --no-pager, --output, cat]
+      register: openhands_agent_server_journal
+      changed_when: false
+      failed_when: false
+
+    - name: Fail with the launcher's journal
+      when: openhands_agent_server_health.status | default(0) != 200
+      ansible.builtin.fail:
+        msg: "{{ ['The agent server never reported healthy after a launcher restart. Journal:']
+                 + (openhands_agent_server_journal.stdout_lines | default([])
+                    | reject('search', '\\[ingress\\]') | list)[-150:] }}"

@@ -1,0 +1,103 @@
+---
+# Apt-Cacher-NG role defaults
+
+# Service configuration
+apt_cacher_ng_port: 3142
+apt_cacher_ng_cache_dir: /var/cache/apt-cacher-ng
+apt_cacher_ng_log_dir: /var/log/apt-cacher-ng
+
+# Crash-recovery backoff. The Debian apt-cacher-ng.service already ships
+# Restart=on-failure and WantedBy=multi-user.target, but no RestartSec, so a
+# crash-loop hammers restarts with systemd's ~100ms default. A drop-in adds a
+# sensible backoff without forking the vendor unit (survives package upgrades).
+apt_cacher_ng_restart_sec: 5
+
+# Cache settings
+apt_cacher_ng_expiry_threshold: 4
+
+# Network settings
+apt_cacher_ng_bind_address: "0.0.0.0"
+
+# Upstream hosts the cache must reach through DNS only. A CDN name pinned in
+# /etc/hosts outlives the node it named, and nsswitch consults files before
+# dns, so the cache then answers 503 for that upstream while every resolver
+# still returns a live address. The role strips any such pin on every
+# converge, so one that reappears shows as `changed`. Derived from the
+# configured mirrors plus the Proxmox repository host the PBS role installs from.
+apt_cacher_ng_dns_only_hosts: >-
+  {{
+    (apt_cacher_ng_debian_mirrors
+     + apt_cacher_ng_debian_security_mirrors
+     + apt_cacher_ng_ubuntu_mirrors
+     + apt_cacher_ng_ubuntu_security_mirrors)
+    | map('urlsplit', 'hostname') | list
+    + ['download.proxmox.com']
+  }}
+
+# Passthrough HTTPS (for repos that require it)
+# Disabled by default to preserve caching benefits. Enable only for
+# repositories that cannot be cached (e.g., HTTPS with authentication).
+#
+# apt-cacher-ng matches this regex against the CONNECT target — `host:port`,
+# e.g. `registry-1.docker.io:443`. Host-only or URL-style patterns will NOT
+# match real CONNECT requests; each alternation must end in `:<port>$`.
+# Example: `(^|\.)(registry-1\.docker\.io|gcr\.io|quay\.io):443$`
+apt_cacher_ng_passthrough_enabled: false
+apt_cacher_ng_passthrough_pattern: "(^|\\.)(registry-1\\.docker\\.io|gcr\\.io|quay\\.io):443$"
+
+# Admin interface
+apt_cacher_ng_admin_enabled: false
+apt_cacher_ng_report_page: acng-report.html
+
+# Upstream mirrors (Debian defaults)
+apt_cacher_ng_debian_mirrors:
+  - http://deb.debian.org/debian
+
+apt_cacher_ng_debian_security_mirrors:
+  - http://security.debian.org/debian-security
+
+# Upstream mirrors (Ubuntu defaults)
+apt_cacher_ng_ubuntu_mirrors:
+  - http://archive.ubuntu.com/ubuntu
+
+apt_cacher_ng_ubuntu_security_mirrors:
+  - http://security.ubuntu.com/ubuntu
+
+# HTTPS-only apt repositories apt-cacher-ng may tunnel (CONNECT) instead of
+# refusing with "403 CONNECT denied (ask the admin to allow HTTPS tunnels)".
+# These repos cannot be cached; apt on every client routes HTTPS through this
+# proxy, so any HTTPS repo a guest adds must be listed here or apt-get update
+# fails on that guest. Hostnames only; subdomains of each are allowed too.
+apt_cacher_ng_passthrough_hosts:
+  - download.docker.com
+  - repo.plex.tv          # Plex media server repo
+  - downloads.plex.tv     # Plex signing key
+  - packages.microsoft.com
+  - apt.postgresql.org
+  - go.packager.io        # Zammad repo
+  - dl.packager.io        # Zammad repo redirect target
+  - artifacts.elastic.co
+  - deb.nodesource.com
+  - developer.download.nvidia.com  # CUDA repo (GPU guests)
+  - cli.github.com        # gh CLI repo (runner pool)
+  - github.com            # pinned release assets (llamacpp_release download)
+  - release-assets.githubusercontent.com  # release asset redirect target
+  - deb.debian.org        # HTTPS mirror list in Debian cloud images
+  - archive.ntfy.sh       # ntfy apt repo
+  - packages.opentofu.org # opentofu_cli repo
+  - d3fo0g5hm7lbuv.cloudfront.net  # opentofu_cli repo redirect target
+  - packages.doppler.com  # opentofu_cli Doppler CLI repo
+  - astral.sh             # pinned uv installer and its release host (GPU serving guests)
+  - pypi.org              # Python package index (uv tool installs)
+  - files.pythonhosted.org  # Python package files
+  - huggingface.co        # model downloads (GPU serving guests)
+  - hf.co                 # model storage hosts behind huggingface.co
+  - flashinfer.ai         # FlashInfer kernel wheel index for vLLM (GPU serving guests)
+  - pytorch.org           # CUDA torch wheel index and its download-r2 host (Laya classifier guest)
+
+# Logging
+apt_cacher_ng_verbose_log: 1
+apt_cacher_ng_debug_log: 0
+
+# UFW firewall integration
+apt_cacher_ng_firewall_enabled: false

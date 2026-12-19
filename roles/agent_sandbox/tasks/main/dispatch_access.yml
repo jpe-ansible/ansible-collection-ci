@@ -1,0 +1,116 @@
+---
+- name: Install sudo for the root-only dispatcher alert handoff
+  ansible.builtin.apt:
+    name: sudo
+    state: present
+
+- name: Inspect upstream dispatcher SSH entry point
+  ansible.builtin.stat:
+    path: "{{ agent_sandbox_dispatch_upstream_command }}"
+  register: _agent_sandbox_dispatch_entrypoint
+
+- name: Require an installed dispatcher entry point
+  ansible.builtin.assert:
+    that:
+      - _agent_sandbox_dispatch_entrypoint.stat.exists
+      - _agent_sandbox_dispatch_entrypoint.stat.isreg
+      - _agent_sandbox_dispatch_entrypoint.stat.executable
+      - _agent_sandbox_dispatch_entrypoint.stat.uid == 0
+      - not _agent_sandbox_dispatch_entrypoint.stat.wgrp
+      - not _agent_sandbox_dispatch_entrypoint.stat.woth
+
+- name: Create the dispatcher SSH helper directory
+  ansible.builtin.file:
+    path: "{{ agent_sandbox_dispatch_root_command | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the root dispatcher alert helper
+  ansible.builtin.template:
+    src: dispatch-ssh-root.sh.j2
+    dest: "{{ agent_sandbox_dispatch_root_command }}"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the restricted dispatcher sudo wrapper
+  ansible.builtin.template:
+    src: dispatch-ssh-with-alert.sh.j2
+    dest: "{{ agent_sandbox_dispatch_command }}"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Permit the dispatcher account to run only the root alert helper
+  ansible.builtin.template:
+    src: dispatch-sudoers.j2
+    dest: "{{ agent_sandbox_dispatch_sudoers_file }}"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+
+- name: Create dispatcher authorized keys directory
+  ansible.builtin.file:
+    path: /etc/ssh/agent-dispatch-keys
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install dispatcher authorized keys
+  ansible.builtin.template:
+    src: dispatch-authorized-keys.j2
+    dest: "/etc/ssh/agent-dispatch-keys/{{ agent_sandbox_dispatch_user }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Create the operator allowlist SSH key directory
+  ansible.builtin.file:
+    path: "{{ agent_sandbox_allow_authorized_keys_file | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: agent_sandbox_allow_access_enabled | bool
+
+- name: Install operator allowlist SSH authorized keys
+  ansible.builtin.template:
+    src: agent-allow-authorized-keys.j2
+    dest: "{{ agent_sandbox_allow_authorized_keys_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when: agent_sandbox_allow_access_enabled | bool
+
+- name: Install the operator allowlist command
+  ansible.builtin.template:
+    src: agent-allow.py.j2
+    dest: "{{ agent_sandbox_allow_command }}"
+    owner: root
+    group: root
+    mode: "0755"
+  when: agent_sandbox_allow_access_enabled | bool
+
+- name: Permit only the Squid reconfigure command for the allowlist account
+  ansible.builtin.template:
+    src: agent-allow-sudoers.j2
+    dest: "{{ agent_sandbox_allow_sudoers_file }}"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+  when: agent_sandbox_allow_access_enabled | bool
+
+- name: Install dispatcher SSH restrictions
+  ansible.builtin.template:
+    src: dispatch-sshd.conf.j2
+    dest: /etc/ssh/sshd_config.d/00-agent-dispatch.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Reload dispatcher SSH access

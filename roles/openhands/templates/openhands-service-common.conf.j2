@@ -1,0 +1,17 @@
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ openhands_user }}
+Group={{ openhands_user }}
+WorkingDirectory={{ openhands_state_dir }}
+Environment=HOME={{ openhands_state_dir }}
+Environment=PATH={{ openhands_node_dir }}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Restart=on-failure
+RestartSec=5
+{{ lookup('ansible.builtin.file', _service_hardening_template) }}
+ReadWritePaths={{ openhands_state_dir }}
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+StandardOutput=journal
+StandardError=journal
