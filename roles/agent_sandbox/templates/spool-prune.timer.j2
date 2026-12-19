@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Daily prune of the agent-sandbox session-log spool
+
+[Timer]
+OnCalendar={{ agent_sandbox_spool_prune_on_calendar }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

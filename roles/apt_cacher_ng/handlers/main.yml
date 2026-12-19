@@ -1,0 +1,6 @@
+---
+- name: Restart apt-cacher-ng
+  ansible.builtin.systemd:
+    name: apt-cacher-ng
+    state: restarted
+  when: not (ansible_check_mode and apt_cacher_ng_package_install is changed)

@@ -1,0 +1,7 @@
+---
+- name: Restart the OpenHands launcher
+  ansible.builtin.systemd:
+    name: openhands-canvas
+    state: restarted
+    daemon_reload: true
+  when: openhands_service_enabled | bool

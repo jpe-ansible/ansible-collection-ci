@@ -1,0 +1,118 @@
+---
+# Each Docker AI guest runs the dashboard and a full engine replica. PostgreSQL
+# supplies shared workflow state and the Postgres-backed message queue.
+x-hatchet-environment: &hatchet-environment
+  DATABASE_POSTGRES_HOST: "{{ hatchet_docker_db_host }}"
+  DATABASE_POSTGRES_PORT: "{{ hatchet_docker_db_port }}"
+  DATABASE_POSTGRES_USERNAME: "{{ hatchet_docker_db_user }}"
+  DATABASE_POSTGRES_PASSWORD: {{ (hatchet_docker_db_password | replace('$', '$$')) | to_json }}
+  DATABASE_POSTGRES_DB_NAME: "{{ hatchet_docker_db_name }}"
+  DATABASE_POSTGRES_SSL_MODE: "{{ hatchet_docker_db_ssl_mode }}"
+  SERVER_MSGQUEUE_KIND: postgres
+  SERVER_MSGQUEUE_PUBSUB_KIND: postgres
+  SERVER_AUTH_COOKIE_SECRETS: {{ (hatchet_docker_server_auth_cookie_secrets | replace('$', '$$')) | to_json }}
+  SERVER_AUTH_COOKIE_DOMAIN: "{{ hatchet_docker_fqdn }}"
+  SERVER_AUTH_COOKIE_INSECURE: "false"
+  SERVER_AUTH_SET_EMAIL_VERIFIED: "true"
+  SERVER_ENCRYPTION_MASTER_KEYSET: {{ (hatchet_docker_server_encryption_master_keyset | replace('$', '$$')) | to_json }}
+  SERVER_ENCRYPTION_JWT_PRIVATE_KEYSET: {{
+    (hatchet_docker_server_encryption_jwt_private_keyset
+     | replace('$', '$$')) | to_json }}
+  SERVER_ENCRYPTION_JWT_PUBLIC_KEYSET: {{
+    (hatchet_docker_server_encryption_jwt_public_keyset
+     | replace('$', '$$')) | to_json }}
+  SERVER_URL: "{{ hatchet_docker_server_url }}"
+  SERVER_ALLOW_SIGNUP: "false"
+  SERVER_GRPC_BIND_ADDRESS: "0.0.0.0"
+  SERVER_GRPC_PORT: "{{ hatchet_docker_grpc_container_port }}"
+  SERVER_GRPC_INSECURE: "true"
+  SERVER_GRPC_BROADCAST_ADDRESS: "{{ hatchet_docker_engine_broadcast_address }}"
+  SERVER_INTERNAL_CLIENT_INTERNAL_GRPC_BROADCAST_ADDRESS: "localhost:{{ hatchet_docker_grpc_container_port }}"
+  SERVER_PORT: "{{ hatchet_docker_api_container_port }}"
+  ADMIN_EMAIL: "{{ hatchet_docker_admin_email }}"
+  ADMIN_PASSWORD: {{ (hatchet_docker_admin_password | replace('$', '$$')) | to_json }}
+  ADMIN_NAME: "{{ hatchet_docker_admin_name }}"
+
+services:
+  hatchet-dashboard:
+    image: {{ hatchet_docker_dashboard_image }}
+    environment:
+      <<: *hatchet-environment
+      SERVER_INTERNAL_CLIENT_INTERNAL_GRPC_BROADCAST_ADDRESS: "hatchet-engine:{{ hatchet_docker_grpc_container_port }}"
+    ports:
+      - "{{ hatchet_docker_web_port }}:{{ hatchet_docker_ui_container_port }}"
+    restart: {{ hatchet_docker_restart_policy }}
+    depends_on:
+      hatchet-engine:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          wget -q -O /dev/null
+          http://localhost:{{ hatchet_docker_api_container_port }}/api/ready || exit 1
+      interval: 2s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  hatchet-engine:
+    image: {{ hatchet_docker_engine_image }}
+    environment:
+      <<: *hatchet-environment
+      SERVER_SERVICES: all
+    ports:
+      - "{{ hatchet_docker_grpc_port }}:{{ hatchet_docker_grpc_container_port }}"
+      - "{{ hatchet_docker_health_port }}:{{ hatchet_docker_health_container_port }}"
+    restart: {{ hatchet_docker_restart_policy }}
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          wget -q -O /dev/null
+          http://localhost:{{ hatchet_docker_health_container_port }}/ready || exit 1
+      interval: 2s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+{% if hatchet_docker_work_loop_enabled | bool %}
+  hatchet-work-loop:
+    image: {{ hatchet_docker_work_loop_image }}
+    depends_on:
+      hatchet-engine:
+        condition: service_healthy
+    environment:
+      HATCHET_CLIENT_TOKEN: {{ (hatchet_docker_work_loop_secrets.get('HATCHET_CLIENT_TOKEN')
+        | default(undef('HATCHET_CLIENT_TOKEN missing from hatchet_docker_work_loop_secrets'), true)
+        | mandatory('HATCHET_CLIENT_TOKEN is required when the work-loop worker is enabled')
+        | replace('$', '$$')) | to_json }}
+      HATCHET_CLIENT_HOST_PORT: "{{ hatchet_docker_engine_broadcast_address }}"
+      LLM_ROUTER_BASE_URL: "{{ hatchet_docker_work_loop_router_base_url }}"
+      WORK_LOOP_ROUTER_KEY: {{ (hatchet_docker_work_loop_secrets.get('work_loop_llm_router_key')
+        | default(undef('work_loop_llm_router_key missing from hatchet_docker_work_loop_secrets'), true)
+        | mandatory('work_loop_llm_router_key is required when the work-loop worker is enabled')
+        | replace('$', '$$')) | to_json }}
+      WORK_LOOP_HINDSIGHT_KEY: {{ (hatchet_docker_work_loop_secrets.get('hindsight_api_key')
+        | default(undef('hindsight_api_key missing from hatchet_docker_work_loop_secrets'), true)
+        | mandatory('hindsight_api_key is required when the work-loop worker is enabled')
+        | replace('$', '$$')) | to_json }}
+      WORK_LOOP_HINDSIGHT_URL: "{{ hatchet_docker_work_loop_hindsight_url }}"
+      WORK_LOOP_HINDSIGHT_SHARED_BANK: "{{ hatchet_docker_work_loop_hindsight_shared_bank }}"
+      WORK_LOOP_PEPPER_MODEL: "{{ hatchet_docker_work_loop_pepper_model }}"
+      WORK_LOOP_OPENHANDS_PROJECT: "{{ hatchet_docker_work_loop_openhands_project }}"
+      WORK_LOOP_REPO_ALLOWLIST: "{{ hatchet_docker_work_loop_repo_allowlist }}"
+      WORK_LOOP_AUDIT_TASK: "{{ hatchet_docker_work_loop_audit_task }}"
+      WORK_LOOP_MAX_RUNS: "{{ hatchet_docker_work_loop_max_runs }}"
+      WORK_LOOP_AGENT_TIMEOUT_S: "{{ hatchet_docker_work_loop_agent_timeout_s }}"
+    volumes:
+      - "{{ hatchet_docker_data_dir }}/work_loop:/app/work_loop:ro"
+    working_dir: /app/work_loop
+    command:
+      - sh
+      - -c
+      - >-
+        python -m pip install --no-cache-dir
+        "hatchet-sdk=={{ hatchet_docker_work_loop_sdk_version }}" &&
+        python worker.py
+    restart: {{ hatchet_docker_restart_policy }}
+{% endif %}

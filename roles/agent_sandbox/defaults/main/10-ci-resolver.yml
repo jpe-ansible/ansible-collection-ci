@@ -1,0 +1,43 @@
+---
+# CI resolver (dryvist/nix-agent-sandbox scripts/ci-resolver.py).
+agent_sandbox_ci_resolver_enabled: false
+# The resolver's own GitHub App ID; required when enabled.
+agent_sandbox_ci_resolver_app_id: "4282473"
+agent_sandbox_ci_resolver_role_id: >-
+  {{ (hostvars['localhost'].openbao_platform_env_doc | default({}))
+     ['OPENBAO_APPROLE_CI_RESOLVER_ROLE_ID'] | default('', true) }}
+agent_sandbox_ci_resolver_secret_id: >-
+  {{ (hostvars['localhost'].openbao_platform_env_doc | default({}))
+     ['OPENBAO_APPROLE_CI_RESOLVER_SECRET_ID'] | default('', true) }}
+agent_sandbox_ci_resolver_source_commit: "{{ agent_sandbox_dispatch_source_commit }}"
+agent_sandbox_ci_resolver_source_sha256: 832a6648d05440c7c8109ecd471d506d5fe75a2d03ed64c846882f2ffb16d7ab
+agent_sandbox_ci_resolver_stage_file: >-
+  /tmp/agent-sandbox-ci-resolver-{{ agent_sandbox_ci_resolver_source_commit[:8] }}.py
+agent_sandbox_ci_resolver_script: /usr/local/lib/agent-sandbox/ci-resolver.py
+agent_sandbox_ci_resolver_secret_helper: /usr/local/lib/agent-sandbox/ci-resolver-secret
+agent_sandbox_ci_resolver_env_file: /etc/agent-sandbox/ci-resolver.env
+agent_sandbox_ci_resolver_approle_dir: /etc/ci-resolver/approle
+agent_sandbox_ci_resolver_github_mount: github-admin
+agent_sandbox_ci_resolver_permission_set: ci-resolver-dryvist
+agent_sandbox_ci_resolver_secret_path: secret/data/apps/ci-resolver
+agent_sandbox_ci_resolver_state_dir: /var/lib/ci-resolver
+agent_sandbox_ci_resolver_checkout_dir: "{{ agent_sandbox_ci_resolver_state_dir }}/prompts"
+agent_sandbox_ci_resolver_workbook_dir: >-
+  {{ agent_sandbox_ci_resolver_checkout_dir }}/automation/ci-workbook
+# Workbook repository (owner/name) the resolver clones and publishes fixes to.
+agent_sandbox_ci_resolver_workbook_repository: >-
+  {{ lookup('env', 'AGENT_SANDBOX_CI_RESOLVER_WORKBOOK_REPOSITORY')
+  | default('example-org/example-workbook', true) }}
+agent_sandbox_ci_resolver_org: dryvist
+agent_sandbox_ci_resolver_token_repo: "{{ agent_sandbox_ci_resolver_org }}/.github"
+# Repositories the resolver checks for failed runs: a JSON array of owner/name strings.
+agent_sandbox_ci_resolver_repos: >-
+  {{ lookup('env', 'AGENT_SANDBOX_CI_RESOLVER_REPOS') | default('[]', true) | from_json }}
+agent_sandbox_ci_resolver_max_attempts: 3
+agent_sandbox_ci_resolver_model_tiers: "t2,t3"
+agent_sandbox_ci_resolver_shadow: true
+agent_sandbox_ci_resolver_vikunja_project: 44
+agent_sandbox_ci_resolver_vikunja_url: "https://vikunja.{{ ingress_domain }}"
+agent_sandbox_ci_resolver_zammad_group: Homelab Infrastructure
+agent_sandbox_ci_resolver_zammad_url: "https://zammad.{{ ingress_domain }}"
+agent_sandbox_ci_resolver_learn_on_calendar: "*-*-* 06:55:00 UTC"

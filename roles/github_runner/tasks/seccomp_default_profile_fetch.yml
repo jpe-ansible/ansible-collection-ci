@@ -1,0 +1,24 @@
+---
+# Fails the converge when the engine's profile release cannot be resolved,
+# fetched, or validated. There is no fallback profile.
+- name: Read the Docker Engine module manifests
+  ansible.builtin.uri:
+    url: "{{ item | format(github_runner_container_docker_engine_version) }}"
+    return_content: true
+  loop: "{{ github_runner_container_seccomp_engine_manifest_urls }}"
+  register: github_runner_container_seccomp_engine_manifests
+  failed_when: false
+  # Read-only GET; a check run needs the manifests to resolve the profile.
+  check_mode: false
+
+- name: Resolve the seccomp profile release Docker Engine vendors
+  ansible.builtin.include_tasks: seccomp_default_profile_release.yml
+  vars:
+    github_runner_container_seccomp_engine_manifest_contents: >-
+      {{ github_runner_container_seccomp_engine_manifests.results
+         | selectattr('status', 'defined')
+         | selectattr('status', 'equalto', 200)
+         | map(attribute='content') | list }}
+
+- name: Download and validate the Docker Engine default seccomp profile
+  ansible.builtin.include_tasks: seccomp_default_profile_download.yml

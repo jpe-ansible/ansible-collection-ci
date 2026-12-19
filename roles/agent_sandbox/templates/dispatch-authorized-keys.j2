@@ -1,0 +1,3 @@
+{% for key in agent_sandbox_dispatch_authorized_keys %}
+restrict,pty,command="{{ agent_sandbox_dispatch_command }}" {{ key }}
+{% endfor %}

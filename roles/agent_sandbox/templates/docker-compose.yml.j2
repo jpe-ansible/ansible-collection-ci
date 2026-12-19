@@ -1,0 +1,130 @@
+---
+# {{ ansible_managed }}
+# The `{{ agent_sandbox_network }}` network is internal-only: Docker gives its
+# members no route out. The squid container is the sole dual-homed member, so
+# the allowlist in squid.conf IS the network policy for every agent container
+# launched with `--network {{ agent_sandbox_network }}`.
+# Bridge names are fixed: the host nftables filter (agent-sandbox.nft) matches
+# on them. Docker allocates the subnets.
+networks:
+  {{ agent_sandbox_network }}:
+    name: {{ agent_sandbox_network }}
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.name: {{ agent_sandbox_bridge }}
+  {{ agent_sandbox_egress_network }}:
+    name: {{ agent_sandbox_egress_network }}
+    driver_opts:
+      com.docker.network.bridge.name: {{ agent_sandbox_egress_bridge }}
+
+services:
+  squid:
+    image: {{ agent_sandbox_squid_image }}
+    container_name: {{ agent_sandbox_proxy_container }}
+    restart: unless-stopped
+    networks:
+      {{ agent_sandbox_network }}:
+        aliases:
+          - {{ agent_sandbox_proxy_alias }}
+      {{ agent_sandbox_egress_network }}: {}
+{% if agent_sandbox_default_bridge_proxy_enabled | bool %}
+    # Published on the docker0 IPv4 address only, never 0.0.0.0.
+    ports:
+      - "{{ ansible_facts['docker0']['ipv4']['address'] }}:{{ agent_sandbox_proxy_port }}:{{ agent_sandbox_proxy_port }}"
+{% endif %}
+    volumes:
+      - {{ agent_sandbox_dir }}/squid.conf:/etc/squid/squid.conf:ro
+      - {{ agent_sandbox_dir }}/allowed-domains.txt:/etc/squid/allowed-domains.txt:ro
+      - {{ agent_sandbox_operator_allowlist_dir }}:/etc/agent-sandbox/allowed-domains.d:ro
+
+  # Cribl Edge tails the per-run session-log spool and the operator allow-list
+  # audit log, and ships both through the existing Stream connections. On the
+  # egress network (NOT the internal `agents` net) so it can reach Stream; both
+  # host paths are mounted read-only — Edge only reads these log files.
+  cribl-edge:
+    image: {{ agent_sandbox_cribl_image }}
+    container_name: {{ agent_sandbox_cribl_container }}
+    restart: unless-stopped
+    environment:
+      - CRIBL_EDGE=1
+      - CRIBL_HOME=/opt/cribl
+    networks:
+      {{ agent_sandbox_egress_network }}:
+        mac_address: "{{ agent_sandbox_cribl_edge_mac_address }}"
+    volumes:
+      - {{ agent_sandbox_cribl_config_dir }}/inputs.yml:/opt/cribl/local/edge/inputs.yml:ro
+      - {{ agent_sandbox_cribl_config_dir }}/outputs.yml:/opt/cribl/local/edge/outputs.yml:ro
+      - {{ agent_sandbox_cribl_config_dir }}/breakers.yml:/opt/cribl/local/edge/breakers.yml:ro
+      - {{ agent_sandbox_cribl_config_dir }}/pipelines:/opt/cribl/local/edge/pipelines:ro
+      - {{ agent_sandbox_spool_dir }}:{{ agent_sandbox_spool_mount }}:ro
+      - {{ agent_sandbox_allowlist_log_dir }}:{{ agent_sandbox_allowlist_log_dir }}:ro
+      - agent-cribl-state:/opt/cribl/state
+
+{% if agent_sandbox_zcode_web_enabled | bool %}
+  # Authenticated native Web/Server. Credentials stay in a separately
+  # provisioned root-owned, secret-group-readable file and are mounted
+  # read-only; persistent state and workspaces are the only writable mounts.
+  zcode-web:
+    image: {{ agent_sandbox_zcode_web_image }}
+    container_name: {{ agent_sandbox_zcode_web_container }}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    user: "1000:1000"
+    group_add:
+      - "{{ agent_sandbox_zcode_web_secret_gid }}"
+    environment:
+      - AGENT_TOOL=zcode-web
+      - AGENT_PORT={{ agent_sandbox_zcode_web_port }}
+      - AGENT_SERVER_HOST=0.0.0.0
+      - AGENT_SERVICE_ENV_FILE=/run/agent-service.env
+      - ZCODE_DATA_BASE_DIR=/home/agent/.zcode
+      - HOME=/home/agent
+      - HTTP_PROXY=http://{{ agent_sandbox_proxy_alias }}:{{ agent_sandbox_proxy_port }}
+      - HTTPS_PROXY=http://{{ agent_sandbox_proxy_alias }}:{{ agent_sandbox_proxy_port }}
+      - http_proxy=http://{{ agent_sandbox_proxy_alias }}:{{ agent_sandbox_proxy_port }}
+      - https_proxy=http://{{ agent_sandbox_proxy_alias }}:{{ agent_sandbox_proxy_port }}
+      - NO_PROXY=localhost,127.0.0.1
+      - no_proxy=localhost,127.0.0.1
+{% if agent_sandbox_mirror_docs_enabled | bool %}
+      - GIT_MIRROR_URL={{ agent_sandbox_git_mirror_url }}
+{% endif %}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: {{ agent_sandbox_zcode_web_pids_limit }}
+    mem_limit: {{ agent_sandbox_zcode_web_memory_limit }}
+    cpus: {{ agent_sandbox_zcode_web_cpus }}
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=256m
+    networks:
+      {{ agent_sandbox_network }}: {}
+    ports:
+      - "{{ agent_sandbox_zcode_web_bind_address }}:{{ agent_sandbox_zcode_web_host_port }}:{{ agent_sandbox_zcode_web_port }}"
+    volumes:
+      - type: bind
+        source: {{ agent_sandbox_zcode_web_env_file }}
+        target: /run/agent-service.env
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: {{ agent_sandbox_zcode_web_data_dir }}
+        target: /home/agent/.zcode
+      - type: bind
+        source: {{ agent_sandbox_zcode_web_work_dir }}
+        target: /home/agent/work
+{% if agent_sandbox_mirror_docs_enabled | bool %}
+      - type: bind
+        source: {{ agent_sandbox_docs_checkout_path }}
+        target: {{ agent_sandbox_docs_container_path }}
+        read_only: true
+        bind:
+          create_host_path: false
+{% endif %}
+{% endif %}
+
+volumes:
+  # Persistent-queue + Edge state; survives container recreate so buffered
+  # session logs are not lost across a config change or restart.
+  agent-cribl-state: {}

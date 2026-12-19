@@ -1,0 +1,167 @@
+---
+- name: Create the ARC namespaces
+  kubernetes.core.k8s:
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
+    name: "{{ item }}"
+    api_version: v1
+    kind: Namespace
+    state: present
+  loop:
+    - "{{ github_runner_arc_controller_namespace }}"
+    - "{{ github_runner_arc_scale_set_namespace }}"
+
+- name: Deploy the organization ARC GitHub App secret
+  kubernetes.core.k8s:
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: "{{ github_runner_arc_secret_name }}"
+        namespace: "{{ github_runner_arc_scale_set_namespace }}"
+      type: Opaque
+      stringData:
+        github_app_id: "{{ github_runner_arc_app_id }}"
+        github_app_installation_id: "{{ github_runner_arc_installation_id }}"
+        github_app_private_key: "{{ github_runner_arc_app_private_key }}"
+  when: github_runner_arc_enterprise_name | default('', true) | length == 0
+  no_log: true
+
+- name: Read the enterprise ARC access token
+  ansible.builtin.slurp:
+    src: "{{ github_runner_arc_token_env_file }}"
+  register: github_runner_arc_token_env
+  when: github_runner_arc_enterprise_name | default('', true) | length > 0
+  no_log: true
+
+- name: Deploy the enterprise ARC token secret
+  kubernetes.core.k8s:
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: "{{ github_runner_arc_secret_name }}"
+        namespace: "{{ github_runner_arc_scale_set_namespace }}"
+      type: Opaque
+      stringData:
+        github_token: >-
+          {{ (github_runner_arc_token_env.content | b64decode).splitlines()
+             | select('match', '^ACCESS_TOKEN=')
+             | first
+             | regex_replace('^ACCESS_TOKEN=', '')
+             | trim }}
+  when: github_runner_arc_enterprise_name | default('', true) | length > 0
+  no_log: true
+
+- name: Install the ARC controller
+  kubernetes.core.helm:
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
+    name: "{{ github_runner_arc_controller_release_name }}"
+    chart_ref: "{{ github_runner_arc_chart_oci_registry }}/gha-runner-scale-set-controller"
+    chart_version: "{{ github_runner_arc_chart_version }}"
+    release_namespace: "{{ github_runner_arc_controller_namespace }}"
+    create_namespace: false
+    wait: true
+    values:
+      # Applies to the controller-manager AND every listener it manages —
+      # one flag on this chart, not a per-scale-set setting.
+      metrics:
+        controllerManagerAddr: "{{ github_runner_arc_metrics_addr }}"
+        listenerAddr: "{{ github_runner_arc_metrics_addr }}"
+        listenerEndpoint: "/metrics"
+
+- name: Install the ARC runner scale sets
+  kubernetes.core.helm:
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
+    name: "{{ item.release_name }}"
+    chart_ref: "{{ github_runner_arc_chart_oci_registry }}/gha-runner-scale-set"
+    chart_version: "{{ github_runner_arc_chart_version }}"
+    release_namespace: "{{ github_runner_arc_scale_set_namespace }}"
+    create_namespace: false
+    wait: true
+    values:
+      githubConfigUrl: "{{ github_runner_arc_config_url }}"
+      githubConfigSecret: "{{ github_runner_arc_secret_name }}"
+      runnerGroup: "{{ item.group }}"
+      runnerScaleSetName: "{{ item.name }}"
+      # Each scale set passes its item.labels values to ARC so workflows can
+      # target that runner pool with `runs-on`.
+      scaleSetLabels: "{{ item.labels.split(',') }}"
+      minRunners: "{{ item.min_runners }}"
+      maxRunners: "{{ item.max_runners }}"
+      containerMode:
+        type: dind
+      template:
+        spec:
+          containers:
+            - name: runner
+              resources:
+                requests:
+                  cpu: "{{ item.cpu_request | default(github_runner_arc_runner_cpu_request, true) }}"
+                  memory: "{{ item.memory_request | default(github_runner_arc_runner_memory_request, true) }}"
+                limits:
+                  cpu: "{{ item.cpu_limit | default(github_runner_arc_runner_cpu_limit, true) }}"
+                  memory: "{{ item.memory_limit | default(github_runner_arc_runner_memory_limit, true) }}"
+  loop: "{{ github_runner_arc_scale_sets }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Wait for ARC listener pods
+  kubernetes.core.k8s_info:
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
+    kind: Pod
+    namespace: "{{ github_runner_arc_scale_set_namespace }}"
+    label_selectors:
+      - "app.kubernetes.io/component=runner-scale-set-listener"
+  register: github_runner_arc_listener
+  until: >-
+    github_runner_arc_listener.resources | default([])
+    | selectattr('status.phase', 'defined')
+    | selectattr('status.phase', 'equalto', 'Running')
+    | list | length >= (github_runner_arc_scale_sets | length)
+  retries: 12
+  delay: 10
+
+- name: Assert ARC listener pods are running
+  ansible.builtin.assert:
+    that:
+      - >-
+        github_runner_arc_listener.resources | default([])
+        | selectattr('status.phase', 'defined')
+        | selectattr('status.phase', 'equalto', 'Running')
+        | list | length >= (github_runner_arc_scale_sets | length)
+    fail_msg: >-
+      Fewer than {{ github_runner_arc_scale_sets | length }} Running pods carry
+      app.kubernetes.io/component=runner-scale-set-listener in
+      {{ github_runner_arc_scale_set_namespace }}. Check
+      `kubectl -n {{ github_runner_arc_scale_set_namespace }} get pods` and
+      the controller's own logs — a listener that never starts means the
+      GitHub App credentials or githubConfigUrl are wrong.
+
+# Metrics only — no other Service. Exposes the listener's own /metrics
+# (gha_job_startup_duration_seconds, gha_assigned_jobs, gha_started_jobs_total,
+# gha_completed_jobs_total) to the estate's Prometheus, which runs outside
+# this k3s cluster. Fixed NodePort so the scrape target is stable across a
+# listener pod restart.
+- name: Expose the ARC listener metrics
+  kubernetes.core.k8s:
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: "{{ github_runner_arc_listener_metrics_service_name }}"
+        namespace: "{{ github_runner_arc_scale_set_namespace }}"
+      spec:
+        type: NodePort
+        selector:
+          app.kubernetes.io/component: runner-scale-set-listener
+        ports:
+          - name: metrics
+            port: "{{ github_runner_arc_metrics_port }}"
+            targetPort: "{{ github_runner_arc_metrics_port }}"
+            nodePort: "{{ github_runner_arc_listener_metrics_node_port }}"
