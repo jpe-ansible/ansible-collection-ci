@@ -30,6 +30,18 @@ collections:
   - name: https://github.com/jpe-ansible/ansible-collection-ci.git
     type: git
     version: v0
+  # Not on Galaxy, so galaxy.yml cannot list them. Install them beside this collection.
+  - name: https://github.com/jpe-ansible/ansible-collection-platform.git
+    type: git
+    version: v0
+  - name: https://github.com/jpe-ansible/homelab-contracts.git#/ansible/
+    type: git
+    version: v5
+
+roles:
+  # Used by github_runner_arc.
+  - name: xanmanning.k3s
+    version: "v3.6.4"
 ```
 
 ## Use
