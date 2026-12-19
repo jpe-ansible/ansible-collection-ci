@@ -14,3 +14,9 @@ collections:
   - name: https://github.com/jpe-ansible/ansible-collection-platform.git
     type: git
     version: v0
+
+# Single-node k3s server for the github_runner_arc role. Renovate reads this section.
+# renovate: datasource=galaxy-role depName=xanmanning.k3s
+roles:
+  - name: xanmanning.k3s
+    version: "v3.6.4"

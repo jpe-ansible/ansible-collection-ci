@@ -7,18 +7,21 @@ Ansible collection for CI runners, agent sandboxes and build caches. Galaxy name
 | Role | Purpose |
 | --- | --- |
 | `jacobpevans.ci.github_runner` | Ephemeral org-level GitHub Actions runners on a Docker host |
-| `jacobpevans.ci.github_runner_arc` | >- |
+| `jacobpevans.ci.github_runner_arc` | Actions Runner Controller (gha-runner-scale-set) on a single-node k3s cluster... |
 | `jacobpevans.ci.agent_sandbox` | Egress boundary and host container-egress filter for autonomous agent containers |
-| `jacobpevans.ci.openhands` | >- |
-| `jacobpevans.ci.hatchet_docker` | >- |
+| `jacobpevans.ci.openhands` | OpenHands AI agent platform: the Agent Canvas install plus the agent server and... |
+| `jacobpevans.ci.hatchet_docker` | Self-hosted Hatchet batch workflow control plane using the Hatchet dashboard and... |
 | `jacobpevans.ci.opentofu_cli` | opentofu cli |
-| `jacobpevans.ci.mcp_gateway` | >- |
+| `jacobpevans.ci.mcp_gateway` | MCP gateway (IBM mcp-context-forge) — single HTTP/SSE endpoint every MCP client... |
 | `jacobpevans.ci.apt_cacher_ng` | apt cacher ng |
 | `jacobpevans.ci.devpi_server` | devpi server |
 | `jacobpevans.ci.verdaccio_cache` | verdaccio cache |
 | `jacobpevans.ci.raw_cache` | raw cache |
 | `jacobpevans.ci.zot_registry` | Deploy Zot OCI registry as a pull-through cache and private registry |
 | `jacobpevans.ci.git_mirror` | git mirror |
+
+`roles/_shared` is not a role. It holds the systemd hardening template that `devpi_server`,
+`openhands` and `verdaccio_cache` read by relative path.
 
 ## Install
 
