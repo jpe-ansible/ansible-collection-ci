@@ -15,7 +15,7 @@ from a playbook's `roles:` block — no Galaxy install needed:
 ```yaml
 - hosts: docker_vms
   roles:
-    - role: opentofu_cli
+    - role: jacobpevans.ci.opentofu_cli
 ```
 
 ## API
