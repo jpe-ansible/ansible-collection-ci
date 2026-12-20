@@ -267,7 +267,7 @@ agent_sandbox_cribl_packs:
   - name: cc-edge-codex-io
     repo: jpe-cribl/cc-edge-codex-io
     # renovate: datasource=github-tags depName=jpe-cribl/cc-edge-codex-io
-    version: v0.1.5
+    version: v0.1.6
     pipeline: codex_sessions
   - name: cc-edge-gemini-antigravity-io
     repo: JacobPEvans-personal/cc-edge-gemini-antigravity-io
