@@ -58,7 +58,7 @@ class DevJobs:
         if not plan:
             return self.block(task_id, "the planner returned no plan", ctx, run)
         self.clerk(
-            f"Update Vikunja task {task_id}: add the labels dev-job:planned and openhands-ready, and append this "
+            f"Update Vikunja task {task_id}: add the labels dev-job:planned and openhands:ready, and append this "
             f"text to the end of its description:\n\n{PLAN_MARK}\n{plan[:4000]}",
             ctx,
             run,

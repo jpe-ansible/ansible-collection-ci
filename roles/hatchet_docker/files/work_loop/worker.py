@@ -181,7 +181,7 @@ def intake_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
         estimate = judge("estimate", fields, ctx, run)
         effort = estimate.get("effort")
         ready = estimate.get("openhands_ready") is True and task_class not in ("client-or-work", "other")
-        label = " and the label openhands-ready" if ready else ""
+        label = " and the label openhands:ready" if ready else ""
         note = f", duplicate of task {duplicate}" if duplicate else ""
         clerk(
             f"Update Vikunja task {task_id}: add the label effort:{effort}{label}, "
@@ -207,7 +207,7 @@ def dispatch_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
         emit(ctx, {"event": "halt", "workflow": "dispatch", "run": run, "step": "dispatch", "reason": "no slots"})
         return {"dispatched": []}
     candidates = clerk(
-        "List open tasks labelled openhands-ready. Return each as an item with exactly these fields: id, title, "
+        "List open tasks labelled openhands:ready. Return each as an item with exactly these fields: id, title, "
         "description, priority, labels, created.",
         ctx,
         run,
@@ -220,7 +220,7 @@ def dispatch_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
     for task_id in chosen:
         clerk(
             f"Update Vikunja task {task_id}: move it to project {SETTINGS['openhands_project']}, add the label "
-            "openhands, remove the label openhands-ready, and append the line "
+            "openhands, remove the label openhands:ready, and append the line "
             f"'dispatched-by: work-loop {stamp}' to the end of its description.",
             ctx,
             run,
@@ -245,7 +245,7 @@ def audit_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
         run,
     )
     ready = clerk(
-        "List open tasks labelled openhands-ready. Return each as an item with exactly these fields: id, created.",
+        "List open tasks labelled openhands:ready. Return each as an item with exactly these fields: id, created.",
         ctx,
         run,
     ).get("items", [])
