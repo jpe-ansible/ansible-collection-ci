@@ -3,6 +3,8 @@
 import json
 import re
 import urllib.request
+from urllib.parse import quote
+from urllib.error import HTTPError
 
 from hatchet_sdk import Context
 
@@ -10,7 +12,7 @@ GITHUB_API = "https://api.github.com/repos/"
 PR_URL = re.compile(r"https://github\.com/([^/\s]+)/([^/\s]+)/pull/(\d+)")
 
 
-def github_json(path: str) -> dict:
+def github_json(path: str) -> dict | list:
     """GET one public GitHub API path without credentials and return its parsed JSON."""
     request = urllib.request.Request(
         GITHUB_API + path,
@@ -53,15 +55,91 @@ def count_outcomes(pulls: list[tuple[str, str, str]], ctx: Context) -> tuple[int
     return passed, reviewed
 
 
-def pull_checks(owner: str, repo: str, number: str) -> str:
-    """Return success, failure or pending for the check runs on the pull request's head commit."""
-    pull = github_json(f"{owner}/{repo}/pulls/{number}")
-    runs = github_json(f"{owner}/{repo}/commits/{pull['head']['sha']}/check-runs?per_page=100").get("check_runs", [])
-    if not runs or any(check.get("status") != "completed" for check in runs):
+def pull_checks(owner: str, repo: str, number: str, expected_head: str = "") -> str:
+    """Read readiness on one head; a changed head invalidates the result."""
+    try:
+        return _pull_checks(owner, repo, number, expected_head)
+    except (OSError, ValueError, KeyError):
         return "pending"
-    if all(check.get("conclusion") in ("success", "neutral", "skipped") for check in runs):
-        return "success"
-    return "failure"
+
+
+def _pull_checks(owner: str, repo: str, number: str, expected_head: str) -> str:
+    pull = github_json(f"{owner}/{repo}/pulls/{number}")
+    if pull.get("merged"):
+        return "merged"
+    if pull.get("state") == "closed":
+        return "closed-unmerged"
+    head = pull["head"]["sha"]
+    if expected_head and head != expected_head:
+        return "head-changed"
+    if (
+        pull.get("state") != "open"
+        or pull.get("draft")
+        or pull.get("mergeable") is not True
+        or pull.get("mergeable_state") != "clean"
+    ):
+        return "pending"
+    rules = github_json(f"{owner}/{repo}/rules/branches/{quote(pull['base']['ref'], safe='')}")
+    required = {
+        (check["context"], check.get("integration_id"))
+        for rule in rules if rule.get("type") == "required_status_checks"
+        for check in rule.get("parameters", {}).get("required_status_checks", [])
+    }
+    try:
+        protection = github_json(f"{owner}/{repo}/branches/{quote(pull['base']['ref'], safe='')}/protection/required_status_checks")
+    except HTTPError as error:
+        if error.code != 404:
+            raise
+        branch = github_json(f"{owner}/{repo}/branches/{quote(pull['base']['ref'], safe='')}")
+        classic = (branch.get("protection") or {}).get("required_status_checks") or {}
+        names = {name for name, _ in required}
+        required.update((name, None) for name in classic.get("contexts", []) if name not in names)
+    else:
+        checks = protection.get("checks", [])
+        required.update((check["context"], check.get("app_id")) for check in checks)
+        names = {name for name, _ in required}
+        required.update((name, None) for name in protection.get("contexts", []) if name not in names)
+    runs = []
+    page = 1
+    while True:
+        batch = github_json(f"{owner}/{repo}/commits/{head}/check-runs?per_page=100&page={page}").get("check_runs", [])
+        runs.extend(batch)
+        if len(batch) < 100:
+            break
+        page += 1
+    latest = {}
+    for check in sorted(runs, key=lambda item: item.get("id", 0)):
+        latest[(check["name"], (check.get("app") or {}).get("id"))] = check
+    page = 1
+    statuses = {}
+    while True:
+        batch = github_json(f"{owner}/{repo}/commits/{head}/statuses?per_page=100&page={page}")
+        for status in batch:
+            statuses.setdefault(status["context"], status)
+        if len(batch) < 100:
+            break
+        page += 1
+    for name, status in statuses.items():
+        latest.setdefault((name, None), {"status": "completed" if status["state"] != "pending" else "pending", "conclusion": status["state"]})
+    checks = []
+    for name, app in required:
+        matches = [check for (context, source), check in latest.items() if context == name and (app in (None, -1) or app == source)]
+        if not matches:
+            return "pending"
+        checks.extend(matches)
+    if any(check.get("conclusion") in ("failure", "error", "cancelled", "timed_out", "action_required") for check in checks):
+        return "failure"
+    if any(check.get("status") != "completed" or check.get("conclusion") != "success" for check in checks):
+        return "pending"
+    current = github_json(f"{owner}/{repo}/pulls/{number}")
+    if current["head"]["sha"] != head:
+        return "head-changed"
+    return "success" if (
+        current.get("state") == "open"
+        and not current.get("draft")
+        and current.get("mergeable") is True
+        and current.get("mergeable_state") == "clean"
+    ) else "pending"
 
 
 def pull_diff(owner: str, repo: str, number: str) -> str:

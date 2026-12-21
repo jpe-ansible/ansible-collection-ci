@@ -7,6 +7,11 @@
 {{ domain }}
 {% endfor %}
 {% endfor %}
+{% set cache_host = (agent_sandbox_pypi_cache_url | default('', true)) | urlsplit('hostname') if agent_sandbox_pypi_cache_url | default('', true) else '' %}
+{% if cache_host and cache_host not in static_domains %}
+# package cache
+{{ cache_host }}
+{% endif %}
 {% if extra_domains | length > 0 %}
 # extra
 {% for domain in extra_domains %}

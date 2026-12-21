@@ -12,16 +12,18 @@ from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
-from dev_job import DevJobs, label_names
+from dev_job import DevJobs, label_names, task_result
 from github_audit import PR_URL, count_outcomes
 from hatchet_sdk import ConcurrencyStrategy, Context, Hatchet
 from hindsight import recall, retain
 from router_io import answer_json, ask, caller, emit
 
-CLERK = "agent-vikunja-clerk"
+CLERK = "agent-vikunja-clerk-pepper"
 HERE = Path(__file__).resolve().parent
 SETTINGS = {
+    "dispatch_paused": os.environ.get("WORK_LOOP_DISPATCH_PAUSED", "true"),
     "openhands_project": os.environ.get("WORK_LOOP_OPENHANDS_PROJECT", ""),
     "repo_allowlist": os.environ.get("WORK_LOOP_REPO_ALLOWLIST", ""),
     "audit_task": os.environ.get("WORK_LOOP_AUDIT_TASK", ""),
@@ -125,18 +127,23 @@ def openhands_tasks(ctx: Context, run: str) -> list[dict]:
         f"List open tasks in project {SETTINGS['openhands_project']} labelled openhands. "
         "Return each as an item with exactly these fields: id, dispatched_at (the UTC time on the last "
         "'dispatched-by: work-loop' line of its description, or empty), result_at (the UTC time of its latest "
-        "comment starting 'openhands:done' or 'openhands:failed', or empty).",
+        "comment starting 'openhands:done' or 'openhands:failed', or empty), dispatch (latest openhands:dispatch comment), "
+        "result (latest openhands:done or openhands:failed comment).",
         ctx,
         run,
     )
     return reply.get("items", [])
 
 
+def dispatch_paused() -> bool:
+    value = os.environ.get("WORK_LOOP_DISPATCH_PAUSED", SETTINGS["dispatch_paused"])
+    return value.lower() not in ("false", "0", "no", "off")
+
+
 def is_running(task: dict) -> bool:
     """Running means the work loop dispatched the task and no OpenHands result came after that dispatch."""
     dispatched = task.get("dispatched_at") or ""
-    result = task.get("result_at") or ""
-    return bool(dispatched) and (not result or result < dispatched)
+    return bool(task.get("dispatch") or dispatched) and task_result(task) is None
 
 
 def intake_tasks(event: dict, ctx: Context, run: str) -> list[dict]:
@@ -181,7 +188,7 @@ def intake_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
         estimate = judge("estimate", fields, ctx, run)
         effort = estimate.get("effort")
         ready = estimate.get("openhands_ready") is True and task_class not in ("client-or-work", "other")
-        label = " and the label openhands-ready" if ready else ""
+        label = " and the label openhands:ready" if ready else ""
         note = f", duplicate of task {duplicate}" if duplicate else ""
         clerk(
             f"Update Vikunja task {task_id}: add the label effort:{effort}{label}, "
@@ -195,6 +202,8 @@ def intake_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
 
 
 def dispatch_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
+    if dispatch_paused():
+        return {"dispatched": []}
     running = [task for task in openhands_tasks(ctx, run) if is_running(task)]
     gate = judge(
         "start_or_halt",
@@ -207,7 +216,7 @@ def dispatch_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
         emit(ctx, {"event": "halt", "workflow": "dispatch", "run": run, "step": "dispatch", "reason": "no slots"})
         return {"dispatched": []}
     candidates = clerk(
-        "List open tasks labelled openhands-ready. Return each as an item with exactly these fields: id, title, "
+        "List open tasks labelled openhands:ready or openhands-ready. Return each as an item with exactly these fields: id, title, "
         "description, priority, labels, created.",
         ctx,
         run,
@@ -217,15 +226,22 @@ def dispatch_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
     picked_ids = [str(task_id) for task_id in picked.get("task_ids", [])]
     chosen = list(dict.fromkeys(task_id for task_id in picked_ids if task_id in known))[:slots]
     stamp = utc_now()
+    dispatched = []
     for task_id in chosen:
+        attempt = uuid4().hex
+        if dispatch_paused():
+            break
         clerk(
             f"Update Vikunja task {task_id}: move it to project {SETTINGS['openhands_project']}, add the label "
-            "openhands, remove the label openhands-ready, and append the line "
-            f"'dispatched-by: work-loop {stamp}' to the end of its description.",
+            "openhands, remove the labels openhands:ready, openhands-ready, review, "
+            "dev-job:validated and dev-job-validated, and append the line "
+            f"'dispatched-by: work-loop {stamp}' to the end of its description. "
+            f"Comment exactly 'openhands:dispatch task={task_id} attempt={attempt}'.",
             ctx,
             run,
         )
-    return {"dispatched": chosen}
+        dispatched.append(task_id)
+    return {"dispatched": dispatched}
 
 
 def audit_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
@@ -245,7 +261,7 @@ def audit_steps(ctx: Context, run: str, memory: dict, event: dict) -> dict:
         run,
     )
     ready = clerk(
-        "List open tasks labelled openhands-ready. Return each as an item with exactly these fields: id, created.",
+        "List open tasks labelled openhands:ready or openhands-ready. Return each as an item with exactly these fields: id, created.",
         ctx,
         run,
     ).get("items", [])

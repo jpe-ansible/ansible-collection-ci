@@ -123,11 +123,12 @@ hatchet_docker_ingress_ha_ready: >-
 # Optional work-loop worker: intake, dispatch and audit workflows that ask Pepper
 # for every decision and apply its clerk requests (roles/hatchet_docker/README.md).
 hatchet_docker_work_loop_enabled: false
+hatchet_docker_work_loop_dispatch_paused: true
 # renovate: datasource=docker depName=python
 hatchet_docker_work_loop_image: >-
-  python:3.13.18-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+  python:3.13.18-slim-trixie@sha256:8babce8949bb000dab731bfbba037feafc24364b72a509d4d7ef925dd4ac8fac
 # renovate: datasource=pypi depName=hatchet-sdk
-hatchet_docker_work_loop_sdk_version: "2.0.3"
+hatchet_docker_work_loop_sdk_version: "2.1.1"
 hatchet_docker_work_loop_router_base_url: "https://llm.{{ ingress_domain }}/v1"
 # Pepper's router model name; required when the worker is enabled.
 hatchet_docker_work_loop_pepper_model: "hermes-pepper"

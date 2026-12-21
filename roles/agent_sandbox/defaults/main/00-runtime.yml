@@ -29,7 +29,7 @@ agent_sandbox_dispatch_authorized_keys: []
 agent_sandbox_dir: /opt/agent-sandbox
 agent_sandbox_squid_image: >-
   ubuntu/squid:6.6-24.04_beta@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029
-agent_sandbox_probe_image: "curlimages/curl:8.23.0"
+agent_sandbox_probe_image: "curlimages/curl:8.24.0"
 # busybox adds nc/ping/nslookup/ip for UDP, ICMP, raw-DNS and IPv6 checks that
 # curl lacks. The public literals below test route existence, not infrastructure.
 agent_sandbox_netprobe_image: "busybox:1.38.0"
@@ -87,7 +87,7 @@ agent_sandbox_zcode_web_enabled: true
 agent_sandbox_zcode_web_image: >-
   {{ (lookup('env', 'AGENT_SANDBOX_ZCODE_WEB_IMAGE_REPOSITORY')
   | default('ghcr.io/example-org/example-image', true))
-  ~ '@sha256:28b0650152509cee4f501b2d5aada8aa3b0f4f2eb8bc45307b4271e78527cb2d' }}
+  ~ '@sha256:565d964d8aa81536fbf0c7f8846401b5a54186cba54476889e478027e2d9e00b' }}
 agent_sandbox_zcode_web_container: agent-zcode-web
 # VM inventory IPs may be FQDNs; bind to this host's IPv4 fact.
 agent_sandbox_zcode_web_bind_address: "{{ ansible_facts['default_ipv4']['address'] }}"
@@ -110,11 +110,11 @@ agent_sandbox_dispatch_image_pull_timeout: 900
 # Seconds allowed for the bounded pre-pull of the compose images; a new tag can exceed the 240-second task_timeout.
 agent_sandbox_image_pull_timeout: 900
 # The CI resolver is fetched at this commit too: update agent_sandbox_ci_resolver_source_sha256 with it.
-agent_sandbox_dispatch_source_commit: 953ead3a26d7b2fbdb750c07f5fcdab87f6f8d56
+agent_sandbox_dispatch_source_commit: eca099e0e063f526b423f908ee6cc7e1534a1ed4
 agent_sandbox_dispatch_sources:
   - { name: agent-dispatch-result.sh, sha256: 6edd20a23a3091ef9117eb96d1b34f5900a0e45075a86a80fea978c69871edf5 }
-  - { name: agent-dispatch.sh, sha256: e8f82d33c95a84850effa1084f572d1fd7a7cdbe7026a16e7341e915169a6a75 }
-  - { name: dispatch-ssh.sh, sha256: d615419e9bd0df811cd52165042a0ec1eacf2508a9f15a093c730f4b70f67688 }
+  - { name: agent-dispatch.sh, sha256: 5e73680f265691d361d261b2bb2f84b3f83c05e16055e06bfbe29a905b2261fe }
+  - { name: dispatch-ssh.sh, sha256: 35845dd36597c39f07591eed95c4eea5a64530b13d9c55a45f0b0b416cabeb4e }
 agent_sandbox_dispatch_stage_prefix: "/tmp/agent-sandbox-{{ agent_sandbox_dispatch_source_commit[:8] }}-"
 agent_sandbox_dispatch_dispatcher: /usr/local/bin/agent-dispatch
 agent_sandbox_dispatch_state_dir: /var/lib/agent-dispatch
@@ -124,24 +124,20 @@ agent_sandbox_job_github_write: false
 agent_sandbox_opencode_context_tokens: 98304
 agent_sandbox_opencode_output_tokens: 8192
 agent_sandbox_job_entrypoint: /usr/local/lib/agent-sandbox/job-entrypoint
-# Fail ZCode jobs that make no output or workspace progress for this long.
-# Model ids containing "flash" use the shorter flash-class stall window.
-agent_sandbox_zcode_refresh_stall_seconds: 2700
-agent_sandbox_zcode_refresh_stall_seconds_flash: 1500
 # Fail ZCode jobs that make no first response within this window.
 agent_sandbox_zcode_first_response_seconds: 300
-# Seconds the dispatcher lets one run keep going (AGENT_TIMEOUT_DEFAULT and
-# AGENT_TIMEOUT_FLASH in the profile below). Each job authenticates its
-# sandbox AppRole exactly once and the in-job OpenBao Agent renews that token
-# up to the role's token_max_ttl;
-# dryvist.secrets_management declares that bound for every per-job identity in
-# roles/openbao/defaults/main/07h-sandbox-agent-approles.yml. That bound must
-# stay above the longest model-class timeout plus a margin — the single-use
-# SecretID makes any second login impossible — and
-# tests/test_agent_sandbox_openbao_client.py fails when the two sides drift
-# apart. Raise the bound there first.
-agent_sandbox_job_timeout: 5400
-agent_sandbox_job_timeout_flash: 3600
+# Fail ZCode jobs that only emit refresh status lines and make no workspace progress.
+agent_sandbox_zcode_refresh_stall_seconds: 2700
+# The dispatcher checks each run every 300 seconds, ends a run after three
+# checks with no progress, and ends any run at this backstop
+# (AGENT_JOB_BACKSTOP_SECONDS in the profile). Each job logs in once with a
+# single-use SecretID, and the in-job OpenBao Agent renews that token up to the
+# role's token_max_ttl; dryvist.secrets_management declares that bound for every
+# per-job identity in roles/openbao/defaults/main/07h-sandbox-agent-approles.yml.
+# That bound must stay above this backstop plus a margin, and
+# tests/test_agent_sandbox_openbao_client.py fails when the two drift apart.
+# Raise the bound there first.
+agent_sandbox_job_backstop_seconds: 14400
 # Read the checksum from OpenBao's signed release manifest at converge time.
 # renovate: datasource=github-releases depName=openbao/openbao
 agent_sandbox_dispatch_bao_version: "2.7.3"
@@ -163,6 +159,10 @@ agent_sandbox_dispatch_repo_denylist: JacobPEvans-personal
 # from the converge environment. The role fails closed when it is empty.
 agent_sandbox_dispatch_repo_allowlist: >-
   {{ lookup('env', 'AGENT_SANDBOX_DISPATCH_REPO_ALLOWLIST') | default('[]', true) | from_json }}
+# Exact owner/repo names a trusted-local job may act on when the repository is private: a JSON
+# array from the converge environment. Empty leaves every private repository refused.
+agent_sandbox_dispatch_private_repo_allowlist: >-
+  {{ lookup('env', 'AGENT_SANDBOX_DISPATCH_PRIVATE_REPO_ALLOWLIST') | default('[]', true) | from_json }}
 
 # Forward only the SSO proxy addresses from localhost's loaded inventory;
 # limited runs do not propagate tofu_data to out-of-limit hosts.
@@ -182,46 +182,6 @@ agent_sandbox_nft_table: agent_sandbox
 agent_sandbox_nft_file: "{{ agent_sandbox_dir }}/agent-sandbox.nft"
 agent_sandbox_nft_service: agent-sandbox-nft
 
-# Mirror of dryvist/nix-agent-sandbox `lib.egressDomains`; regenerate with
-# `nix eval github:dryvist/nix-agent-sandbox#lib.egressDomains --json`. Keep
-# deployment-specific model API endpoints when regenerating.
-agent_sandbox_egress_domains:
-  modelApis:
-    - api.anthropic.com
-    - api.openai.com
-    - chatgpt.com
-    - generativelanguage.googleapis.com
-    - cloudcode-pa.googleapis.com
-  github:
-    - github.com
-    - api.github.com
-    - objects.githubusercontent.com
-    - raw.githubusercontent.com
-    - ghcr.io
-    - pkg-containers.githubusercontent.com
-  nix:
-    - cache.nixos.org
-    - channels.nixos.org
-    - install.determinate.systems
-  # Exact Z.ai hosts only. The CDN entry below is explicitly allowed; no
-  # wildcard CDN, object-store or telemetry domains are included.
-  zai:
-    - api.z.ai
-    - cdn-zcode.z.ai
-    - chat.z.ai
-    - zcode.z.ai
-  cursorAgent:
-    - .cursor.sh
-    - .cursorapi.com
-  internal:
-    - "{{ agent_sandbox_router_host }}"
-    - "{{ agent_sandbox_dispatch_bao_addr | urlsplit('hostname') }}"
-
-# Appended to the static allowlist by templates/allowed-domains.txt.j2 under
-# their own group, deduplicated against agent_sandbox_egress_domains, with the
-# given order preserved.
-agent_sandbox_extra_egress_domains: []
-
 # --- Session-log shipping ----------------------------------------------------
 # The launcher bind-mounts per-CLI logs under spool/<run-id>/<cli>. Cribl Edge
 # ships them to Splunk before the --rm agent exits. Root uses mode 1777 so the
@@ -235,7 +195,7 @@ agent_sandbox_spool_mount: /spool
 
 # Cribl Edge (container) that tails the spool. Pinned to the same image the
 # cribl_docker_stack role uses so the estate runs one Cribl build; keep in sync.
-agent_sandbox_cribl_image: cribl/cribl:4.21.0
+agent_sandbox_cribl_image: cribl/cribl:4.21.1
 agent_sandbox_cribl_container: agent-cribl-edge
 agent_sandbox_cribl_edge_mac_address: >-
   {{ '02:00:00' | community.general.random_mac(seed=agent_sandbox_cribl_container) }}
@@ -267,7 +227,7 @@ agent_sandbox_cribl_packs:
   - name: cc-edge-codex-io
     repo: jpe-cribl/cc-edge-codex-io
     # renovate: datasource=github-tags depName=jpe-cribl/cc-edge-codex-io
-    version: v0.1.5
+    version: v0.1.8
     pipeline: codex_sessions
   - name: cc-edge-gemini-antigravity-io
     repo: JacobPEvans-personal/cc-edge-gemini-antigravity-io

@@ -98,6 +98,8 @@
         spec:
           containers:
             - name: runner
+              image: "{{ github_runner_arc_runner_image }}"
+              command: ["/home/runner/run.sh"]
               resources:
                 requests:
                   cpu: "{{ item.cpu_request | default(github_runner_arc_runner_cpu_request, true) }}"
@@ -109,11 +111,13 @@
   loop_control:
     label: "{{ item.name }}"
 
+# The controller creates each scale set's listener pod in the controller
+# namespace, not in the namespace that holds the runner pods.
 - name: Wait for ARC listener pods
   kubernetes.core.k8s_info:
     kubeconfig: /etc/rancher/k3s/k3s.yaml
     kind: Pod
-    namespace: "{{ github_runner_arc_scale_set_namespace }}"
+    namespace: "{{ github_runner_arc_controller_namespace }}"
     label_selectors:
       - "app.kubernetes.io/component=runner-scale-set-listener"
   register: github_runner_arc_listener
@@ -136,8 +140,8 @@
     fail_msg: >-
       Fewer than {{ github_runner_arc_scale_sets | length }} Running pods carry
       app.kubernetes.io/component=runner-scale-set-listener in
-      {{ github_runner_arc_scale_set_namespace }}. Check
-      `kubectl -n {{ github_runner_arc_scale_set_namespace }} get pods` and
+      {{ github_runner_arc_controller_namespace }}. Check
+      `kubectl -n {{ github_runner_arc_controller_namespace }} get pods` and
       the controller's own logs — a listener that never starts means the
       GitHub App credentials or githubConfigUrl are wrong.
 
@@ -145,7 +149,18 @@
 # (gha_job_startup_duration_seconds, gha_assigned_jobs, gha_started_jobs_total,
 # gha_completed_jobs_total) to the estate's Prometheus, which runs outside
 # this k3s cluster. Fixed NodePort so the scrape target is stable across a
-# listener pod restart.
+# listener pod restart. The Service is absent from the runner namespace so the
+# fixed NodePort belongs to one Service only.
+- name: Remove the ARC listener metrics Service from the runner namespace
+  kubernetes.core.k8s:
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
+    state: absent
+    api_version: v1
+    kind: Service
+    name: "{{ github_runner_arc_listener_metrics_service_name }}"
+    namespace: "{{ github_runner_arc_scale_set_namespace }}"
+  when: github_runner_arc_scale_set_namespace != github_runner_arc_controller_namespace
+
 - name: Expose the ARC listener metrics
   kubernetes.core.k8s:
     kubeconfig: /etc/rancher/k3s/k3s.yaml
@@ -155,7 +170,7 @@
       kind: Service
       metadata:
         name: "{{ github_runner_arc_listener_metrics_service_name }}"
-        namespace: "{{ github_runner_arc_scale_set_namespace }}"
+        namespace: "{{ github_runner_arc_controller_namespace }}"
       spec:
         type: NodePort
         selector:

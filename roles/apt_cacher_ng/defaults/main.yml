@@ -70,6 +70,7 @@ apt_cacher_ng_ubuntu_security_mirrors:
 # fails on that guest. Hostnames only; subdomains of each are allowed too.
 apt_cacher_ng_passthrough_hosts:
   - download.docker.com
+  - packages.adoptium.net
   - repo.plex.tv          # Plex media server repo
   - downloads.plex.tv     # Plex signing key
   - packages.microsoft.com

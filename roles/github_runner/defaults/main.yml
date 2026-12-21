@@ -1,5 +1,5 @@
 ---
-github_runner_image: "myoung34/github-runner:2.338.2-ubuntu-noble"
+github_runner_image: "myoung34/github-runner:2.339.0-ubuntu-noble"
 # The first pull of this image can exceed the controller's 240-second
 # task_timeout; the pull task polls asynchronously up to this limit.
 github_runner_image_pull_timeout: 900
