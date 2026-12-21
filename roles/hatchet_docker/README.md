@@ -116,7 +116,7 @@ is empty, and a failed memory call is logged without changing a decision.
 The `dev-job` workflow runs every ten minutes on open tasks labelled `dev-job`. A job task names its repository on
 a `repo: <owner>/<name>` line and may name a job profile on a `profile: <name>` line (`files/work_loop/profiles/`).
 Each stage is its own session. Pepper plans the job (`dev_plan`); the workflow appends the plan to the description
-and adds `dev-job:planned` and `openhands-ready`, so the dispatch workflow hands it to OpenHands, which implements it
+and adds `dev-job:planned` and `openhands:ready`, so the dispatch workflow hands it to OpenHands, which implements it
 and opens a pull request. The workflow then waits for every check on that pull request to pass and asks Pepper to
 validate the diff against the plan (`dev_validate`). It ends the job with `dev-job:validated` or with
 `dev-job:blocked` and a comment that names the reason. Intake skips tasks labelled `dev-job`.
