@@ -150,31 +150,36 @@ path; the role derives its read-only container mount target from the pinned imag
 into every job container; the pinned image renders them into the opencode-local
 model limits.
 
-Each run uses a timeout based on its model ID: IDs containing `flash` use
-`agent_sandbox_job_timeout_flash` (3600 seconds), exported as
-`AGENT_TIMEOUT_FLASH`; all other IDs use `agent_sandbox_job_timeout` (5400
-seconds), exported as `AGENT_TIMEOUT_DEFAULT`. ZCode's no-progress stall
-windows follow the same class: `agent_sandbox_zcode_refresh_stall_seconds_flash`
-(1500 seconds) for flash and `agent_sandbox_zcode_refresh_stall_seconds` (2700
-seconds) otherwise. Workspace file changes and ordinary output reset the stall
-clock; ZCode's built-in missing and not-due status lines and `.git` activity do
-not.
+The dispatcher checks each run every 300 seconds and ends it after three
+checks with no progress. It ends any run at the 14400-second
+`agent_sandbox_job_backstop_seconds` backstop, exported as
+`AGENT_JOB_BACKSTOP_SECONDS`. The ZCode entrypoint guard ignores its
+refresh-only status lines, checks output and workspace changes, and fails a run
+that makes no first response within 300 seconds or no progress within
+`agent_sandbox_zcode_refresh_stall_seconds` (2700 seconds). This guard
+distinguishes refresh chatter from progress because dispatcher check-ins count
+any new container logs as progress.
+
+The dispatcher selects `sandbox-zcode-read` for read-only effective jobs and
+`sandbox-zcode-write` for writable start jobs. Its OpenBao access pair lets it
+issue each single-use per-job identity. The existing `zai` egress group
+matches the exact-host list in the pinned upstream configuration.
 
 A job authenticates its sandbox AppRole once — the SecretID is single-use — and
 the in-job OpenBao Agent keeps that token renewed up to the `token_max_ttl`
 declared for the per-job identities in `dryvist.secrets_management`
 (`roles/openbao/defaults/main/07h-sandbox-agent-approles.yml`). That bound must
-stay above the longest timeout plus a margin, so raise it there before raising
-these limits; the contract in `tests/test_agent_sandbox_openbao_client.py`
-checks the largest model-class timeout against every token bound.
+stay above the dispatcher backstop plus a margin, so raise it there before
+raising the backstop; the contract in `tests/test_agent_sandbox_openbao_client.py`
+checks the backstop against every token bound.
 
 ## Session-log shipping
 
 Agent containers are `--rm`, so their CLI session logs would die with the
 container. `agent run --host` bind-mounts each run's per-CLI session-log subdir
-under `{{ agent_sandbox_spool_dir }}/<run-id>/{claude,codex,gemini,zcode}/`, and this
-role runs a **Cribl Edge container** (`agent-cribl-edge`) that tails the spool
-and ships each run's session records to Splunk before teardown:
+under `{{ agent_sandbox_spool_dir }}/<run-id>/{claude,codex,gemini}/`; this role
+runs a **Cribl Edge container** (`agent-cribl-edge`) that tails the spool and
+ships each run's session records to Splunk before teardown:
 
 - Worker-level file inputs with a 4 MiB newline breaker for oversized records
   and per-CLI metadata — the same shape as the Mac Edge
@@ -182,11 +187,12 @@ and ships each run's session records to Splunk before teardown:
 - codex/gemini run their pack pipeline (`codex_sessions` / `llm_normalize`,
   installed verbatim from the released `.crbl`s); claude ships raw to its
   per-CLI Stream input.
-- ZCode CLI JSONL events are stamped `index=llm`, `sourcetype=zcode:cli`, and
-  sent to Stream's generic S2S input.
+- Dispatcher launch events at `<spool>/<run-id>/launch/events.jsonl` are
+  stamped `index=llm`, `sourcetype=agent:launch`, and sent to the same S2S
+  input.
 - Outputs are `tcpjson` with persistent queues; per-CLI sources use the
-  HAProxy-fronted Stream ports in `agent_sandbox_cribl_ports`, and ZCode uses
-  the shared S2S port from Tofu constants.
+  HAProxy-fronted Stream ports in `agent_sandbox_cribl_ports`, while launch
+  events and allowlist audit records use the shared S2S port from Tofu constants.
 
 A daily `agent-sandbox-spool-prune.timer` drops whole runs older than
 `agent_sandbox_spool_retention_days` (7). The launcher side (the bind mounts)

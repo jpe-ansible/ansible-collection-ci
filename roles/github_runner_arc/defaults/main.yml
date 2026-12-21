@@ -78,6 +78,9 @@ github_runner_arc_listener_metrics_node_port: 30880
 # ---------------------------------------------------------------------------
 github_runner_arc_min_runners: 1
 github_runner_arc_max_runners: 3
+# The scale-set chart copies the runner container's image into the dind
+# init container, so the container must name its own image and command.
+github_runner_arc_runner_image: "ghcr.io/actions/actions-runner:latest"
 github_runner_arc_runner_cpu_request: "1"
 github_runner_arc_runner_memory_request: "3Gi"
 github_runner_arc_runner_cpu_limit: "2"

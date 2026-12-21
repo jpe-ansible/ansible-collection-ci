@@ -103,6 +103,7 @@ services:
       WORK_LOOP_REPO_ALLOWLIST: "{{ hatchet_docker_work_loop_repo_allowlist }}"
       WORK_LOOP_AUDIT_TASK: "{{ hatchet_docker_work_loop_audit_task }}"
       WORK_LOOP_MAX_RUNS: "{{ hatchet_docker_work_loop_max_runs }}"
+      WORK_LOOP_DISPATCH_PAUSED: "{{ hatchet_docker_work_loop_dispatch_paused | bool | lower }}"
       WORK_LOOP_AGENT_TIMEOUT_S: "{{ hatchet_docker_work_loop_agent_timeout_s }}"
     volumes:
       - "{{ hatchet_docker_data_dir }}/work_loop:/app/work_loop:ro"
