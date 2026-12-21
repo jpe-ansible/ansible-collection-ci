@@ -1,28 +1,8 @@
 ---
 agent_sandbox_job_source_changes:
   dispatcher:
-    - before: 'run_job() {'
-      after: |2-
-        agent_model_class() {
-          case "${1,,}" in
-            *flash*) printf '%s\n' flash ;;
-            *) printf '%s\n' full ;;
-          esac
-        }
-        agent_timeout_for_class() {
-          case "$1" in
-            flash) printf '%s\n' "${AGENT_TIMEOUT_FLASH}" ;;
-            full) printf '%s\n' "${AGENT_TIMEOUT_DEFAULT}" ;;
-            *) return 64 ;;
-          esac
-        }
-        run_job() {
-    - before: '# container_args <id> <run> <tool> <repo> <continue> <tty> <mode>:'
-      after: '# container_args <id> <run> <tool> <repo> <continue> <tty> <mode> <model-class>:'
-    - before: '  local -a names args'
-      after: |2-
-          local -a names args
-          local model_id model_class
+    - before: 'DISPATCH_BACKSTOP_SECONDS=14400'
+      after: 'DISPATCH_BACKSTOP_SECONDS=${AGENT_JOB_BACKSTOP_SECONDS:?AGENT_JOB_BACKSTOP_SECONDS is not set}'
     - before: |2-
           if [ "$mode" = fix ]; then
             request=$(jq -cn
@@ -47,26 +27,10 @@ agent_sandbox_job_source_changes:
             -e "AGENT_JOB_GITHUB_WRITE=${AGENT_JOB_GITHUB_WRITE:-false}"
             -e "AGENT_OPENCODE_CONTEXT_TOKENS=${AGENT_OPENCODE_CONTEXT_TOKENS:-}"
             -e "AGENT_OPENCODE_OUTPUT_TOKENS=${AGENT_OPENCODE_OUTPUT_TOKENS:-}"
-            -e "AGENT_ZCODE_REFRESH_STALL_SECONDS_DEFAULT=${AGENT_ZCODE_REFRESH_STALL_SECONDS_DEFAULT:-}"
-            -e "AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH=${AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH:-}"
             -e "AGENT_ZCODE_FIRST_RESPONSE_SECONDS=${AGENT_ZCODE_FIRST_RESPONSE_SECONDS:-}"
-            -e "AGENT_MODEL_CLASS=$8"
+            -e "AGENT_ZCODE_REFRESH_STALL_SECONDS=${AGENT_ZCODE_REFRESH_STALL_SECONDS:-}"
             -e "AGENT_JOB_RUN=$2"
             -v "$AGENT_JOB_ENTRYPOINT:$AGENT_JOB_IMAGE_ENTRYPOINT:ro"
-    - before: '  budget="${AGENT_TIMEOUT:-$AGENT_TIMEOUT_DEFAULT}"'
-      after: |2-
-          model_id=
-          for name in "${names[@]}"; do
-            if [ "$name" = ZAI_MODEL ]; then model_id=$(credential_value ZAI_MODEL); break; fi
-          done
-          model_class=$(agent_model_class "$model_id")
-          if [ -n "${AGENT_TIMEOUT:-}" ]; then
-            budget=$AGENT_TIMEOUT
-          else
-            budget=$(agent_timeout_for_class "$model_class")
-          fi
-    - before: '  container_args "$id" "$run" "$tool" "$repo" "$cont" "$tty" "$mode"'
-      after: '  container_args "$id" "$run" "$tool" "$repo" "$cont" "$tty" "$mode" "$model_class"'
     - before: '  mode=$(job_get "$id" .mode 2>/dev/null || echo start)'
       after: |2-
           mode=$(job_get "$id" .mode 2>/dev/null || echo start)
@@ -98,29 +62,22 @@ agent_sandbox_job_source_changes:
     - before: '      git checkout --detach "${AGENT_EXPECTED_SHA}"'
       after: '      git checkout --no-track -b "${branch}" "${AGENT_EXPECTED_SHA}" || exit $?'
     - before: '    zcode --prompt "${AGENT_PROMPT}" --mode yolo || status=$?'
-      # The dispatcher passes the selected model class and both windows;
-      # rendered role defaults also keep direct entrypoint use configured.
       after: |2-
-            stall_class="${AGENT_MODEL_CLASS:-full}"
-            if [ "${stall_class}" = flash ]; then
-              export AGENT_ZCODE_REFRESH_STALL_SECONDS="${AGENT_ZCODE_REFRESH_STALL_SECONDS_FLASH:-\
-        {{ agent_sandbox_zcode_refresh_stall_seconds_flash | default(1500) }}}"
-            elif [ "${stall_class}" = full ]; then
-              export AGENT_ZCODE_REFRESH_STALL_SECONDS="${AGENT_ZCODE_REFRESH_STALL_SECONDS_DEFAULT:-\
-        {{ agent_sandbox_zcode_refresh_stall_seconds | default(2700) }}}"
-            else
-              echo "agent-entrypoint: unsupported model class for ZCode stall guard." >&2
+            stall_window_seconds="${AGENT_ZCODE_REFRESH_STALL_SECONDS:-2700}"
+            first_response_window_seconds="${AGENT_ZCODE_FIRST_RESPONSE_SECONDS:-300}"
+            if [[ ! ${stall_window_seconds} =~ ^[1-9][0-9]*$ ]] \
+              || [[ ! ${first_response_window_seconds} =~ ^[1-9][0-9]*$ ]]; then
+              echo "agent-entrypoint: invalid ZCode progress window." >&2
               exit 64
-            fi
-            first_response_window_seconds="${AGENT_ZCODE_FIRST_RESPONSE_SECONDS:-}"
-            if [ -z "${first_response_window_seconds}" ]; then
-              first_response_window_seconds="{{ agent_sandbox_zcode_first_response_seconds | default(300) }}"
             fi
             workspace_root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
             workspace_checkpoint_dir=$(mktemp -d "${TMPDIR:-/tmp}/agent-sandbox-progress.XXXXXX")
-            trap 'rm -rf -- "${workspace_checkpoint_dir}"' EXIT
             workspace_checkpoint="${workspace_checkpoint_dir}/checkpoint"
-            touch "${workspace_checkpoint}"
+            if ! touch "${workspace_checkpoint}"; then
+              rm -rf -- "${workspace_checkpoint_dir}"
+              echo "agent-entrypoint: could not create the ZCode progress checkpoint." >&2
+              exit 1
+            fi
             workspace_changed_since_checkpoint() {
               find "${workspace_root}" -name .git -prune -o \
                 \( -type f -o -type d \) -newer "${workspace_checkpoint}" -print -quit | grep -q .
@@ -163,7 +120,7 @@ agent_sandbox_job_source_changes:
             coproc zcode_cli { exec zcode --prompt "${AGENT_PROMPT}" --mode yolo 2>&1; }
             zcode_cli_pid="${zcode_cli_PID}"
             exec {zcode_cli_output_fd}<&"${zcode_cli[0]}"
-            stall_window_microseconds=$((AGENT_ZCODE_REFRESH_STALL_SECONDS * 1000000))
+            stall_window_microseconds=$((stall_window_seconds * 1000000))
             first_response_window_microseconds=$((first_response_window_seconds * 1000000))
             workspace_poll_interval_microseconds=5000000
             now=${EPOCHREALTIME}
@@ -280,6 +237,7 @@ agent_sandbox_job_source_changes:
               wait "${zcode_cli_pid}" || status=$?
             fi
             exec {zcode_cli_output_fd}<&-
+            rm -rf -- "${workspace_checkpoint_dir}"
     - before: |-
         if [ "${AGENT_MODE}" = fix ]; then
           make_fix_outputs || exit $?

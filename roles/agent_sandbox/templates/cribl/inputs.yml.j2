@@ -72,17 +72,17 @@ inputs:
     connections:
       - pipeline: llm_normalize
         output: cribl_agy
-  # ZCode's daily CLI event JSONL: <spool>/<run>/zcode/zcode-YYYY-MM-DD.jsonl.
-  # Stamp its existing Splunk destination before the generic Stream S2S hop;
-  # force_splunk_meta preserves these fields on in_cribl_s2s.
-  in_agent_zcode:
+  # Dispatcher launch lifecycle events: <spool>/<run>/launch/events.jsonl.
+  # The AI CLI JSONL breaker bounds oversized records at 4 MiB before they
+  # receive the shared LLM index and launch sourcetype for the S2S hop.
+  in_agent_launch_events:
     type: file
     disabled: false
     mode: manual
     interval: 30
     path: {{ agent_sandbox_spool_mount }}
     filenames:
-      - "*/zcode/*.jsonl"
+      - "*/launch/events.jsonl"
     recurse: true
     tailOnly: false
     sendToRoutes: false
@@ -92,9 +92,7 @@ inputs:
       - name: index
         value: "'llm'"
       - name: sourcetype
-        value: "'zcode:cli'"
-      - name: source
-        value: "'zcode-cli'"
+        value: "'agent:launch'"
     connections:
       - output: cribl_stream_s2s
   # Operator allow-list changes are plain-text audit records. Stamp the

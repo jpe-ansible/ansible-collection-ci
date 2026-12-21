@@ -10,7 +10,7 @@ agent_sandbox_ci_resolver_secret_id: >-
   {{ (hostvars['localhost'].openbao_platform_env_doc | default({}))
      ['OPENBAO_APPROLE_CI_RESOLVER_SECRET_ID'] | default('', true) }}
 agent_sandbox_ci_resolver_source_commit: "{{ agent_sandbox_dispatch_source_commit }}"
-agent_sandbox_ci_resolver_source_sha256: 832a6648d05440c7c8109ecd471d506d5fe75a2d03ed64c846882f2ffb16d7ab
+agent_sandbox_ci_resolver_source_sha256: 0f4b69ad13071312918923cf31f30251f9fabbaa3f4f2fdd7a208e86acc79073
 agent_sandbox_ci_resolver_stage_file: >-
   /tmp/agent-sandbox-ci-resolver-{{ agent_sandbox_ci_resolver_source_commit[:8] }}.py
 agent_sandbox_ci_resolver_script: /usr/local/lib/agent-sandbox/ci-resolver.py
