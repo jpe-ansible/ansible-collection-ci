@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.1.1...v0.2.0) (2026-12-22)
+
+
+### Features
+
+* **agent:** qwen-code-local run j-a98bebfb156e65a4 ([eddaf8d](https://github.com/jpe-ansible/ansible-collection-ci/commit/eddaf8d3ee04eb3b9be9e7d2c7888a44cc90bf58))
+
+
+### Bug Fixes
+
+* **hatchet:** look up ready tasks by the openhands:ready label only ([#12](https://github.com/jpe-ansible/ansible-collection-ci/issues/12)) ([eddaf8d](https://github.com/jpe-ansible/ansible-collection-ci/commit/eddaf8d3ee04eb3b9be9e7d2c7888a44cc90bf58))
+
 ## [0.1.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.1.0...v0.1.1) (2026-12-21)
 
 
