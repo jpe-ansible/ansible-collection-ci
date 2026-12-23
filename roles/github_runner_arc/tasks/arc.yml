@@ -73,6 +73,20 @@
         listenerAddr: "{{ github_runner_arc_metrics_addr }}"
         listenerEndpoint: "/metrics"
 
+- name: Deploy the script each runner starts before a job
+  kubernetes.core.k8s:
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
+    state: present
+    definition:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: runner-hooks
+        namespace: "{{ github_runner_arc_scale_set_namespace }}"
+      data:
+        job-started.sh: >-
+          {{ lookup('ansible.builtin.file', role_path ~ '/../_shared/files/runner-job-started.sh') }}
+
 - name: Install the ARC runner scale sets
   kubernetes.core.helm:
     kubeconfig: /etc/rancher/k3s/k3s.yaml
@@ -92,14 +106,64 @@
       scaleSetLabels: "{{ item.labels.split(',') }}"
       minRunners: "{{ item.min_runners }}"
       maxRunners: "{{ item.max_runners }}"
-      containerMode:
-        type: dind
+      # The chart's own Docker-in-Docker pod, written out as its values.yaml
+      # documents: containerMode takes no arguments for the Docker daemon.
+      # It leaves out the chart's copy of the runner's externals folder, which
+      # only a job with its own `container:` needs.
       template:
         spec:
+          initContainers:
+            - name: dind
+              image: "{{ github_runner_arc_dind_image }}"
+              args: >-
+                {{ ['dockerd', '--host=unix:///var/run/docker.sock', '--group=$(DOCKER_GROUP_GID)']
+                   + (['--registry-mirror=http://' ~ package_cache_registry,
+                       '--insecure-registry=' ~ package_cache_registry]
+                      if package_cache_registry | default('', true) else []) }}
+              env:
+                - name: DOCKER_GROUP_GID
+                  value: "123"
+              securityContext:
+                privileged: true
+              restartPolicy: Always
+              startupProbe:
+                exec:
+                  command: ["docker", "info"]
+                initialDelaySeconds: 0
+                failureThreshold: 24
+                periodSeconds: 5
+              volumeMounts:
+                - name: work
+                  mountPath: /home/runner/_work
+                - name: dind-sock
+                  mountPath: /var/run
           containers:
             - name: runner
               image: "{{ github_runner_arc_runner_image }}"
               command: ["/home/runner/run.sh"]
+              env:
+                - name: DOCKER_HOST
+                  value: unix:///var/run/docker.sock
+                - name: RUNNER_WAIT_FOR_DOCKER_IN_SECONDS
+                  value: "120"
+                # The PyPI mirror for a job's pip, which ignores an empty value.
+                # PIP_QUIET keeps pip from printing the address into the job log.
+                - name: PIP_INDEX_URL
+                  value: "{{ package_cache_pypi_index_url | default('', true) }}"
+                - name: PIP_TRUSTED_HOST
+                  value: >-
+                    {{ package_cache_pypi_index_url | default('', true)
+                       | urlsplit('hostname') | default('', true) }}
+                - name: PIP_QUIET
+                  value: "1"
+                # Molecule scenarios point apt at this cache; empty means none.
+                - name: APT_PROXY_URL
+                  value: "{{ github_runner_apt_proxy_url | default('', true) }}"
+                # Workflows read this address, as on the fixed runner slots.
+                - name: OPENBAO_ADDR
+                  value: "{{ github_runner_bao_addr | default('', true) }}"
+                - name: ACTIONS_RUNNER_HOOK_JOB_STARTED
+                  value: /opt/hooks/job-started.sh
               resources:
                 requests:
                   cpu: "{{ item.cpu_request | default(github_runner_arc_runner_cpu_request, true) }}"
@@ -107,12 +171,32 @@
                 limits:
                   cpu: "{{ item.cpu_limit | default(github_runner_arc_runner_cpu_limit, true) }}"
                   memory: "{{ item.memory_limit | default(github_runner_arc_runner_memory_limit, true) }}"
+              volumeMounts:
+                - name: work
+                  mountPath: /home/runner/_work
+                - name: dind-sock
+                  mountPath: /var/run
+                - name: hooks
+                  mountPath: /opt/hooks
+                  readOnly: true
+          volumes:
+            - name: hooks
+              configMap:
+                name: runner-hooks
+                defaultMode: 365  # octal 0555: readable and executable
+            - name: dind-sock
+              emptyDir: {}
+            - name: work
+              emptyDir: "{{ item.work_volume | default({}) }}"
   loop: "{{ github_runner_arc_scale_sets }}"
   loop_control:
     label: "{{ item.name }}"
 
 # The controller creates each scale set's listener pod in the controller
-# namespace, not in the namespace that holds the runner pods.
+# namespace, not in the namespace that holds the runner pods. An upgrade
+# replaces the listeners one after the other, and on a busy disk the last one
+# runs 8 minutes later. The wait is 10 minutes; a listener that stays down
+# still fails it.
 - name: Wait for ARC listener pods
   kubernetes.core.k8s_info:
     kubeconfig: /etc/rancher/k3s/k3s.yaml
@@ -126,7 +210,7 @@
     | selectattr('status.phase', 'defined')
     | selectattr('status.phase', 'equalto', 'Running')
     | list | length >= (github_runner_arc_scale_sets | length)
-  retries: 12
+  retries: 60
   delay: 10
 
 - name: Assert ARC listener pods are running

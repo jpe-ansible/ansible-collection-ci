@@ -70,10 +70,11 @@
     # A review pool is ALL review slots; a general pool has none, so every
     # slot takes the pooled-label branch of runner.env.j2.
     github_runner_review_slots: "{{ github_runner_pool_replicas if github_runner_pool.kind == 'review' else 0 }}"
+    github_runner_repair_slot: 0
     github_runner_slot: "{{ github_runner_pool_slot }}"
     github_runner_labels_extra: "{{ github_runner_pool.labels | default('') }}"
   no_log: true
-  notify: Restart pool github runners
+  register: github_runner_pool_env_files
 
 # Whether a slot mounts anything from the host follows the same slot rule as
 # its labels: a review slot mounts nothing, a general slot keeps the main
@@ -101,7 +102,6 @@
     github_runner_unit_tool_cache_dir: >-
       {{ github_runner_tool_cache_host_dir }}/{{ github_runner_pool.kind }}-{{
       github_runner_pool.org }}-%i
-  notify: Restart pool github runners
 
 - name: Deploy the pool runner systemd unit template
   ansible.builtin.template:
@@ -131,4 +131,24 @@
     github_runner_unit_tool_cache_dir: >-
       {{ github_runner_tool_cache_host_dir }}/{{ github_runner_pool.kind }}-{{
       github_runner_pool.org }}-%i
-  notify: Restart pool github runners
+
+# A slot starts a new container after each job, so a changed unit or mounts file
+# waits for the next one. Labels and the runner group act at once: an idle slot
+# that no job matches any more would never start its next container.
+- name: Restart the pool slots whose environment file changed
+  ansible.builtin.systemd:
+    name: >-
+      github-runner-{{ github_runner_pool.kind }}-{{
+      github_runner_pool.org }}@{{ github_runner_pool_slot }}.service
+    state: restarted
+    daemon_reload: true
+  loop: >-
+    {{ github_runner_pool_env_files.results | selectattr('changed')
+       | map(attribute='github_runner_pool_slot') | list }}
+  loop_control:
+    loop_var: github_runner_pool_slot
+  when: >-
+    not ansible_check_mode or
+    (github_runner_pool_unit_file_checks.results | default([])
+     | selectattr('stat.exists') | list | length)
+    == (github_runner_active_pools | length)
