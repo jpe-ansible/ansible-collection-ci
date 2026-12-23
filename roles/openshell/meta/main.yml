@@ -1,0 +1,21 @@
+---
+galaxy_info:
+  author: JacobPEvans
+  description: >-
+    OpenShell gateway that runs agent containers behind a network policy per
+    container.
+  license: Apache-2.0
+  min_ansible_version: "2.15"
+
+  platforms:
+    - name: Debian
+      versions:
+        - bookworm
+        - trixie
+
+  galaxy_tags:
+    - docker
+    - agents
+    - openshell
+
+dependencies: []

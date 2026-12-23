@@ -1,0 +1,26 @@
+---
+# Hosts opt in through their host variables.
+openshell_enabled: false
+
+# The version and its checksum change together, by hand.
+openshell_version: "0.1.12"
+openshell_deb_sha256: 569556584c17f2a4e79a99ccf2ab0699a513819f640913b204715966ff1d7384
+# The raw cache mirrors GitHub release files; GitHub serves them when the
+# inventory publishes no cache.
+openshell_release_base_url: >-
+  {{ (hostvars.get('localhost', {}).get('tofu_data', {}).get('cache_proxy_urls', {}).get('raw_cache', [])
+      | first | default('', true) | regex_replace('/+$', '') ~ '/github_releases')
+     if hostvars.get('localhost', {}).get('tofu_data', {}).get('cache_proxy_urls', {}).get('raw_cache', [])
+     else 'https://github.com' }}
+openshell_deb_url: >-
+  {{ openshell_release_base_url }}/ai-openshell/openshell/releases/download/v{{
+  openshell_version }}/openshell_{{ openshell_version }}-1_amd64.deb
+openshell_deb_file: "/var/cache/openshell/openshell_{{ openshell_version }}-1_amd64.deb"
+
+# Sandboxes need Landlock ABI 3, which Linux 6.2 introduced.
+openshell_kernel_version: "6.12.*"
+
+openshell_user: openshell
+openshell_home: /var/lib/openshell
+openshell_log_dir: /var/log/openshell
+openshell_gateway_url: https://127.0.0.1:17670

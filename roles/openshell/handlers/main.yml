@@ -1,0 +1,13 @@
+---
+# A restart stops every running sandbox.
+- name: Restart the OpenShell gateway
+  ansible.builtin.systemd_service:
+    name: openshell-gateway
+    scope: user
+    state: restarted
+    daemon_reload: true
+  become: true
+  become_user: "{{ openshell_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ openshell_account.uid }}"
+  when: not ansible_check_mode
