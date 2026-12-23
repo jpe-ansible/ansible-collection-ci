@@ -1,0 +1,4 @@
+---
+- name: Install the OpenShell gateway
+  ansible.builtin.include_tasks: install.yml
+  when: openshell_enabled | bool
