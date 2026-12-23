@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.2.0...v0.2.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* start timers after a slow boot as well ([#15](https://github.com/jpe-ansible/ansible-collection-ci/issues/15)) ([655c4b0](https://github.com/jpe-ansible/ansible-collection-ci/commit/655c4b049b4ee0f6ffa65afe8f44267cd1ae6da3))
+
 ## [0.2.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.1.1...v0.2.0) (2026-12-22)
 
 
