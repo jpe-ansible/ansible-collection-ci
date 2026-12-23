@@ -11,73 +11,8 @@ from app_agent_helpers import _task
 
 ROOT = Path(__file__).resolve().parents[1]
 ROLE = ROOT / "roles" / "openhands"
-# Verbatim inventory/group_vars/openhands_host.yml from the deploying
-# repository, kept as a fixture so the bao lookup check below still covers it.
-_GROUP_VARS_TEXT = """\
----
-# ZCode Web stays off for this group; the dispatcher and ci-resolver keep their
-# false role defaults.
-agent_sandbox_zcode_web_enabled: false
-
-# Domains this group adds to the proxy allowlist.
-agent_sandbox_extra_egress_domains:
-  - "llm.{{ ingress_domain }}"
-  - "{{ hostvars.get('localhost', {}).get('tofu_data', {}).get('cache_proxy_urls', {}).get('npm_cache', [])
-       | first | default('', true) | urlsplit('hostname') }}"
-  - "{{ hostvars.get('localhost', {}).get('tofu_data', {}).get('cache_proxy_urls', {}).get('pypi_cache', [])
-       | first | default('', true) | urlsplit('hostname') }}"
-
-# Launcher key agent. The AppRole secret-zero and the store address come from
-# the same sources the GitHub runner uses. The role reads only these
-# openhands_* names, never the platform variables directly.
-openhands_approle_role_id: >-
-  {{ (hostvars['localhost'].openbao_platform_env_doc | default({}))
-     ['OPENBAO_APPROLE_OPENHANDS_ROLE_ID'] | default('', true) }}
-openhands_approle_secret_id: >-
-  {{ (hostvars['localhost'].openbao_platform_env_doc | default({}))
-     ['OPENBAO_APPROLE_OPENHANDS_SECRET_ID'] | default('', true) }}
-openhands_store_subdomain: "{{ lookup('env', 'PROXMOX_SUBDOMAIN') }}"
-openhands_store_addr: "https://openbao.{{ openhands_store_subdomain }}"
-# The same release pin the GitHub runner and the git mirror use.
-openhands_store_version: "{{ openbao_client_version }}"
-# The release asset comes through the site's raw cache, which mirrors GitHub
-# releases, so this host never fetches from a public source.
-openhands_store_deb_url: >-
-  {{ openhands_raw_cache_url.rstrip('/') }}/github_releases/openbao/openbao/releases/download/v{{
-  openhands_store_version }}/openbao_{{ openhands_store_version }}_linux_amd64.deb
-
-# Canvas automations: the CI-fix event automations (created disabled) and the
-# scheduled automations in openhands_scheduled_automations. Owners are the
-# public organizations the automations may act on; both profiles route to the
-# medium capability, the one the OpenHands router key allows.
-openhands_ci_fix_enabled: true
-openhands_ci_fix_profiles_create: true
-# The CI-fix event automations stay out; CI fixes run as GitHub Actions callers.
-openhands_ci_fix_event_automations_enabled: false
-openhands_ci_fix_config: >-
-  {"owners": ["JacobPEvans", "JacobPEvans-ai", "dryvist", "jpe-ansible", "jpe-nix", "jpe-cribl", "jpe-splunk",
-  "jpe-ai-agents"], "profile_public": "ci-public", "profile_private": "ci-private",
-  "route_public": "medium", "route_private": "medium"}
-
-# A lookup that gets no answer ends after about a second instead of Docker's
-# default retries, so a conversation container starts inside the agent
-# server's 60 s launch window.
-docker_engine_dns_opts:
-  - timeout:1
-  - attempts:1
-
-# Conversation containers sit on the default bridge, whose only way out is the
-# sandbox proxy published on docker0, so the router call goes through it.
-# shortcut: 3128 repeats agent_sandbox_proxy_port's role default; move it to a shared var if either changes.
-openhands_conversation_proxy_url: >-
-  http://{{ ansible_facts['docker0']['ipv4']['address'] }}:{{ agent_sandbox_proxy_port | default(3128) }}
-
-# Vikunja task to pull request: tasks labelled openhands in the agent project
-# open one ready pull request in an allowlisted repository.
-openhands_vikunja_task_enabled: true
-# Comma-separated owner/repository list, kept in the platform env document.
-openhands_vikunja_task_repo_allowlist: "{{ lookup('ansible.builtin.env', 'OPENHANDS_VIKUNJA_TASK_REPO_ALLOWLIST') }}"
-"""
+# inventory/group_vars/openhands_host.yml of the deploying repository.
+GROUP_VARS = ROOT / "tests" / "fixtures" / "openhands_host.yml"
 
 
 def _load(path):
@@ -153,7 +88,7 @@ class OpenHandsRoleContract(unittest.TestCase):
             path.read_text(encoding="utf-8")
             for path in sorted(ROLE.rglob("*.yml")) + sorted(ROLE.rglob("*.j2"))
         )
-        group_vars = _GROUP_VARS_TEXT
+        group_vars = GROUP_VARS.read_text(encoding="utf-8")
         self.assertNotIn("bao_", role_text)
         self.assertNotIn("bao_apps_secrets", group_vars)
         defaults = _load(ROLE / "defaults" / "main.yml")
