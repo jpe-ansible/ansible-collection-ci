@@ -1,0 +1,216 @@
+---
+- name: Render and verify hatchet_docker templates
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    ansible_become: false
+    _fixture_dir: "{{ render_tmp }}"
+    hatchet_docker_migrate_image: >-
+      {{ 'ghcr.io/hatchet-dev/hatchet/hatchet-migrate:v0.114.2@sha256:'
+         ~ 'fee74780773f7e76c4d090437a1cbdebad12a5ae90a5705ffad4e306d69b70d8' }}
+    hatchet_docker_admin_image: >-
+      {{ 'ghcr.io/hatchet-dev/hatchet/hatchet-admin:v0.114.2@sha256:'
+         ~ 'e5d8fd721d196d51cb631871d11d120b06fd3a4f29fa063c06955d8ec8930873' }}
+    hatchet_docker_engine_image: >-
+      {{ 'ghcr.io/hatchet-dev/hatchet/hatchet-engine:v0.114.2@sha256:'
+         ~ '247120b5fabb0085784d3adcf4aebfaca670a400c950d7f53d7ea95c858b4f21' }}
+    hatchet_docker_dashboard_image: >-
+      {{ 'ghcr.io/hatchet-dev/hatchet/hatchet-dashboard:v0.114.2@sha256:'
+         ~ 'f65358c7fcdaeb2b48abf23b737012bc9fd834bef3b976dd9f26a983cb4be0d8' }}
+    hatchet_docker_data_dir: /opt/hatchet
+    hatchet_docker_db_host: POSTGRES_HOST
+    hatchet_docker_db_port: 5432
+    hatchet_docker_db_user: hatchet
+    hatchet_docker_db_password: render-test-placeholder
+    hatchet_docker_db_name: hatchet
+    hatchet_docker_db_ssl_mode: disable
+    hatchet_docker_server_auth_cookie_secrets: render-cookie-placeholder-a render-cookie-placeholder-b
+    hatchet_docker_fqdn: HATCHET_UI_HOST
+    hatchet_docker_server_encryption_master_keyset: render-master-keyset-placeholder
+    hatchet_docker_server_encryption_jwt_private_keyset: render-private-keyset-placeholder
+    hatchet_docker_server_encryption_jwt_public_keyset: render-public-keyset-placeholder
+    hatchet_docker_server_url: https://HATCHET_UI_HOST
+    hatchet_docker_grpc_container_port: 7070
+    hatchet_docker_api_container_port: 8080
+    hatchet_docker_ui_container_port: 80
+    hatchet_docker_health_container_port: 8733
+    hatchet_docker_engine_broadcast_address: HATCHET_ENGINE_HOST:443
+    hatchet_docker_admin_email: ADMIN_EMAIL
+    hatchet_docker_admin_password: render-admin-placeholder
+    hatchet_docker_admin_name: Hatchet Admin
+    hatchet_docker_web_port: 8888
+    hatchet_docker_grpc_port: 7077
+    hatchet_docker_health_port: 18733
+    hatchet_docker_restart_policy: unless-stopped
+    hatchet_docker_work_loop_enabled: false
+    hatchet_docker_work_loop_dispatch_paused: true
+    hatchet_docker_work_loop_image: render-work-loop-image
+    hatchet_docker_work_loop_sdk_version: render-sdk-version
+    hatchet_docker_work_loop_router_base_url: https://LLM_ROUTER_HOST/v1
+    hatchet_docker_work_loop_model: render-model
+    hatchet_docker_work_loop_fanout_limit: 4
+    hatchet_docker_work_loop_vikunja_url: https://VIKUNJA_HOST
+    hatchet_docker_work_loop_vikunja_token: render-vikunja-token-placeholder
+    hatchet_docker_work_loop_openhands_project: 1
+    hatchet_docker_work_loop_repo_allowlist: render/repo
+    hatchet_docker_work_loop_audit_task: 2
+    hatchet_docker_work_loop_max_runs: 3
+    hatchet_docker_work_loop_agent_timeout_s: 900
+    hatchet_docker_work_loop_hindsight_url: https://HINDSIGHT_HOST
+    hatchet_docker_work_loop_hindsight_shared_bank: render-shared-bank
+    hatchet_docker_work_loop_secrets:
+      HATCHET_CLIENT_TOKEN: render-worker-token-placeholder
+      work_loop_llm_router_key: render-router-key-placeholder
+      hindsight_api_key: render-hindsight-key-placeholder
+      openbao_role_id: render-role-id-placeholder
+      openbao_secret_id: render-secret-id-placeholder
+    hatchet_docker_work_loop_openbao_addr: https://OPENBAO_HOST
+    hatchet_docker_work_loop_skip_topics: render-topic
+    _template_dir: "{{ playbook_dir }}/../../../roles/hatchet_docker/templates"
+
+  tasks:
+    - name: Render Hatchet docker-compose.yml.j2
+      ansible.builtin.template:
+        src: "{{ _template_dir }}/docker-compose.yml.j2"
+        dest: "{{ _fixture_dir }}/hatchet-docker-compose.yml"
+        mode: "0600"
+
+    - name: Read rendered Hatchet docker-compose.yml
+      ansible.builtin.slurp:
+        src: "{{ _fixture_dir }}/hatchet-docker-compose.yml"
+      register: _hatchet_compose_raw
+
+    - name: Decode Hatchet compose content
+      ansible.builtin.set_fact:
+        _hatchet_compose: "{{ _hatchet_compose_raw.content | b64decode }}"
+        _hatchet_compose_yaml: "{{ _hatchet_compose_raw.content | b64decode | from_yaml }}"
+
+    - name: Assert Hatchet uses the pinned split service images
+      ansible.builtin.assert:
+        that:
+          - >-
+            'ghcr.io/hatchet-dev/hatchet/hatchet-dashboard:v0.114.2'
+            ~ '@sha256:f65358c7fcdaeb2b48abf23b737012bc9fd834bef3b976dd9f26a983cb4be0d8' in _hatchet_compose
+          - >-
+            'ghcr.io/hatchet-dev/hatchet/hatchet-engine:v0.114.2'
+            ~ '@sha256:247120b5fabb0085784d3adcf4aebfaca670a400c950d7f53d7ea95c858b4f21' in _hatchet_compose
+          - "'hatchet-lite' not in _hatchet_compose"
+        fail_msg: Hatchet compose must use the pinned dashboard and engine images, not Lite.
+
+    - name: Assert Hatchet uses shared PostgreSQL and the Postgres queue
+      ansible.builtin.assert:
+        that:
+          - "'DATABASE_POSTGRES_HOST: \"POSTGRES_HOST\"' in _hatchet_compose"
+          - "'DATABASE_POSTGRES_DB_NAME: \"hatchet\"' in _hatchet_compose"
+          - "'SERVER_MSGQUEUE_KIND: postgres' in _hatchet_compose"
+          - "'SERVER_MSGQUEUE_PUBSUB_KIND: postgres' in _hatchet_compose"
+          - "'rabbitmq' not in _hatchet_compose"
+        fail_msg: Hatchet compose is missing shared PostgreSQL or Postgres queue settings.
+
+    - name: Assert Hatchet services publish the ToFu host ports
+      ansible.builtin.assert:
+        that:
+          - >-
+            _hatchet_compose_yaml.services.keys() | list
+            == ['hatchet-dashboard', 'hatchet-engine']
+          - "'hatchet-dashboard:' in _hatchet_compose"
+          - "'hatchet-engine:' in _hatchet_compose"
+          - "'8888:80' in _hatchet_compose"
+          - "'7077:7070' in _hatchet_compose"
+          - "'18733:8733' in _hatchet_compose"
+          - "'SERVER_SERVICES: all' in _hatchet_compose"
+          - "'SERVER_GRPC_PORT: \"7070\"' in _hatchet_compose"
+          - >-
+            _hatchet_compose_yaml.services['hatchet-engine'].environment.SERVER_SERVICES
+            == 'all'
+          - >-
+            _hatchet_compose_yaml.services['hatchet-dashboard'].environment[
+            'SERVER_INTERNAL_CLIENT_INTERNAL_GRPC_BROADCAST_ADDRESS']
+            == 'hatchet-engine:7070'
+          - "'SERVER_URL: \"https://HATCHET_UI_HOST\"' in _hatchet_compose"
+          - "'SERVER_GRPC_BROADCAST_ADDRESS: \"HATCHET_ENGINE_HOST:443\"' in _hatchet_compose"
+          - >-
+            'SERVER_INTERNAL_CLIENT_INTERNAL_GRPC_BROADCAST_ADDRESS: "hatchet-engine:7070"'
+            in _hatchet_compose
+        fail_msg: Hatchet compose is missing its dashboard, engine, or expected port settings.
+
+    - name: Assert Hatchet dashboard and engine healthchecks
+      ansible.builtin.assert:
+        that:
+          - >-
+            _hatchet_compose_yaml.services['hatchet-dashboard'].healthcheck.test
+            == ['CMD-SHELL', 'wget -q -O /dev/null http://localhost:8080/api/ready || exit 1']
+          - >-
+            _hatchet_compose_yaml.services['hatchet-engine'].healthcheck.test
+            == ['CMD-SHELL', 'wget -q -O /dev/null http://localhost:8733/ready || exit 1']
+          - >-
+            'SERVER_PAYLOAD_STORE_ENABLE_PAYLOAD_CONSOLIDATION'
+            not in _hatchet_compose_yaml.services['hatchet-engine'].environment
+          - "'interval: 2s' in _hatchet_compose"
+          - "'timeout: 5s' in _hatchet_compose"
+          - "'retries: 5' in _hatchet_compose"
+        fail_msg: Hatchet compose readiness checks must target the dashboard API and engine health endpoint.
+
+    - name: Assert required secrets are injected by environment
+      ansible.builtin.assert:
+        that:
+          - "'SERVER_AUTH_COOKIE_SECRETS:' in _hatchet_compose"
+          - "'SERVER_ENCRYPTION_MASTER_KEYSET:' in _hatchet_compose"
+          - "'SERVER_ENCRYPTION_JWT_PRIVATE_KEYSET:' in _hatchet_compose"
+          - "'SERVER_ENCRYPTION_JWT_PUBLIC_KEYSET:' in _hatchet_compose"
+          - "'ADMIN_PASSWORD:' in _hatchet_compose"
+        fail_msg: Hatchet compose is missing required OpenBao-backed credentials.
+
+    - name: Hatchet split deployment template rendering PASSED
+      ansible.builtin.debug:
+        msg: >-
+          Hatchet dashboard and engine compose assertions passed: pinned images,
+          shared PostgreSQL, Postgres queue, ports, healthchecks, and credentials.
+
+    - name: Render Hatchet docker-compose.yml.j2 with the work-loop worker enabled
+      ansible.builtin.template:
+        src: "{{ _template_dir }}/docker-compose.yml.j2"
+        dest: "{{ _fixture_dir }}/hatchet-work-loop-docker-compose.yml"
+        mode: "0600"
+      vars:
+        hatchet_docker_work_loop_enabled: true
+
+    - name: Read the work-loop rendered Hatchet docker-compose.yml
+      ansible.builtin.slurp:
+        src: "{{ _fixture_dir }}/hatchet-work-loop-docker-compose.yml"
+      register: _work_loop_compose_raw
+
+    - name: Decode the work-loop Hatchet compose content
+      ansible.builtin.set_fact:
+        _work_loop_compose: "{{ _work_loop_compose_raw.content | b64decode }}"
+        _work_loop_compose_yaml: "{{ _work_loop_compose_raw.content | b64decode | from_yaml }}"
+
+    - name: Assert the work-loop worker service renders with string environment values
+      ansible.builtin.assert:
+        that:
+          - "'hatchet-work-loop' in _work_loop_compose_yaml.services"
+          - >-
+            _work_loop_compose_yaml.services['hatchet-work-loop'].depends_on['hatchet-engine'].condition
+            == 'service_healthy'
+          - >-
+            _work_loop_compose_yaml.services['hatchet-work-loop'].environment.values()
+            | reject('string') | list | length == 0
+          - >-
+            _work_loop_compose_yaml.services['hatchet-work-loop'].environment.HATCHET_CLIENT_HOST_PORT
+            == 'HATCHET_ENGINE_HOST:443'
+        fail_msg: The work-loop worker service is missing or renders non-string environment values.
+
+    - name: Assert the work-loop placeholder secrets appear only on their own env lines
+      ansible.builtin.assert:
+        that:
+          - _work_loop_compose.count('render-worker-token-placeholder') == 1
+          - "'HATCHET_CLIENT_TOKEN: \"render-worker-token-placeholder\"' in _work_loop_compose"
+          - _work_loop_compose.count('render-router-key-placeholder') == 1
+          - "'WORK_LOOP_ROUTER_KEY: \"render-router-key-placeholder\"' in _work_loop_compose"
+          - _work_loop_compose.count('render-vikunja-token-placeholder') == 1
+          - "'WORK_LOOP_VIKUNJA_TOKEN: \"render-vikunja-token-placeholder\"' in _work_loop_compose"
+          - _work_loop_compose.count('render-hindsight-key-placeholder') == 1
+          - "'WORK_LOOP_HINDSIGHT_KEY: \"render-hindsight-key-placeholder\"' in _work_loop_compose"
+        fail_msg: A work-loop placeholder secret rendered outside its own environment line.
