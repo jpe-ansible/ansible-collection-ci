@@ -1,0 +1,3 @@
+# Whole RFC 1918 blocks in proxy exclusions, not addresses in use.
+molecule/agent_guest/converge.yml:dryvist-rfc1918-nondoc:15
+roles/agent_guest/defaults/main/00-identity-and-egress.yml:dryvist-rfc1918-nondoc:55
