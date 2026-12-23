@@ -35,7 +35,8 @@ venv through the site's PyPI cache (`uv pip install`, pinned in
 release). The venv uses a uv-managed CPython 3.12 downloaded through the
 published raw release cache. No unit runs that venv. Agent conversations use
 Docker with the configured memory, CPU and process limits, which the launcher
-unit sets.
+unit sets. The role reads the PyPI cache addresses from two names its caller
+must provide: `package_cache_pypi_url` and `package_cache_pypi_index_url`.
 
 ## Keys
 
@@ -136,10 +137,10 @@ it would create shows as `to-create:<name>` in the plan.
 
 With `openhands_vikunja_task_enabled`, the same load adds one event automation,
 `vikunja-task-to-pr`. It runs the catalog prompt
-`automation/openhands-vikunja-ticket-to-pr.md` on Vikunja task events from the
-`vikunja` event source. Every event for one task continues one conversation, and
-the filter admits only tasks in `openhands_vikunja_task_project_id` that carry
-the `openhands` label.
+`automation/openhands-vikunja-ticket-to-pr.md` on new Vikunja comments from the
+`vikunja` event source. Every dispatch comment starts its own run, so a task can run again, and
+the filter admits only comments that `openhands_vikunja_task_dispatcher` begins with the dispatch line, on tasks
+in `openhands_vikunja_task_project_id` that carry the `openhands` label.
 
 The key agent renders one more root-only file: the webhook signing secret
 (`openhands_webhook_secret`). Vikunja signs the project webhook with that same
