@@ -1,7 +1,7 @@
 ---
-# Standalone Cribl Edge tailing the agent user's transcript trees. Install steps
+# Standalone Cribl Edge tailing the agent user's session log trees. Install steps
 # mirror dryvist.homelab.cribl_edge (native tarball, mode-edge, boot-start) but
-# the config surface is only what transcript shipping needs — the shared role's
+# the config surface is only what session log shipping needs — the shared role's
 # inputs are syslog/netflow listeners this guest does not have, and its
 # templates cannot be overridden per-consumer.
 
@@ -72,7 +72,7 @@
     mode: "0755"
 
 # The Edge worker loads ALL config from local/edge/, not local/cribl/.
-- name: Deploy Edge transcript configuration
+- name: Deploy Edge session log configuration
   ansible.builtin.template:
     src: "cribl/{{ item }}.j2"
     dest: "{{ agent_guest_cribl_install_dir }}/local/edge/{{ item }}"

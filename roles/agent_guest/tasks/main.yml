@@ -20,7 +20,7 @@
 # the agent CLIs read their config from it and the job runner works as this
 # user. Still no sudo — a job that thinks it needs root is a gap in this role
 # to fix, not a privilege to grant. Home is 0755 so the cribl user can tail the
-# transcript trees.
+# session log trees.
 - name: Create the agent user
   ansible.builtin.user:
     name: "{{ agent_guest_user }}"
@@ -228,12 +228,12 @@
     state: "{{ 'started' if agent_guest_vikunja_url | length > 0 else 'stopped' }}"
     enabled: "{{ agent_guest_vikunja_url | length > 0 }}"
 
-- name: Fetch the transcript-shipping Cribl Edge through the egress proxy
+- name: Fetch the session-log-shipping Cribl Edge through the egress proxy
   environment: "{{ agent_guest_proxy_env }}"
   tags:
     - molecule-notest
   block:
-    - name: Install the transcript-shipping Cribl Edge
+    - name: Install the session-log-shipping Cribl Edge
       ansible.builtin.include_tasks: cribl.yml
 
 # The pool-return teardown is NOT included here. A `never`-tagged include

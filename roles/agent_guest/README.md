@@ -142,13 +142,13 @@ A job that fails on a network error is usually an allowlist miss: check
 `TCP_DENIED` in `/var/log/squid/access.log` on the proxy guest before assuming
 anything else.
 
-## Transcript shipping
+## Session log shipping
 
 A standalone Cribl Edge tails `/home/agent` for the three CLIs' transcripts and
 ships them by `tcpjson` to the HAProxy-fronted Cribl Stream per-CLI frontends.
 Ports come from the tofu `ai_log_routing` constant (`claude_code` / `codex_cli` /
 `agy_cli`) — never a literal. A 4 MiB newline breaker handles the oversized
-transcript lines. The journal is not duplicated here; the estate's syslog
+session log lines. The journal is not duplicated here; the estate's syslog
 forwarder already ships it.
 
 ## Guest rebuild / pool return

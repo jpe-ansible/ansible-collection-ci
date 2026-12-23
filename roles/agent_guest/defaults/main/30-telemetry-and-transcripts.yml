@@ -22,7 +22,7 @@ agent_guest_codex_otel_enabled: false
 # --- Queue credential (env-fallback default; bao-first in group_vars) --------
 agent_guest_vikunja_token: "{{ lookup('env', 'VIKUNJA_API_TOKEN') | default('', true) }}"
 
-# --- Transcript shipping (standalone Cribl Edge) ----------------------------
+# --- Session log shipping (standalone Cribl Edge) ----------------------------
 # The three CLIs write transcripts under the agent's home; a per-guest Cribl
 # Edge tails them and ships to the HAProxy-fronted Stream frontends. The journal
 # is NOT duplicated here — the estate's syslog forwarder already ships it.
