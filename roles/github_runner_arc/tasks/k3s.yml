@@ -32,6 +32,12 @@
       kubelet-arg:
         - "container-log-max-size={{ github_runner_arc_container_log_max_size }}"
         - "container-log-max-files={{ github_runner_arc_container_log_max_files }}"
+    # Docker Hub only: the registry looks a name up in Docker Hub first, so an
+    # image of another registry goes to its source. An image the mirror does not
+    # answer for comes from Docker Hub.
+    k3s_registries: >-
+      {{ {'mirrors': {'docker.io': {'endpoint': ['http://' ~ package_cache_registry]}}}
+         if package_cache_registry | default('', true) else {} }}
 
 # kubernetes.core.k8s / kubernetes.core.helm run against THIS host's own
 # kubeconfig, so both need their python/CLI dependencies present locally,

@@ -106,6 +106,8 @@ ExecStart=/usr/bin/docker run \
     --env-file {{ github_runner_unit_token_env_file | default(github_runner_token_env_file) }} \
     --env-file {{ github_runner_e2e_env_file }} \
     --volume {{ github_runner_inventory_file }}:{{ github_runner_inventory_mount }}:ro \
+    --volume {{ github_runner_job_started_file }}:{{ github_runner_job_started_mount }}:ro \
+    --env ACTIONS_RUNNER_HOOK_JOB_STARTED={{ github_runner_job_started_mount }} \
     --cpus {{ github_runner_cpu_limit }} \
     --memory {{ github_runner_memory_limit }} \
     --network {{ github_runner_network }} \
@@ -117,6 +119,8 @@ ExecStart=/usr/bin/docker run \
 # -- is what starts the next one. The exit code carries no signal here; do not
 # gate the restart on it.
 Restart=always
+# The same status after a stop is a clean stop: a slot taken out of the pool ends inactive, not failed.
+SuccessExitStatus=1
 # Only crash-loop protection. It is deliberately NOT the mechanism that avoids
 # a session collision -- the unique runner name above is. Do not tune this to
 # "wait out" a session; that trades throughput for a race it cannot close.
