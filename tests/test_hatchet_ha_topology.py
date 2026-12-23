@@ -17,10 +17,6 @@ from ansible.template import Templar, trust_as_template
 
 ROOT = Path(__file__).resolve().parent.parent
 ROLE = ROOT / "roles/hatchet_docker"
-# Hosts of the "Configure Hatchet" play in the deploying repository's
-# playbooks/site/03-notifications-and-core-apps.yml, fixed here as a fixture
-# because that playbook stays with the deploying repository.
-SITE_HATCHET_PLAY_HOSTS = ["docker_ai_group"]
 
 # Fixture ingress rows shaped like tofu_data.ingress entries: the pool rows
 # mirror tests/template_render/verify/traefik.yml's hatchet-engine contract.
@@ -98,7 +94,6 @@ def test_replica_floor_default_is_two():
 
 
 def test_control_plane_group_default_matches_the_site_play_hosts():
-    assert SITE_HATCHET_PLAY_HOSTS == ["docker_ai_group"]
     assert _defaults()["hatchet_docker_control_plane_group"] == "docker_ai_group"
 
 
