@@ -1,0 +1,171 @@
+"""Shared test support for the Hatchet work-loop modules."""
+
+from __future__ import annotations
+
+import copy
+import importlib.util
+import re
+import sys
+import types
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+
+WORK_LOOP = Path(__file__).resolve().parent.parent / "roles/hatchet_docker/files/work_loop"
+
+
+def _stub_hatchet_sdk() -> types.ModuleType:
+    sdk = types.ModuleType("hatchet_sdk")
+
+    class Hatchet:
+        def task(self, **_kwargs):
+            return lambda function: function
+
+        def worker(self, *_args, **_kwargs):
+            return types.SimpleNamespace(start=lambda: None)
+
+    class ConcurrencyStrategy:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+
+    class Context:
+        pass
+
+    class EmptyModel:
+        pass
+
+    sdk.Hatchet = Hatchet
+    sdk.ConcurrencyStrategy = ConcurrencyStrategy
+    sdk.Context = Context
+    sdk.EmptyModel = EmptyModel
+    return sdk
+
+
+class FakeContext:
+    workflow_run_id = "run-1"
+
+    def __init__(self):
+        self.lines = []
+
+    def log(self, line):
+        self.lines.append(line)
+
+
+class FakeModel:
+    """Answers judgments by decision name."""
+
+    def __init__(self, judgments):
+        self.judgments = judgments
+        self.asked = []
+
+    def __call__(self, entry, data):
+        self.asked.append((entry["name"], data))
+        return {"reason": "ok", **self.judgments[entry["name"]]}
+
+
+def utc(**ago):
+    return f"{datetime.now(UTC) - timedelta(**ago):%Y-%m-%dT%H:%M:%SZ}"
+
+
+class LoopVikunja:
+    """Holds tasks and comments, answers the REST calls of the loop workflows and records every write."""
+
+    LABELS = (
+        "openhands", "openhands:ready", "dev-job", "dev-job:planned", "dev-job:validated", "dev-job:blocked", "review",
+        "coding:no", "check:stale", "from:untrusted", "check:priority",
+    )
+
+    def __init__(self, *tasks):
+        self.ids = {title: number for number, title in enumerate(self.LABELS, 101)}
+        self.tasks, self.comments, self.writes = {}, {}, []
+        for task in ({"id": 1, "title": "audit record"}, *tasks):
+            self.add(**task)
+
+    def add(self, id, labels=(), comments=(), **fields):
+        defaults = {
+            "title": "t", "description": "", "priority": 0, "project_id": 48, "done": False,
+            "created": "2026-12-01T00:00:00Z", "updated": utc(),
+        }
+        self.tasks[id] = {"id": id, **defaults, **fields, "labels": [self.label(title) for title in labels]}
+        self.comments[id] = []
+        for comment in comments:
+            text, created = comment if isinstance(comment, tuple) else (comment, utc())
+            self.comments[id].insert(0, {"comment": text, "created": created})
+
+    def label(self, title):
+        return {"id": self.ids[title], "title": title}
+
+    def titles(self, id):
+        return {label["title"] for label in self.tasks[id]["labels"]}
+
+    def texts(self, id):
+        return [comment["comment"] for comment in self.comments[id]]
+
+    def matches(self, task, text):
+        wanted = {int(number) for number in re.search(r"labels in ([\d, ]+)", text)[1].split(",")}
+        project = re.search(r"project = (\d+)", text)
+        return (
+            not ("done = false" in text and task["done"])
+            and not (project and task["project_id"] != int(project[1]))
+            and bool(wanted & {label["id"] for label in task["labels"]})
+        )
+
+    def __call__(self, path, body=None, method=None):
+        url = urlsplit(path)
+        query = {name: values[0] for name, values in parse_qs(url.query).items()}
+        parts = url.path.split("/")[1:]
+        if method:
+            self.writes.append((method, path, body))
+        if parts == ["labels"]:
+            return [self.label(title) for title in self.ids if query["s"] in title]
+        if parts == ["tasks"]:
+            return copy.deepcopy([task for task in self.tasks.values() if self.matches(task, query["filter"])])
+        task = self.tasks[int(parts[1])]
+        if parts[2:] == ["comments"]:
+            if method != "PUT":
+                return list(self.comments[task["id"]])
+            self.comments[task["id"]].insert(0, {"comment": body["comment"], "created": utc()})
+        elif method == "PUT":
+            title = next(title for title, number in self.ids.items() if number == body["label_id"])
+            task["labels"].append(self.label(title))
+        elif method == "DELETE":
+            task["labels"] = [label for label in task["labels"] if label["id"] != int(parts[3])]
+        elif method == "PATCH":
+            task.update(body)
+        return copy.deepcopy(task)
+
+
+@pytest.fixture
+def work_loop(monkeypatch):
+    monkeypatch.setitem(sys.modules, "hatchet_sdk", _stub_hatchet_sdk())
+    monkeypatch.delenv("WORK_LOOP_HINDSIGHT_URL", raising=False)
+    monkeypatch.setenv("WORK_LOOP_REPO_ALLOWLIST", "o/r, o/other")
+    monkeypatch.setenv("WORK_LOOP_OPENHANDS_PROJECT", "90")
+    monkeypatch.setenv("WORK_LOOP_AUDIT_TASK", "1")
+    monkeypatch.setenv("WORK_LOOP_SKIP_TOPICS", "private[- ]?thing")
+    monkeypatch.syspath_prepend(str(WORK_LOOP))
+    for name in ("github_audit", "router_io", "hindsight", "dev_job", "task_item"):
+        monkeypatch.delitem(sys.modules, name, raising=False)
+    spec = importlib.util.spec_from_file_location("work_loop_worker", WORK_LOOP / "worker.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+def loop(work_loop, monkeypatch):
+    """Run one loop workflow against a fake Vikunja and a fake model."""
+    monkeypatch.setenv("WORK_LOOP_DISPATCH_PAUSED", "false")
+
+    def run(name, vikunja, **judgments):
+        module = sys.modules["task_item"]
+        monkeypatch.setattr(module, "api", vikunja)
+        module.label_id.cache_clear()
+        run.model = FakeModel(judgments)
+        monkeypatch.setattr(work_loop, "decide", run.model)
+        return getattr(work_loop, name)({}, FakeContext())
+
+    run.module = work_loop
+    return run

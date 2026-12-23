@@ -1,0 +1,72 @@
+---
+# ---------------------------------------------------------------------------
+# Registration credential (OpenBao github secrets engine, never a static PAT).
+#
+# The container's ACCESS_TOKEN is a GitHub App installation token scoped to
+# organization_self_hosted_runners:write. GitHub fixes its lifetime at roughly
+# an hour and exposes no way to extend it, so a token rendered once at converge
+# time is expired for every container start after the first hour -- an outage
+# that arrives on a delay and looks nothing like a converge failure.
+#
+# So it is not rendered by Ansible at all. A per-host `bao agent` holds the
+# AppRole session and keeps github_runner_token_env_file current; the runner
+# units only read that file. Ansible delivers the AppRole secret-zero and
+# nothing else.
+# ---------------------------------------------------------------------------
+github_runner_openbao_role_id: >-
+  {{ (hostvars['localhost'].openbao_platform_env_doc | default({}))
+     ['OPENBAO_APPROLE_GITHUB_RUNNER_ROLE_ID'] | default('', true) }}
+github_runner_openbao_secret_id: >-
+  {{ (hostvars['localhost'].openbao_platform_env_doc | default({}))
+     ['OPENBAO_APPROLE_GITHUB_RUNNER_SECRET_ID'] | default('', true) }}
+# `mandatory` is deliberately NOT used here, and its removal is the point:
+# `lookup('env', ...)` returns an EMPTY STRING for an unset variable, never
+# Undefined, so the filter can never fire on the case it was written for. The
+# guard read as fail-closed and was fail-open -- a missing variable rendered
+# `https://openbao.` and the agent then failed DNS resolution in a restart loop,
+# which looks like a network fault rather than a missing input. The assertion in
+# tasks/main.yml checks emptiness instead, where it actually works.
+github_runner_subdomain: "{{ lookup('env', 'PROXMOX_SUBDOMAIN') }}"
+github_runner_bao_addr: "https://openbao.{{ github_runner_subdomain }}"
+# Use the inventory's shared OpenBao client release for agent installation.
+github_runner_openbao_version: "{{ openbao_client_version }}"
+github_runner_openbao_deb_url: >-
+  https://github.com/openbao/openbao/releases/download/v{{
+  github_runner_openbao_version }}/openbao_{{ github_runner_openbao_version
+  }}_linux_amd64.deb
+github_runner_bao_bin: /usr/bin/bao
+github_runner_approle_dir: /etc/github-runner/approle
+github_runner_agent_config: /etc/github-runner/openbao-agent.hcl
+# Written by the agent, read by every runner container as a second --env-file.
+github_runner_token_env_file: /etc/github-runner/access-token.env
+# Organization-scoped runner registration set. Its stored permission map is
+# organization_self_hosted_runners:write and cannot be widened by the request.
+github_runner_token_path: github-admin/token/runner-register-dryvist
+
+# e2e inputs for the self-hosted jobs (.github/workflows/_e2e-tests.yml).
+#
+# Splunk credentials: written by the agent from secret/apps/splunk (promoted
+# there by dryvist.secrets_management/roles/openbao, openbao_promoted_app_secrets) and read by every
+# runner container as a third --env-file. Keep in sync with dryvist.secrets_management/roles/openbao
+# `openbao_kv_mount`.
+github_runner_kv_mount: secret
+github_runner_e2e_env_file: /etc/github-runner/e2e.env
+# The published inventory, as this converge resolved it (tofu_data), bind
+# mounted read-only into each container at TOFU_INVENTORY_PATH.
+# ponytail: a converge-time copy, refreshed on every runner-host converge; the
+# object store has no per-bucket read-only identity yet, and its aws:SourceIp
+# condition is header-spoofable (GHSA-fc6g-2gcp-2qrq), so a live fetch from the
+# bucket is not available to the runner without an admin key. Replace with a
+# scoped read-only key once object-store IAM is managed.
+github_runner_inventory_file: /etc/github-runner/tofu_inventory.json
+github_runner_inventory_mount: /opt/e2e/tofu_inventory.json
+# The script each runner starts before a job, bind mounted like the inventory.
+github_runner_job_started_file: /etc/github-runner/job-started.sh
+github_runner_job_started_mount: /opt/hooks/job-started.sh
+# The apt cache handed to the jobs' own containers as APT_PROXY_URL. The
+# published inventory owns the sorted URLs derived from `apt-cache` guests;
+# apt accepts one proxy, so this role uses the first. Empty when none is
+# declared, and the env file then omits the variable.
+github_runner_apt_proxy_url: >-
+  {{ (tofu_data | default({})).get('cache_proxy_urls', {}).get('apt_cache', [])
+     | first | default('', true) }}

@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.2.1...v0.3.0) (2026-12-23)
+
+
+### Features
+
+* **agent:** qwen-code-qwencloud run j-393a5908e53dfddc ([67279d0](https://github.com/jpe-ansible/ansible-collection-ci/commit/67279d0f0668eaa5f59fafc86e352bba3c7cdf31))
+* **github_runner:** level the runner roles with their originals ([#18](https://github.com/jpe-ansible/ansible-collection-ci/issues/18)) ([67279d0](https://github.com/jpe-ansible/ansible-collection-ci/commit/67279d0f0668eaa5f59fafc86e352bba3c7cdf31))
+* **hatchet_docker:** bring the role level with ansible-proxmox-apps ([#19](https://github.com/jpe-ansible/ansible-collection-ci/issues/19)) ([141ef66](https://github.com/jpe-ansible/ansible-collection-ci/commit/141ef66e6e1d66d5b3fe6b5d1cddb9b27557147e))
+
 ## [0.2.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.2.0...v0.2.1) (2026-12-23)
 
 

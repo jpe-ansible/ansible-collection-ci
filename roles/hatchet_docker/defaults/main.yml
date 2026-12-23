@@ -120,9 +120,10 @@ hatchet_docker_ingress_ha_ready: >-
   {{ (hatchet_docker_ui_ingress_ha_ready | bool)
      and (hatchet_docker_engine_ingress_ha_ready | bool) }}
 
-# Optional work-loop worker: intake, dispatch and audit workflows that ask Pepper
-# for every decision and apply its clerk requests (roles/hatchet_docker/README.md).
+# Optional work-loop worker: dispatch, audit, dev-job and fan-out workflows
+# (roles/hatchet_docker/README.md).
 hatchet_docker_work_loop_enabled: false
+# Pauses dispatch, audit and dev-job. Fan-outs run on.
 hatchet_docker_work_loop_dispatch_paused: true
 # renovate: datasource=docker depName=python
 hatchet_docker_work_loop_image: >-
@@ -130,20 +131,31 @@ hatchet_docker_work_loop_image: >-
 # renovate: datasource=pypi depName=hatchet-sdk
 hatchet_docker_work_loop_sdk_version: "2.1.1"
 hatchet_docker_work_loop_router_base_url: "https://llm.{{ ingress_domain }}/v1"
-# Pepper's router model name; required when the worker is enabled.
-hatchet_docker_work_loop_pepper_model: "hermes-pepper"
+# Router alias that answers every judgment. It stays on local models, because task text is private.
+hatchet_docker_work_loop_model: review-local
+# Fan-out items that run at once, across all catalog entries.
+hatchet_docker_work_loop_fanout_limit: 4
+# The work loop reads and writes Vikunja with the token in this OpenBao field.
+hatchet_docker_work_loop_vikunja_url: "https://vikunja.{{ ingress_domain }}"
+hatchet_docker_work_loop_vikunja_token_mount: agent-tier
+hatchet_docker_work_loop_vikunja_token_path: vikunja-pepper
+hatchet_docker_work_loop_vikunja_token_field: VIKUNJA_AGENT_PEPPER_TOKEN
 # Vikunja project whose webhook starts the OpenHands task-to-PR automation.
 hatchet_docker_work_loop_openhands_project: "{{ openhands_vikunja_task_project_id | default(0) }}"
 hatchet_docker_work_loop_repo_allowlist: "{{ lookup('ansible.builtin.env', 'OPENHANDS_VIKUNJA_TASK_REPO_ALLOWLIST') }}"
 # Vikunja task whose comments hold the audit record; required when enabled.
 hatchet_docker_work_loop_audit_task: 0
-# Upper bound on concurrent OpenHands runs Pepper may allow.
-hatchet_docker_work_loop_max_runs: 6
+# Upper bound on concurrent OpenHands runs.
+hatchet_docker_work_loop_max_runs: 2
 hatchet_docker_work_loop_agent_timeout_s: 900
 # Work-loop secrets, published by the resource-domain secrets prefetch
 # (playbooks/site/00-resource-domain-secrets-prefetch.yml). Keys:
-# HATCHET_CLIENT_TOKEN, work_loop_llm_router_key, hindsight_api_key.
+# HATCHET_CLIENT_TOKEN, work_loop_llm_router_key, hindsight_api_key, and
+# openbao_role_id and openbao_secret_id, the login that mints the GitHub read token.
 hatchet_docker_work_loop_secrets: {}
+hatchet_docker_work_loop_openbao_addr: "{{ lookup('ansible.builtin.env', 'BAO_ADDR') }}"
+# Regular expression, matched against title and description: the loop never picks up these tasks. Required when enabled.
+hatchet_docker_work_loop_skip_topics: "{{ lookup('ansible.builtin.env', 'WORK_LOOP_SKIP_TOPICS') }}"
 # Hindsight memory API base, for example https://hindsight.<internal subdomain>; empty turns memory off.
 hatchet_docker_work_loop_hindsight_url: ""
 hatchet_docker_work_loop_hindsight_shared_bank: homelab-shared

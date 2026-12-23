@@ -1,28 +1,72 @@
 """The dev-job workflow: plan, implement through OpenHands, test, and validate, each stage its own session."""
 
 import re
+from datetime import UTC, datetime, timedelta
+from html import escape
 from pathlib import Path
 
 from hatchet_sdk import Context
 
 from github_audit import PR_URL, pull_checks, pull_diff
 from router_io import emit
+from task_item import change, find, label_titles, notes
 
 PROFILES = Path(__file__).resolve().parent / "profiles"
 REPO_LINE = re.compile(r"repo:\s*([\w.-]+/[\w.-]+)")
 PROFILE_LINE = re.compile(r"profile:\s*([a-z0-9-]+)")
 PLAN_MARK = "dev-job plan:"
+EARLIER_MARK = "Earlier comments, newest first:"
+LOOP_MARKS = ("openhands:", "dev-job", "work-loop audit")
 RESULT = re.compile(
     r"openhands:(done|failed) (\S+) task=(\S+) attempt=(\S+) repo=(\S+) head=(\S+) reason=(.+)",
 )
 DISPATCH = re.compile(r"openhands:dispatch task=(\S+) attempt=(\S+)")
+RUN_LIMIT = timedelta(minutes=45)  # OpenHands ends a run after 30 minutes
+
+
+def job_state(task: dict) -> dict:
+    """Add the latest dispatch line, its time and plan, and the latest result and reconcile comments that follow it."""
+    after: dict[str, str] = {}
+    for note in notes(task["id"]):
+        text = note["text"]
+        if text.startswith("openhands:dispatch "):
+            line, _, plan = text.partition(EARLIER_MARK)[0].partition("\n")
+            return {**task, **after, "dispatch": line, "plan": plan.strip(), "dispatched_at": note["created"]}
+        if text.startswith(("openhands:done", "openhands:failed")):
+            after.setdefault("result", text)
+        elif text.startswith("openhands:reconcile "):
+            after.setdefault("reconcile", text)
+    return task
+
+
+def dispatch_comment(task_id: int, attempt: str) -> str:
+    """Start one attempt. The comment carries the latest plan and the other comments, because OpenHands reads no comment."""
+    texts = [note["text"] for note in notes(task_id)]
+    parts = [text for text in texts if text.startswith(PLAN_MARK)][:1]
+    if earlier := [text for text in texts if not text.startswith(LOOP_MARKS)]:
+        parts.append(f"{EARLIER_MARK}\n" + "\n---\n".join(earlier)[:4000])
+    line = f"openhands:dispatch task={task_id} attempt={attempt}"
+    return f"<pre>{escape(chr(10).join([line, *parts]), quote=False)}</pre>" if parts else line
+
+
+def is_running(job: dict) -> bool:
+    """Running means dispatched within RUN_LIMIT, with no result for that dispatch."""
+    if not job.get("dispatch") or task_result(job):
+        return False
+    return datetime.now(UTC) - datetime.fromisoformat(job["dispatched_at"]) < RUN_LIMIT
 
 
 def task_result(job: dict) -> dict | None:
     """Accept only the latest dispatch result; reason=(.+) rejects an empty reason on purpose."""
     dispatch = DISPATCH.fullmatch((job.get("dispatch") or "").strip())
     result = RESULT.fullmatch((job.get("result") or "").strip())
-    if not dispatch or not result or dispatch.group(1) != str(job["id"]):
+    if not dispatch or dispatch.group(1) != str(job["id"]):
+        return None
+    if not result and (job.get("result") or "").startswith("openhands:failed"):
+        # A failure in free text still ends the run.
+        reason = job["result"].removeprefix("openhands:failed").strip()[:200] or "no reason given"
+        return {"status": "failed", "attempt": dispatch.group(2), "head": "none", "reason": reason}
+    if not result:
         return None
     fields = dict(zip(("status", "pr", "task", "attempt", "repo", "head", "reason"), result.groups()))
     if fields["pr"] != "none":
@@ -33,150 +77,113 @@ def task_result(job: dict) -> dict | None:
     return fields if fields["task"] == str(job["id"]) and fields["attempt"] == dispatch.group(2) else None
 
 
-def label_names(task: dict) -> set[str]:
-    """Label titles from a clerk item, whether it lists names or label objects."""
-    labels = {str(label.get("title", "")) if isinstance(label, dict) else str(label) for label in task.get("labels") or []}
-    names = set()
-    for label in labels:
-        for prefix in ("openhands", "dev-job"):
-            if label.startswith(prefix + "-"):
-                label = prefix + ":" + label[len(prefix) + 1:]
-                break
-        names.add(label)
-    return names
-
-
 class DevJobs:
-    def __init__(self, clerk, judge, settings):
-        self.clerk = clerk
+    def __init__(self, judge, repos):
         self.judge = judge
-        self.settings = settings
+        self.repos = repos
 
-    def block(self, task_id: str, reason: str, ctx: Context, run: str) -> str:
-        self.clerk(
-            f"Update Vikunja task {task_id}: add the label dev-job:blocked, and comment 'dev-job: blocked, {reason}'.",
-            ctx,
-            run,
-        )
+    def block(self, job: dict, reason: str) -> str:
+        change(job["id"], add=["dev-job:blocked"], comment=f"dev-job: blocked, {reason}")
         return "blocked"
 
     def plan(self, job: dict, ctx: Context, run: str) -> str:
-        """Plan session: Pepper writes the plan into the task, which then queues for dispatch to OpenHands."""
-        task_id, description = str(job["id"]), job.get("description") or ""
-        repo = REPO_LINE.search(description)
-        allowed = [name.strip() for name in self.settings["repo_allowlist"].split(",") if name.strip()]
-        if not repo or repo.group(1) not in allowed:
-            return self.block(task_id, "the repo line is missing or not on the allowlist", ctx, run)
+        """Plan session: the model's plan goes into a comment, and the task queues for dispatch to OpenHands."""
+        description = job.get("description") or ""
+        named = REPO_LINE.search(description)
+        if named and named.group(1) not in self.repos:
+            return self.block(job, "the repository on its repo line is not on the allowlist")
         profile = PROFILE_LINE.search(description)
         profile_file = PROFILES / f"{profile.group(1)}.md" if profile else None
         if profile_file is not None and not profile_file.is_file():
-            return self.block(task_id, f"unknown profile {profile.group(1)}", ctx, run)
+            return self.block(job, f"unknown profile {profile.group(1)}")
         data = {
-            "id": task_id,
+            "id": job["id"],
             "title": job.get("title"),
             "description": description,
-            "repo": repo.group(1),
+            "repo": named.group(1) if named else "",
             "profile": profile_file.read_text(encoding="utf-8") if profile_file else "",
         }
-        try:
-            plan = (self.judge("dev_plan", data, ctx, run, tier="standard").get("plan") or "").strip()
-        except RuntimeError as error:
-            return self.block(task_id, f"the planner refused: {error}"[:200], ctx, run)
-        if not plan:
-            return self.block(task_id, "the planner returned no plan", ctx, run)
-        self.clerk(
-            f"Update Vikunja task {task_id}: add the labels dev-job:planned and openhands:ready, and append this "
-            f"text to the end of its description:\n\n{PLAN_MARK}\n{plan[:4000]}",
-            ctx,
-            run,
-        )
+        answer = self.judge("dev_plan", data, ctx, run)
+        plan, repo = answer["plan"].strip(), data["repo"] or answer["repo"]
+        if not plan or repo not in self.repos:
+            return self.block(job, f"the planner refused: {answer['reason']}"[:200])
+        text = f"{PLAN_MARK}\nrepo: {repo}\n{plan[:4000]}"
+        # The plan is on the task before the label lets a dispatch start.
+        change(job["id"], comment=f"<pre>{escape(text, quote=False)}</pre>")
+        change(job["id"], add=["dev-job:planned", "openhands:ready"])
         return "planned"
 
     def check(self, job: dict, ctx: Context, run: str) -> str:
-        """Test and validate sessions: wait for green checks on the OpenHands pull request, then ask Pepper for a verdict."""
-        task_id, result = str(job["id"]), task_result(job)
+        """Test and validate sessions: wait for green checks on the OpenHands pull request, then ask the model for a verdict."""
+        result = task_result(job)
         if not result:
-            return "implementing"
-        marker = f"openhands:reconcile task={task_id} attempt={result['attempt']} head={result['head']}"
-
-        def reconcile(status, action, reason=None):
-            comment = f"{marker} status={status}"
-            if status in ("blocked", "failure", "closed-unmerged"):
-                reason = reason or (result["reason"] if status == "blocked" else status)
-                comment += f" reason={reason}"
-                action = "remove the labels review and dev-job:validated; " + action
-            if job.get("reconcile") == comment:
-                return status
-            latest = self.clerk(
-                f"Return the latest openhands:dispatch comment for Vikunja task {task_id}. "
-                "Return each as an item with exactly this field: text.",
-                ctx,
-                run,
-            ).get("items", [])
-            current = DISPATCH.fullmatch(((latest[0].get("text") or "").rstrip()) if latest else "")
-            if not current or current.group(1) != task_id or current.group(2) != result["attempt"]:
+            if not job.get("dispatch") or is_running(job) or "dev-job:blocked" in label_titles(job):
                 return "implementing"
-            self.clerk(f"Update Vikunja task {task_id}: {action}; comment exactly '{comment}'.", ctx, run)
+            return self.block(job, "OpenHands sent no result for this run")
+        marker = f"openhands:reconcile task={job['id']} attempt={result['attempt']} head={result['head']} status="
+
+        def reconcile(status: str, reason: str = "", validated: bool = False) -> str:
+            """Record the status once: labels first, then the comment that keeps the next run from repeating it."""
+            if (job.get("reconcile") or "").startswith(marker + status):
+                return status
+            if job_state(job).get("dispatch") != job["dispatch"]:
+                return "implementing"
+            add, remove = [], ["review", "dev-job:validated"]
+            if status in ("blocked", "failure", "closed-unmerged"):
+                add = ["dev-job:blocked"]
+            elif status == "ready":
+                add, remove = ["review", *(["dev-job:validated"] if validated else [])], ["dev-job:blocked"]
+            elif status == "merged":  # the task stays open: only its reader knows whether a rollout or a proof is missing
+                add = ["check:stale"]
+            change(
+                job["id"],
+                add=add,
+                remove=remove,
+                comment=marker + status + (f" reason={reason}" if reason else ""),
+            )
             return status
 
-        if result["status"] in ("failed", "failure"):
-            return reconcile("blocked", f"add the label dev-job:blocked with reason {result['reason']}")
-        if result["status"] not in ("success", "done", "completed"):
-            return "implementing"
-        if result["pr"].isdigit():
-            result["pr"] = f"https://github.com/{result['repo']}/pull/{result['pr']}"
-        pull = PR_URL.fullmatch(result["pr"])
-        if not pull or "/".join(pull.groups()[:2]) != result["repo"]:
-            return reconcile("blocked", "add the label dev-job:blocked with reason invalid result pull request")
-        owner, repo, number = pull.groups()
-        checks = pull_checks(owner, repo, number, result["head"])
-        if checks == "merged":
-            return reconcile("merged", "mark the task done")
-        if checks in ("failure", "closed-unmerged"):
-            return reconcile(checks, f"remove the label review; add the label dev-job:blocked with reason {checks}")
+        if result["status"] == "failed":
+            return reconcile("blocked", result["reason"])
+        if result["pr"] == "none":
+            return reconcile("blocked", "the result names no pull request")
+        owner, repo = result["repo"].split("/")
+        written = (job.get("reconcile") or "").removeprefix(marker).split(" ")[0]
+        if written == "merged":
+            return written
+        checks = pull_checks(owner, repo, result["pr"], result["head"], known=written in ("ready", "blocked"))
         if checks != "success":
-            return reconcile(checks, "remove the labels review and dev-job:validated")
-        if "dev-job" not in label_names(job) or job.get("reconcile") == f"{marker} status=ready":
-            return reconcile("ready", "remove the labels dev-job:blocked and dev-job-blocked; add the label review")
+            return reconcile(checks, checks if checks in ("failure", "closed-unmerged") else "")
+        if written in ("ready", "blocked"):  # this head already has its verdict
+            return written
+        if "dev-job" not in label_titles(job):
+            return reconcile("ready")
         data = {
-            "id": task_id,
-            "plan": (job.get("description") or "").split(PLAN_MARK, 1)[-1],
-            "pull_request": pull.group(0),
+            "id": job["id"],
+            "plan": job["plan"],
+            "pull_request": f"https://github.com/{owner}/{repo}/pull/{result['pr']}",
             "checks": checks,
-            "diff": pull_diff(owner, repo, number)[:60000],
+            "diff": pull_diff(owner, repo, result["pr"])[:60000],
         }
-        try:
-            verdict = self.judge("dev_validate", data, ctx, run, tier="standard")
-        except RuntimeError as error:
-            return reconcile("blocked", "add the label dev-job:blocked", f"the validator refused: {error}"[:200])
-        passed = verdict.get("verdict") == "pass"
-        if passed and pull_checks(owner, repo, number, result["head"]) != "success":
-            return reconcile("pending", "remove the labels review and dev-job:validated")
-        action = (
-            "remove the labels dev-job:blocked and dev-job-blocked; add the labels review and dev-job:validated"
-            if passed else "add the label dev-job:blocked"
-        )
-        return reconcile("ready" if passed else "blocked", action, verdict.get("reason", "validation failed"))
+        verdict = self.judge("dev_validate", data, ctx, run)
+        if verdict["verdict"] != "pass":
+            return reconcile("blocked", verdict["reason"])
+        if pull_checks(owner, repo, result["pr"], result["head"]) != "success":
+            return reconcile("pending")
+        return reconcile("ready", validated=True)
 
-    def steps(self, ctx: Context, run: str, memory: dict, event: dict) -> dict:
-        jobs = self.clerk(
-            "List open tasks labelled dev-job or openhands, without duplicates. "
-            "Return each as an item with exactly these fields: id, title, description, "
-            "labels, dispatch (latest openhands:dispatch comment), result (latest openhands:done or openhands:failed comment), "
-            "reconcile (latest openhands:reconcile comment).",
-            ctx,
-            run,
-        ).get("items", [])
+    def steps(self, ctx: Context, run: str) -> dict:
         outcomes = {}
-        for job in jobs:
-            labels = label_names(job)
-            if "dev-job:blocked" in labels and not (job.get("dispatch") or job.get("result")):
+        for job in map(job_state, find("done = false && labels in {dev-job}, {openhands}")):
+            labels = set(label_titles(job))
+            if "dev-job:blocked" in labels and not job.get("dispatch"):
                 continue
             step = self.check if labels & {"dev-job:planned", "openhands"} else self.plan
             try:
-                outcomes[str(job["id"])] = step(job, ctx, run)
+                outcomes[job["id"]] = step(job, ctx, run)
             except Exception as error:  # one job's failure never stops the others
-                emit(ctx, {"event": "dev_job_error", "run": run, "task": str(job.get("id")), "error": type(error).__name__})
-                outcomes[str(job.get("id"))] = "error"
-        emit(ctx, {"event": "dev_job", "run": run, "outcomes": outcomes})
+                emit(ctx, {"event": "dev_job_error", "run": run, "task": job["id"], "error": f"{type(error).__name__}: {error}"[:300]})
+                outcomes[job["id"]] = "error"
+        if failed := [task_id for task_id, outcome in outcomes.items() if outcome == "error"]:
+            raise RuntimeError(f"jobs that failed on an error: {failed}")
         return {"jobs": outcomes}

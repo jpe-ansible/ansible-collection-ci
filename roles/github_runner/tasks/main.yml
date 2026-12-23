@@ -20,6 +20,8 @@
       # loudly here instead of at a Jinja range() that just clamps quietly.
       - github_runner_review_slots | int >= 0
       - github_runner_review_slots | int <= github_runner_replicas | int
+      - github_runner_repair_slot | int >= 0
+      - github_runner_repair_slot | int <= github_runner_review_slots | int
       - github_runner_openbao_role_id | length > 0
       - github_runner_openbao_secret_id | length > 0
       - github_runner_subdomain | length > 0
@@ -27,8 +29,8 @@
       The runner pool needs an organization or enterprise name and runner
       group. Enterprise scope needs github_runner_enterprise_token_path. It
       needs a replica count
-      >= 0, a review-slot count between 0 and the replica count, and the
-      github-runner AppRole secret-zero
+      >= 0, a review-slot count between 0 and the replica count, a repair slot
+      between 0 and the review-slot count, and the github-runner AppRole secret-zero
       (OPENBAO_APPROLE_GITHUB_RUNNER_ROLE_ID / _SECRET_ID) and
       PROXMOX_SUBDOMAIN in the converge environment. An empty PROXMOX_SUBDOMAIN
       is checked here rather than with `mandatory`, which cannot see it: an env
@@ -280,6 +282,14 @@
   ansible.builtin.set_fact:
     github_runner_container_user: >-
       {{ github_runner_container_uid }}:{{ github_runner_container_gid }}
+
+- name: Deploy the script each runner starts before a job
+  ansible.builtin.copy:
+    src: "{{ role_path }}/../_shared/files/runner-job-started.sh"
+    dest: "{{ github_runner_job_started_file }}"
+    owner: root
+    group: root
+    mode: "0555"
 
 # The inventory is a topology map. Only the discovered runner identity can
 # read it, and the systemd unit exposes it to the container through a read-only

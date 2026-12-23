@@ -29,6 +29,7 @@ github_runner_arc_data_dir: /var/lib/docker/k3s
 github_runner_arc_k3s_version: "v1.37.3+k3s1"
 # Helm CLI is not part of the k3s role; installed from the official static
 # release (get.helm.sh), pinned and checksum-verified.
+# renovate: datasource=github-releases depName=helm/helm
 github_runner_arc_helm_version: "v4.3.0"
 # Kubelet's own rotation for /var/log/containers/*.log, the file
 # syslog_forwarder tails (inventory/group_vars/docker_vms.yml). No
@@ -41,6 +42,7 @@ github_runner_arc_container_log_max_files: 5
 # the same version tag.
 # ---------------------------------------------------------------------------
 github_runner_arc_chart_oci_registry: oci://ghcr.io/actions/actions-runner-controller-charts
+# renovate: datasource=docker depName=ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set
 github_runner_arc_chart_version: "0.14.2"
 github_runner_arc_controller_release_name: arc-controller
 github_runner_arc_controller_namespace: arc-systems
@@ -78,9 +80,13 @@ github_runner_arc_listener_metrics_node_port: 30880
 # ---------------------------------------------------------------------------
 github_runner_arc_min_runners: 1
 github_runner_arc_max_runners: 3
-# The scale-set chart copies the runner container's image into the dind
-# init container, so the container must name its own image and command.
-github_runner_arc_runner_image: "ghcr.io/actions/actions-runner:latest"
+# The Docker daemon each pod runs beside its runner.
+github_runner_arc_dind_image: >-
+  docker:dind@sha256:2e5afaf0dca61bfd7da2939d4d446772b9fdcd2f9da0d18a4613d4a454dfb30c
+# This image is GitHub's actions-runner image plus the tools the workflows call.
+# https://github.com/JacobPEvans/.github-ai/blob/main/runner-image/Dockerfile builds it every week.
+github_runner_arc_runner_image: >-
+  ghcr.io/jacobpevans/actions-runner:latest@sha256:0c077ff0393d6b17fced6eda2da51ad678528368ece206a53c372f112f596ed6
 github_runner_arc_runner_cpu_request: "1"
 github_runner_arc_runner_memory_request: "3Gi"
 github_runner_arc_runner_cpu_limit: "2"
