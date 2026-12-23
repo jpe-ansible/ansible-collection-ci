@@ -9,6 +9,12 @@
 # atomic, well-named files so the agent reads only the one it needs. Raising a
 # budget to accommodate a file inverts that and is not the remedy.
 limits:
+  # A deployed Python script rendered from a .j2 template is a single runtime
+  # artifact for the same reason: it is written once to the target host and run
+  # as one process, so every split point would cut through a function body.
+  # roles/agent_guest/templates/agent-task.py.j2 is such a script.
+  "*.py.j2": 10000
+
   # A deployed shell script is a single runtime artifact: splitting it into
   # sourced fragments would add deployment and failure modes without giving a
   # reader less to read, since the whole script is the unit of behaviour.
