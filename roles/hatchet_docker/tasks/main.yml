@@ -5,13 +5,15 @@
 - name: Validate the Hatchet work-loop worker configuration
   ansible.builtin.assert:
     that:
-      - hatchet_docker_work_loop_pepper_model | length > 0
+      - hatchet_docker_work_loop_model | length > 0
       - hatchet_docker_work_loop_audit_task | int > 0
       - hatchet_docker_work_loop_openhands_project | int > 0
       - hatchet_docker_work_loop_repo_allowlist | length > 0
+      - hatchet_docker_work_loop_skip_topics | length > 0
+      - hatchet_docker_work_loop_openbao_addr | length > 0
     fail_msg: >-
-      Enabling the Hatchet work-loop worker requires a Pepper model, an audit task id,
-      an OpenHands project id, and a repository allowlist.
+      Enabling the Hatchet work-loop worker requires a judgment model, an audit task id,
+      an OpenHands project id, a repository allowlist, the topics the loop leaves out, and an OpenBao address.
     quiet: true
   when: hatchet_docker_work_loop_enabled | bool
 
@@ -21,10 +23,54 @@
       - hatchet_docker_work_loop_secrets.HATCHET_CLIENT_TOKEN | default('', true) | length > 0
       - hatchet_docker_work_loop_secrets.work_loop_llm_router_key | default('', true) | length > 0
       - hatchet_docker_work_loop_secrets.hindsight_api_key | default('', true) | length > 0
+      - hatchet_docker_work_loop_secrets.openbao_role_id | default('', true) | length > 0
+      - hatchet_docker_work_loop_secrets.openbao_secret_id | default('', true) | length > 0
     fail_msg: >-
-      Enabling the Hatchet work-loop worker requires the worker token, the router key and the
-      Hindsight API key in hatchet_docker_work_loop_secrets; none of them is printed here.
+      Enabling the Hatchet work-loop worker requires the worker token, the router key, the Hindsight
+      API key and the OpenBao login in hatchet_docker_work_loop_secrets; none of them is printed here.
     quiet: true
+  no_log: true
+  when: hatchet_docker_work_loop_enabled | bool
+
+- name: Read the Vikunja token the Hatchet work-loop worker writes with
+  ansible.builtin.uri:
+    url: >-
+      {{ lookup('ansible.builtin.env', 'BAO_ADDR') }}/v1/{{ hatchet_docker_work_loop_vikunja_token_mount
+      }}/data/{{ hatchet_docker_work_loop_vikunja_token_path }}
+    method: GET
+    headers:
+      X-Vault-Token: "{{ lookup('ansible.builtin.env', 'BAO_TOKEN') }}"
+    ca_path: "{{ openbao_ca_path }}"
+    status_code: [200, 403, 404]
+  register: _hatchet_docker_work_loop_vikunja_read
+  changed_when: false
+  check_mode: false
+  delegate_to: localhost
+  connection: local
+  become: false
+  vars:
+    ansible_become: false
+  run_once: true
+  no_log: true
+  when: hatchet_docker_work_loop_enabled | bool
+
+- name: Require the Vikunja token for the Hatchet work-loop worker
+  ansible.builtin.assert:
+    that:
+      - >-
+        (_hatchet_docker_work_loop_vikunja_read.json | default({}, true)).get('data', {}).get('data', {})
+        .get(hatchet_docker_work_loop_vikunja_token_field, '') | length > 0
+    fail_msg: >-
+      OpenBao returned no {{ hatchet_docker_work_loop_vikunja_token_field }} at
+      {{ hatchet_docker_work_loop_vikunja_token_mount }}/{{ hatchet_docker_work_loop_vikunja_token_path }}
+      (HTTP {{ _hatchet_docker_work_loop_vikunja_read.status | default('none') }}).
+    quiet: true
+  when: hatchet_docker_work_loop_enabled | bool
+
+- name: Keep the Vikunja token for the Hatchet work-loop worker
+  ansible.builtin.set_fact:
+    hatchet_docker_work_loop_vikunja_token: >-
+      {{ _hatchet_docker_work_loop_vikunja_read.json.data.data[hatchet_docker_work_loop_vikunja_token_field] }}
   no_log: true
   when: hatchet_docker_work_loop_enabled | bool
 

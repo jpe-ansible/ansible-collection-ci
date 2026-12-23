@@ -1,25 +1,47 @@
 """GitHub API helpers for the Hatchet work-loop workflows."""
 
 import json
+import os
 import re
+import time
 import urllib.request
+from functools import lru_cache
 from urllib.parse import quote
 from urllib.error import HTTPError
 
 from hatchet_sdk import Context
 
+from router_io import http_json
+
 GITHUB_API = "https://api.github.com/repos/"
 PR_URL = re.compile(r"https://github\.com/([^/\s]+)/([^/\s]+)/pull/(\d+)")
 
 
+@lru_cache(maxsize=1)
+def read_token(_half_hour: int) -> str:
+    """Log in to OpenBao and mint the read-only GitHub token. It lives an hour and is used for half of that."""
+    base = os.environ["OPENBAO_ADDR"].rstrip("/") + "/v1/"
+    identity = {"role_id": os.environ["WORK_LOOP_OPENBAO_ROLE_ID"], "secret_id": os.environ["WORK_LOOP_OPENBAO_SECRET_ID"]}
+    try:
+        login = http_json(base + "auth/approle/login", "", identity)["auth"]["client_token"]
+        return http_json(base + "github/token/work-loop-read", login)["data"]["token"]
+    except (OSError, ValueError, KeyError) as error:
+        raise RuntimeError(f"no GitHub read token from OpenBao: {error}") from error
+
+
+def github_read(path: str, kind: str) -> bytes:
+    """GET one GitHub API path in the given media type."""
+    headers = {
+        "Accept": f"application/vnd.github{kind}",
+        "Authorization": f"Bearer {read_token(int(time.time() // 1800))}",
+        "User-Agent": "hatchet-work-loop",
+    }
+    with urllib.request.urlopen(urllib.request.Request(GITHUB_API + path, headers=headers), timeout=30) as reply:
+        return reply.read()
+
+
 def github_json(path: str) -> dict | list:
-    """GET one public GitHub API path without credentials and return its parsed JSON."""
-    request = urllib.request.Request(
-        GITHUB_API + path,
-        headers={"Accept": "application/vnd.github+json", "User-Agent": "hatchet-work-loop"},
-    )
-    with urllib.request.urlopen(request, timeout=30) as reply:
-        return json.load(reply)
+    return json.loads(github_read(path, "+json"))
 
 
 def review_outcome(owner: str, repo: str, number: str) -> str | None:
@@ -55,15 +77,17 @@ def count_outcomes(pulls: list[tuple[str, str, str]], ctx: Context) -> tuple[int
     return passed, reviewed
 
 
-def pull_checks(owner: str, repo: str, number: str, expected_head: str = "") -> str:
-    """Read readiness on one head; a changed head invalidates the result."""
+def pull_checks(owner: str, repo: str, number: str, expected_head: str = "", known: bool = False) -> str:
+    """Read readiness on one head; a changed head invalidates the result. A head known to be ready needs one request."""
     try:
-        return _pull_checks(owner, repo, number, expected_head)
-    except (OSError, ValueError, KeyError):
+        return _pull_checks(owner, repo, number, expected_head, known)
+    except (OSError, ValueError, KeyError) as error:
+        if isinstance(error, HTTPError) and (error.code == 401 or error.headers.get("x-ratelimit-remaining") == "0"):
+            raise  # the job log then names the refused token or GitHub's request limit
         return "pending"
 
 
-def _pull_checks(owner: str, repo: str, number: str, expected_head: str) -> str:
+def _pull_checks(owner: str, repo: str, number: str, expected_head: str, known: bool) -> str:
     pull = github_json(f"{owner}/{repo}/pulls/{number}")
     if pull.get("merged"):
         return "merged"
@@ -79,26 +103,20 @@ def _pull_checks(owner: str, repo: str, number: str, expected_head: str) -> str:
         or pull.get("mergeable_state") != "clean"
     ):
         return "pending"
+    if known:
+        return "success"
     rules = github_json(f"{owner}/{repo}/rules/branches/{quote(pull['base']['ref'], safe='')}")
     required = {
         (check["context"], check.get("integration_id"))
         for rule in rules if rule.get("type") == "required_status_checks"
         for check in rule.get("parameters", {}).get("required_status_checks", [])
     }
-    try:
-        protection = github_json(f"{owner}/{repo}/branches/{quote(pull['base']['ref'], safe='')}/protection/required_status_checks")
-    except HTTPError as error:
-        if error.code != 404:
-            raise
-        branch = github_json(f"{owner}/{repo}/branches/{quote(pull['base']['ref'], safe='')}")
-        classic = (branch.get("protection") or {}).get("required_status_checks") or {}
-        names = {name for name, _ in required}
-        required.update((name, None) for name in classic.get("contexts", []) if name not in names)
-    else:
-        checks = protection.get("checks", [])
-        required.update((check["context"], check.get("app_id")) for check in checks)
-        names = {name for name, _ in required}
-        required.update((name, None) for name in protection.get("contexts", []) if name not in names)
+    # The branch itself shows its classic required checks to every reader; the protection endpoint needs admin rights.
+    branch = github_json(f"{owner}/{repo}/branches/{quote(pull['base']['ref'], safe='')}")
+    classic = (branch.get("protection") or {}).get("required_status_checks") or {}
+    required.update((check["context"], check.get("app_id")) for check in classic.get("checks", []))
+    names = {name for name, _ in required}
+    required.update((name, None) for name in classic.get("contexts", []) if name not in names)
     runs = []
     page = 1
     while True:
@@ -143,10 +161,5 @@ def _pull_checks(owner: str, repo: str, number: str, expected_head: str) -> str:
 
 
 def pull_diff(owner: str, repo: str, number: str) -> str:
-    """Return the pull request's unified diff, read without credentials."""
-    request = urllib.request.Request(
-        GITHUB_API + f"{owner}/{repo}/pulls/{number}",
-        headers={"Accept": "application/vnd.github.diff", "User-Agent": "hatchet-work-loop"},
-    )
-    with urllib.request.urlopen(request, timeout=30) as reply:
-        return reply.read().decode("utf-8", "replace")
+    """Return the pull request's unified diff."""
+    return github_read(f"{owner}/{repo}/pulls/{number}", ".diff").decode("utf-8", "replace")
