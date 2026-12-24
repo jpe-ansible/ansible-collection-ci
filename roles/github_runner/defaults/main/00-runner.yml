@@ -92,7 +92,7 @@ github_runner_review_slots: 0
 # jobs. One slot in the fleet carries it, so repairs hold at most one review
 # slot. 0 means no slot on this host does.
 github_runner_repair_slot: 0
-github_runner_name_prefix: "proxmox-runner"
+github_runner_name_prefix: "runner"
 
 # Docker container name prefix; the systemd instance number is appended.
 # Distinct from github_runner_name_prefix, which names the runner to GitHub.
@@ -131,9 +131,9 @@ github_runner_heavy_pool_cpu_limit: "8.0"
 github_runner_heavy_pool_memory_limit: "24g"
 github_runner_host_cpu_reserve: 1
 github_runner_host_memory_reserve_mb: 2048
-github_runner_host_memory_mb: >-
-  {{ (tofu_data | default({})).get('docker_vms', {}).get(inventory_hostname, {}).get('memory_mb')
-  | default(ansible_memtotal_mb, true) }}
+# The memory the capacity gate counts. The live fact is smaller than the memory
+# a guest is given; set the declared size to count all of it.
+github_runner_host_memory_mb: "{{ ansible_memtotal_mb | default(0) }}"
 
 # ---------------------------------------------------------------------------
 # Docker data disk (see tasks/data_disk.yml).

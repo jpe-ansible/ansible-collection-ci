@@ -68,26 +68,26 @@ def test_the_caches_reach_docker_pip_and_k3s_and_none_is_named_without_one():
     registry = "registry-1.example.com:5000"
     index = "http://pypi.example.com:3141/root/pypi/+simple/"
 
-    args = _render_value(dind["args"], package_cache_registry=registry)
+    args = _render_value(dind["args"], github_runner_arc_registry_mirror=registry)
     assert args[-2:] == [f"--registry-mirror=http://{registry}", f"--insecure-registry={registry}"]
-    assert _render_value(registries, package_cache_registry=registry) == {
+    assert _render_value(registries, github_runner_arc_registry_mirror=registry) == {
         "mirrors": {"docker.io": {"endpoint": [f"http://{registry}"]}}
     }
-    assert _render_value(env["PIP_INDEX_URL"], package_cache_pypi_index_url=index) == index
-    assert _render_value(env["PIP_TRUSTED_HOST"], package_cache_pypi_index_url=index) == "pypi.example.com"
+    assert _render_value(env["PIP_INDEX_URL"], github_runner_arc_pypi_index_url=index) == index
+    assert _render_value(env["PIP_TRUSTED_HOST"], github_runner_arc_pypi_index_url=index) == "pypi.example.com"
     assert env["PIP_QUIET"] == "1"
 
-    assert "mirror" not in str(_render_value(dind["args"], package_cache_registry=""))
-    assert _render_value(registries, package_cache_registry="") == {}
-    assert not _render_value(env["PIP_INDEX_URL"], package_cache_pypi_index_url="")
-    assert not _render_value(env["PIP_TRUSTED_HOST"], package_cache_pypi_index_url="")
+    assert "mirror" not in str(_render_value(dind["args"], github_runner_arc_registry_mirror=""))
+    assert _render_value(registries, github_runner_arc_registry_mirror="") == {}
+    assert not _render_value(env["PIP_INDEX_URL"], github_runner_arc_pypi_index_url="")
+    assert not _render_value(env["PIP_TRUSTED_HOST"], github_runner_arc_pypi_index_url="")
 
 
 def test_runner_container_names_its_image_command_and_environment():
     runner = next(container for container in _pod_spec()["containers"] if container["name"] == "runner")
 
     assert _render_value(runner["image"]) == DEFAULTS["github_runner_arc_runner_image"]
-    assert DEFAULTS["github_runner_arc_runner_image"].startswith("ghcr.io/jacobpevans/actions-runner:")
+    assert DEFAULTS["github_runner_arc_runner_image"] == "ghcr.io/actions/actions-runner:latest"
     assert runner["command"] == ["/home/runner/run.sh"]
     env = {entry["name"]: entry["value"] for entry in runner["env"]}
     cache = "http://cache.example.com:3142"

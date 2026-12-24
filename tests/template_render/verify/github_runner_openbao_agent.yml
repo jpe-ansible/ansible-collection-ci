@@ -28,6 +28,7 @@
     github_runner_openbao_role_id: "role-id-not-a-real-credential"
     github_runner_openbao_secret_id: "secret-id-not-a-real-credential"
     github_runner_kv_mount: secret
+    github_runner_e2e_secret_path: apps/splunk
     github_runner_e2e_env_file: /etc/github-runner/e2e.env
 
   tasks:

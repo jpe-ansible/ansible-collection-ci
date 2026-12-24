@@ -38,8 +38,8 @@
     # image of another registry goes to its source. An image the mirror does not
     # answer for comes from Docker Hub.
     k3s_registries: >-
-      {{ {'mirrors': {'docker.io': {'endpoint': ['http://' ~ package_cache_registry]}}}
-         if package_cache_registry | default('', true) else {} }}
+      {{ {'mirrors': {'docker.io': {'endpoint': ['http://' ~ github_runner_arc_registry_mirror]}}}
+         if github_runner_arc_registry_mirror | default('', true) else {} }}
 
 # kubernetes.core.k8s / kubernetes.core.helm run against THIS host's own
 # kubeconfig, so both need their python/CLI dependencies present locally,

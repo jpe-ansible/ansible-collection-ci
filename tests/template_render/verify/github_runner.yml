@@ -84,6 +84,9 @@
       ansible.builtin.set_fact:
         github_runner_container_uid: "{{ _runner_fixture_identity.stat.uid }}"
         github_runner_container_gid: "{{ _runner_fixture_identity.stat.gid }}"
+        # A fact outranks the empty default this play loads through vars_files.
+        github_runner_inventory_content:
+          domain: example.test
 
     - name: Build the fixture container user fact
       ansible.builtin.set_fact:

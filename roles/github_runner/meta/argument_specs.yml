@@ -1,0 +1,460 @@
+---
+argument_specs:
+  main:
+    short_description: Run a pool of ephemeral GitHub Actions runners as systemd-managed containers
+    description:
+      - Runs one container per runner slot on a Docker host and registers each slot with GitHub.
+      - An OpenBao agent on the host keeps the registration token current.
+      - Set at least one of O(github_runner_org) and O(github_runner_enterprise_name).
+    options:
+      github_runner_image:
+        type: str
+        default: "myoung34/github-runner:2.339.0-ubuntu-noble"
+        description: Container image of the runner.
+      github_runner_image_pull_timeout:
+        type: int
+        default: 900
+        description: Seconds allowed for the image pull.
+      github_runner_container_user_name:
+        type: str
+        default: runner
+        description: Account in the image whose UID and GID run the container.
+
+      github_runner_container_seccomp_engine_manifest_urls:
+        type: list
+        elements: str
+        default:
+          - https://raw.githubusercontent.com/moby/moby/docker-v%s/go.mod
+          - https://raw.githubusercontent.com/moby/moby/v%s/vendor.mod
+        description: >-
+          Manifest URLs of the Docker Engine release, with %s for the engine version.
+          The first manifest that names the seccomp profile module is used.
+      github_runner_container_seccomp_profile_module:
+        type: str
+        default: github.com/moby/profiles/seccomp
+        description: Go module that holds the default seccomp profile.
+      github_runner_container_seccomp_default_profile:
+        type: str
+        default: https://raw.githubusercontent.com/moby/profiles/seccomp/%s/seccomp/default.json
+        description: URL of the default seccomp profile, with %s for the module release.
+      github_runner_container_seccomp_profile_path:
+        type: path
+        default: /etc/docker/seccomp/github-runner.json
+        description: Host path of the rendered runner seccomp profile.
+      github_runner_container_seccomp_profile_directory_mode:
+        type: str
+        default: "0755"
+        description: Mode of the directory that holds the seccomp profile.
+      github_runner_container_seccomp_profile_file_mode:
+        type: str
+        default: "0644"
+        description: Mode of the seccomp profile file.
+      github_runner_container_seccomp_option:
+        type: str
+        description: >-
+          Value of the container's --security-opt flag. It must contain
+          O(github_runner_container_seccomp_profile_path), which the default does.
+      github_runner_container_seccomp_user_namespace_flag:
+        type: int
+        default: 268435456
+        description: Clone flag bit of a user namespace.
+      github_runner_container_seccomp_mount_namespace_flag:
+        type: int
+        default: 131072
+        description: Clone flag bit of a mount namespace.
+      github_runner_container_seccomp_namespace_flags_mask:
+        type: int
+        default: 2114060288
+        description: Mask of all namespace bits that the seccomp rules compare.
+      github_runner_container_seccomp_clone_user_mount_namespace_flags:
+        type: int
+        description: >-
+          Masked flag value that the clone rule allows. The default is the sum of the
+          user and mount namespace flags.
+      github_runner_container_seccomp_namespace_flags_argument_index:
+        type: int
+        default: 0
+        description: Index of the flags argument in the unshare system call.
+      github_runner_container_seccomp_clone_flags_argument_index:
+        type: int
+        default: 0
+        description: Index of the flags argument in the clone system call.
+      github_runner_container_seccomp_setns_flags_argument_index:
+        type: int
+        default: 1
+        description: Index of the flags argument in the setns system call.
+      github_runner_container_seccomp_allow_action:
+        type: str
+        default: SCMP_ACT_ALLOW
+        description: >-
+          Seccomp action of the added rules. It must differ from the default action of
+          the downloaded profile.
+      github_runner_container_seccomp_masked_equal_operator:
+        type: str
+        default: SCMP_CMP_MASKED_EQ
+        description: Seccomp operator that compares the masked namespace flags.
+      github_runner_container_seccomp_bubblewrap_clone_syscall:
+        type: str
+        default: clone
+        description: System call that the clone rule allows.
+      github_runner_container_seccomp_bubblewrap_unshare_syscall:
+        type: str
+        default: unshare
+        description: System call that the unshare rule allows.
+      github_runner_container_seccomp_bubblewrap_setns_syscall:
+        type: str
+        default: setns
+        description: System call that the setns rule allows.
+      github_runner_container_seccomp_bubblewrap_mount_syscalls:
+        type: list
+        elements: str
+        default:
+          - mount
+          - umount2
+          - pivot_root
+        description: Mount system calls that the profile allows.
+
+      github_runner_work_dir:
+        type: path
+        default: /opt/github-runner
+        description: Work directory of the role on the host.
+      github_runner_org:
+        type: str
+        default: ""
+        description: >-
+          GitHub organization of the main pool. The role stops when this and
+          O(github_runner_enterprise_name) are both empty.
+      github_runner_enterprise_name:
+        type: str
+        default: ""
+        description: GitHub enterprise of the main pool. A value registers the main pool at enterprise scope.
+      github_runner_enterprise_token_path:
+        type: str
+        default: ""
+        description: >-
+          KV v2 data path of the enterprise registration token. The role stops when this
+          is empty and O(github_runner_enterprise_name) is set.
+      github_runner_enterprise_token_field:
+        type: str
+        default: token
+        description: Field at O(github_runner_enterprise_token_path) that holds the token.
+      github_runner_group:
+        type: str
+        required: true
+        description: Runner group of the main pool.
+      github_runner_replicas:
+        type: int
+        default: 1
+        description: Number of main pool slots, 0 or more. 0 stops and deregisters the slots of this host.
+      github_runner_review_orgs:
+        type: list
+        elements: dict
+        default: []
+        description: >-
+          Additional review pools, one per organization. Each organization is unique
+          across all pools of the host.
+        options:
+          org:
+            type: str
+            required: true
+            description: GitHub organization of the pool.
+          replicas:
+            type: int
+            description: Number of slots, 1 or more. Default 2.
+          group:
+            type: str
+            description: Runner group. Default pr-agent.
+          cpu_limit:
+            type: str
+            description: CPU limit per slot. Default O(github_runner_cpu_limit).
+          memory_limit:
+            type: str
+            description: Memory limit per slot. Default O(github_runner_memory_limit).
+          labels:
+            type: str
+            description: Comma-separated extra labels. The label proxmox is refused.
+      github_runner_extra_orgs:
+        type: list
+        elements: dict
+        default: []
+        description: >-
+          Additional general pools, one per organization, with the labels and host mounts
+          of the main pool.
+        options:
+          org:
+            type: str
+            required: true
+            description: GitHub organization of the pool.
+          replicas:
+            type: int
+            description: Number of slots, 1 or more. Default 1.
+          group:
+            type: str
+            description: Runner group. Default Default.
+          cpu_limit:
+            type: str
+            description: CPU limit per slot. Default O(github_runner_cpu_limit).
+          memory_limit:
+            type: str
+            description: Memory limit per slot. Default O(github_runner_memory_limit).
+          labels:
+            type: str
+            description: Comma-separated extra labels.
+      github_runner_review_token_path:
+        type: str
+        default: github-runner/token
+        description: >-
+          OpenBao path that mints the token of each additional pool whose organization is
+          not in O(github_runner_register_owners).
+      github_runner_register_owners:
+        type: list
+        elements: str
+        default: []
+        description: Organizations whose additional pools use their own registration token path.
+      github_runner_registration_token_path_prefix:
+        type: str
+        default: github-admin/token/runner-register
+        description: >-
+          Prefix of the token path of each organization in O(github_runner_register_owners).
+          A hyphen and the organization name follow it.
+
+      github_runner_labels_common:
+        type: str
+        default: "self-hosted,Linux,X64"
+        description: >-
+          Comma-separated labels of every slot. Review slots drop self-hosted. A host with
+          review pools refuses the label proxmox here.
+      github_runner_labels_pool:
+        type: str
+        default: "proxmox"
+        description: Label added to each slot that is not a review slot.
+      github_runner_review_slots:
+        type: int
+        default: 0
+        description: >-
+          Number of main pool slots, from the first, that carry the review label in place
+          of the pool label. It is between 0 and O(github_runner_replicas).
+      github_runner_repair_slot:
+        type: int
+        default: 0
+        description: >-
+          Number of the review slot that also carries the repair label. It is between 0
+          and O(github_runner_review_slots); 0 selects no slot.
+      github_runner_name_prefix:
+        type: str
+        default: "runner"
+        description: Prefix of the runner name that GitHub shows.
+      github_runner_container_prefix:
+        type: str
+        default: "github-runner"
+        description: Prefix of the container name. The slot number follows it.
+      github_runner_network:
+        type: str
+        default: ci_runners
+        description: Docker bridge network of the runner containers.
+      github_runner_env_file:
+        type: path
+        default: /etc/github-runner/runner.env
+        description: Base path of the runner environment files. A hyphen and the slot number follow it.
+      github_runner_stop_timeout:
+        type: int
+        default: 120
+        description: Seconds that docker stop waits before it kills a runner.
+
+      github_runner_cpu_limit:
+        type: str
+        default: "1.0"
+        description: CPU limit of each runner container.
+      github_runner_memory_limit:
+        type: str
+        default: "4g"
+        description: Memory limit of each runner container, such as 4g.
+      github_runner_labels_extra:
+        type: str
+        default: ""
+        description: Comma-separated labels added after all other labels of a slot.
+      github_runner_heavy_pool_enabled:
+        type: bool
+        default: false
+        description: Run the additional heavy pool on this host.
+      github_runner_heavy_pool_replicas:
+        type: int
+        default: 1
+        description: Number of heavy pool slots, 1 or more.
+      github_runner_heavy_pool_label:
+        type: str
+        default: heavy
+        description: >-
+          Label of the heavy pool, in place of the pool label. It is not empty and differs
+          from proxmox, review and every label in O(github_runner_labels_common).
+      github_runner_heavy_pool_cpu_limit:
+        type: str
+        default: "8.0"
+        description: CPU limit of each heavy pool container.
+      github_runner_heavy_pool_memory_limit:
+        type: str
+        default: "24g"
+        description: Memory limit of each heavy pool container.
+      github_runner_host_cpu_reserve:
+        type: int
+        default: 1
+        description: CPUs of the host that the pools must leave free.
+      github_runner_host_memory_reserve_mb:
+        type: int
+        default: 2048
+        description: Memory of the host, in MB, that the pools must leave free.
+      github_runner_host_memory_mb:
+        type: int
+        description: Memory of the host in MB. The default is the ansible_memtotal_mb fact.
+
+      github_runner_data_device:
+        type: str
+        required: true
+        description: >-
+          Block device of the Docker data disk, as a path below /dev/disk/by-id,
+          /dev/disk/by-uuid or /dev/disk/by-path. The role formats it when it is blank.
+      github_runner_data_fstype:
+        type: str
+        default: ext4
+        description: Filesystem of the Docker data disk.
+      github_runner_data_mkfs_timeout:
+        type: int
+        default: 900
+        description: Seconds allowed to format the Docker data disk.
+      github_runner_data_paths:
+        type: list
+        elements: path
+        default:
+          - /var/lib/docker
+          - /var/lib/containerd
+        description: >-
+          Directories that must not be on the root filesystem. The first one is the data
+          root that Docker must report.
+      github_runner_data_min_free_percent:
+        type: int
+        default: 20
+        description: Free space, in percent, that the Docker data filesystem must have.
+
+      github_runner_diag_host_dir:
+        type: path
+        default: /var/lib/docker/github-runner-diag
+        description: Host directory of the runner diagnostic logs.
+      github_runner_diag_retention_days:
+        type: int
+        default: 2
+        description: Days that the runner diagnostic logs stay on the host.
+      github_runner_tool_cache_host_dir:
+        type: path
+        default: /var/lib/docker/github-runner-toolcache
+        description: Host directory of the tool cache.
+      github_runner_tool_cache_mount:
+        type: path
+        default: /opt/hostedtoolcache
+        description: Path of the tool cache in the container.
+      github_runner_prune_schedule:
+        type: str
+        default: "*-*-* 06:55:00 UTC"
+        description: Schedule of the Docker prune, as a systemd OnCalendar value.
+      github_runner_prune_min_age_hours:
+        type: int
+        default: 24
+        description: Minimum age, in hours, of the Docker data that the prune removes.
+      github_runner_reaper_interval:
+        type: str
+        default: "15m"
+        description: Time between runs of the Molecule container reaper, as a systemd time span.
+      github_runner_reaper_max_age_minutes:
+        type: int
+        default: 90
+        description: Age, in minutes, above which the reaper removes a Molecule container.
+
+      github_runner_openbao_role_id:
+        type: str
+        required: true
+        no_log: true
+        description: AppRole role ID of the OpenBao agent.
+      github_runner_openbao_secret_id:
+        type: str
+        required: true
+        no_log: true
+        description: AppRole secret ID of the OpenBao agent.
+      github_runner_bao_addr:
+        type: str
+        required: true
+        description: >-
+          URL of the OpenBao server, such as https://openbao.example.test. The role stops
+          when it is empty or its host name ends in a dot.
+      github_runner_openbao_version:
+        type: str
+        required: true
+        description: OpenBao release to install, without the leading v.
+      github_runner_openbao_deb_url:
+        type: str
+        description: URL of the OpenBao client package. The default follows O(github_runner_openbao_version).
+      github_runner_bao_bin:
+        type: path
+        default: /usr/bin/bao
+        description: Path of the OpenBao client on the host.
+      github_runner_approle_dir:
+        type: path
+        default: /etc/github-runner/approle
+        description: Directory of the AppRole credential files.
+      github_runner_agent_config:
+        type: path
+        default: /etc/github-runner/openbao-agent.hcl
+        description: Path of the OpenBao agent configuration.
+      github_runner_token_env_file:
+        type: path
+        default: /etc/github-runner/access-token.env
+        description: Environment file in which the agent keeps the registration token.
+      github_runner_token_path:
+        type: str
+        default: ""
+        description: >-
+          OpenBao path that mints the organization registration token of the main pool. The
+          role stops when this and O(github_runner_enterprise_name) are both empty.
+
+      github_runner_e2e_secret_path:
+        type: str
+        default: ""
+        description: >-
+          Path of the end-to-end test credentials below O(github_runner_kv_mount), such as
+          apps/splunk. An empty value leaves the environment file empty.
+      github_runner_kv_mount:
+        type: str
+        default: secret
+        description: OpenBao KV v2 mount that holds the end-to-end test credentials.
+      github_runner_e2e_env_file:
+        type: path
+        default: /etc/github-runner/e2e.env
+        description: Environment file in which the agent keeps the end-to-end test credentials.
+      github_runner_inventory_content:
+        type: dict
+        default: {}
+        description: >-
+          Inventory for the end-to-end tests, written as JSON. An empty value writes no file
+          and leaves out the mount and its environment variable.
+      github_runner_inventory_file:
+        type: path
+        default: /etc/github-runner/tofu_inventory.json
+        description: Host path of the inventory file.
+      github_runner_inventory_mount:
+        type: path
+        default: /opt/e2e/tofu_inventory.json
+        description: Path of the inventory file in the container.
+      github_runner_job_started_file:
+        type: path
+        default: /etc/github-runner/job-started.sh
+        description: Host path of the script that each runner starts before a job.
+      github_runner_job_started_mount:
+        type: path
+        default: /opt/hooks/job-started.sh
+        description: Path of the job-started script in the container.
+      github_runner_apt_proxy_url:
+        type: str
+        default: ""
+        description: URL of the apt cache that the jobs use. An empty value leaves the variable out.
+      github_runner_pypi_index_url:
+        type: str
+        default: ""
+        description: PyPI index URL that pip uses in a job. An empty value leaves the pip variables out.
