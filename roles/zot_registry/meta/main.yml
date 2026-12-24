@@ -1,7 +1,7 @@
 ---
 galaxy_info:
   author: JacobPEvans
-  description: Deploy Zot OCI registry as a pull-through cache and private registry
+  description: Deploy Zot OCI registry as a read-only pull-through cache
   license: Apache-2.0
   min_ansible_version: "2.15"
   platforms:

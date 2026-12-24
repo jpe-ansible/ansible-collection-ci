@@ -1,0 +1,72 @@
+---
+argument_specs:
+  main:
+    short_description: Verdaccio npm registry mirror with public reads
+    options:
+      verdaccio_cache_version:
+        type: str
+        default: "6.11.1"
+        description: Verdaccio release that the mirror installs.
+      verdaccio_cache_node_version:
+        type: str
+        default: "22.23.4"
+        description: Node.js runtime release that the mirror runs on.
+      verdaccio_cache_dependency_cutoff:
+        type: str
+        default: "2026-11-04T00:00:00Z"
+        description: Timestamp before which dependency releases must be published.
+      verdaccio_cache_port:
+        type: int
+        default: 4873
+        description: Port that the registry listens on.
+      verdaccio_cache_bind_address:
+        type: str
+        default: "0.0.0.0"
+        description: Address that the registry binds to.
+      verdaccio_cache_service_user:
+        type: str
+        default: verdaccio
+        description: System user that runs the registry service.
+      verdaccio_cache_service_group:
+        type: str
+        default: verdaccio
+        description: System group of the registry service user.
+      verdaccio_cache_root:
+        type: str
+        default: /opt/verdaccio
+        description: Directory that holds the Node.js runtime and the Verdaccio application.
+      verdaccio_cache_data_dir:
+        type: str
+        default: /var/lib/verdaccio
+        description: Directory that holds the persistent registry data.
+      verdaccio_cache_storage_dir:
+        type: str
+        default: /var/lib/verdaccio/storage
+        description: Directory that holds the pulled-through package data.
+      verdaccio_cache_htpasswd_file:
+        type: str
+        default: /var/lib/verdaccio/htpasswd
+        description: File that the registry reads user credentials from.
+      verdaccio_cache_config_file:
+        type: str
+        default: /etc/verdaccio/config.yaml
+        description: File that holds the registry configuration.
+      verdaccio_cache_node_arch:
+        type: str
+        description: Node.js architecture name of this host.
+      verdaccio_cache_node_sha256:
+        type: str
+        description: SHA-256 checksum of the Node.js archive.
+      verdaccio_cache_node_archive_url:
+        type: str
+        description: URL of the Node.js archive that the raw cache serves.
+      verdaccio_cache_node_dir:
+        type: str
+        description: Directory that holds the unpacked Node.js runtime.
+      verdaccio_cache_app_dir:
+        type: str
+        description: Directory that holds the installed Verdaccio application.
+      verdaccio_cache_min_release_age_days:
+        type: int
+        default: 3
+        description: Versions younger than this many days stay hidden from clients.
