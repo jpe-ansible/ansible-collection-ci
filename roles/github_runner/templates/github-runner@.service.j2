@@ -105,7 +105,9 @@ ExecStart=/usr/bin/docker run \
     --env-file {{ github_runner_unit_env_file | default(github_runner_env_file) }}-%i \
     --env-file {{ github_runner_unit_token_env_file | default(github_runner_token_env_file) }} \
     --env-file {{ github_runner_e2e_env_file }} \
+{% if github_runner_inventory_content | default({}, true) | length > 0 %}
     --volume {{ github_runner_inventory_file }}:{{ github_runner_inventory_mount }}:ro \
+{% endif %}
     --volume {{ github_runner_job_started_file }}:{{ github_runner_job_started_mount }}:ro \
     --env ACTIONS_RUNNER_HOOK_JOB_STARTED={{ github_runner_job_started_mount }} \
     --cpus {{ github_runner_cpu_limit }} \

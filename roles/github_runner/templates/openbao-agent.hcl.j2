@@ -61,15 +61,17 @@ template {
 }
 {% endif %}
 
+{% if github_runner_e2e_secret_path | default('', true) | length > 0 %}
 # Splunk credentials for the e2e suite (tests/e2e/conftest.py reads exactly
 # these two names). KV v2, so the fields sit under .Data.data. Rendered by the
 # agent rather than by Ansible so a rotation in the store reaches the next
 # container without a converge, the same property ACCESS_TOKEN has.
 {% raw %}
 template {
-  contents             = "{{ with secret \"{% endraw %}{{ github_runner_kv_mount }}/data/apps/splunk{% raw %}\" }}SPLUNK_PASSWORD={{ .Data.data.splunk_admin_password }}\nSPLUNK_HEC_TOKEN={{ .Data.data.splunk_hec_token }}\n{{ end }}"
+  contents             = "{{ with secret \"{% endraw %}{{ github_runner_kv_mount }}/data/{{ github_runner_e2e_secret_path }}{% raw %}\" }}SPLUNK_PASSWORD={{ .Data.data.splunk_admin_password }}\nSPLUNK_HEC_TOKEN={{ .Data.data.splunk_hec_token }}\n{{ end }}"
 {% endraw %}
   destination          = "{{ github_runner_e2e_env_file }}"
   perms                = "0600"
   error_on_missing_key = true
 }
+{% endif %}
