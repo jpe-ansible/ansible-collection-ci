@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.8.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.7.0...v0.8.0) (2026-12-24)
+
+
+### Features
+
+* **github_runner:** neutral defaults and described arguments for both runner roles ([#51](https://github.com/jpe-ansible/ansible-collection-ci/issues/51)) ([9f16bea](https://github.com/jpe-ansible/ansible-collection-ci/commit/9f16bea4c6bb8559a92b662427cb04a4b4e243ae))
+
+
+### Bug Fixes
+
+* **agent_sandbox:** track the image digest and test the dispatcher's access here ([#50](https://github.com/jpe-ansible/ansible-collection-ci/issues/50)) ([1c18f7f](https://github.com/jpe-ansible/ansible-collection-ci/commit/1c18f7f4c8449b1387ecadc85febc28b77a9b646))
+
 ## [0.7.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.6.0...v0.7.0) (2026-12-24)
 
 
