@@ -1,0 +1,60 @@
+---
+argument_specs:
+  main:
+    short_description: OpenShell gateway that runs agent containers behind a per-container network policy
+    description:
+      - Installs the pinned OpenShell package, verified by checksum, and a kernel from backports.
+      - Runs the packaged gateway service as its own account, with Docker as the container engine.
+    options:
+      openshell_enabled:
+        type: bool
+        default: false
+        description: Whether the role installs the gateway on this host.
+      openshell_version:
+        type: str
+        default: "0.1.12"
+        description: Exact OpenShell release that the role installs.
+      openshell_deb_sha256:
+        type: str
+        default: "569556584c17f2a4e79a99ccf2ab0699a513819f640913b204715966ff1d7384"
+        description: SHA-256 checksum that the downloaded package must match.
+      openshell_release_base_url:
+        type: str
+        description: >-
+          Origin of the release files. The default takes the first raw-cache mirror URL from the
+          host variables of the run, or the upstream project's public release host when no
+          mirror is published.
+      openshell_deb_url:
+        type: str
+        description: >-
+          Full URL of the package file. The default builds it from
+          O(openshell_release_base_url) and O(openshell_version).
+      openshell_deb_file:
+        type: path
+        description: >-
+          Local path of the downloaded package. The default builds it under /var/cache/openshell
+          from O(openshell_version).
+      openshell_kernel_version:
+        type: str
+        default: "6.12.*"
+        description: >-
+          Version pattern of the kernel package that installs from backports. The sandboxes need
+          Landlock ABI 3, which Linux 6.2 introduced.
+      openshell_user:
+        type: str
+        default: openshell
+        description: System account that runs the gateway.
+      openshell_home:
+        type: path
+        default: /var/lib/openshell
+        description: Home directory of the account. It holds the gateway configuration and state.
+      openshell_log_dir:
+        type: path
+        default: /var/log/openshell
+        description: Directory that holds the gateway's structured event log.
+      openshell_gateway_url:
+        type: str
+        default: "https://127.0.0.1:17670"
+        description: >-
+          URL of the gateway. The role registers it with the command-line tool, and the gateway
+          binds to the address part of it.

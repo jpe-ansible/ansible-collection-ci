@@ -1,0 +1,43 @@
+---
+argument_specs:
+  main:
+    short_description: OpenTofu CLI and the tooling the remote-plan flow needs
+    description:
+      - Adds the upstream signing keys to the apt keyring directory and registers both apt repositories.
+      - Installs the OpenTofu CLI, the Doppler CLI and the extra packages from the default archive.
+    options:
+      opentofu_cli_keyring_dir:
+        type: path
+        default: /etc/apt/keyrings
+        description: Directory that holds the apt signing keys of both repositories.
+      opentofu_cli_release_key_url:
+        type: str
+        default: https://get.opentofu.org/opentofu.gpg
+        description: URL of the OpenTofu release signing key.
+      opentofu_cli_repo_key_url:
+        type: str
+        default: https://packages.opentofu.org/opentofu/tofu/gpgkey
+        description: URL of the OpenTofu package-host signing key.
+      opentofu_cli_repo_uri:
+        type: str
+        default: https://packages.opentofu.org/opentofu/tofu/any/
+        description: URI of the OpenTofu apt repository.
+      opentofu_cli_package_state:
+        type: str
+        default: present
+        description: Installation state of the OpenTofu CLI package. Use latest to track upstream releases.
+      opentofu_cli_extra_packages:
+        type: list
+        elements: str
+        default:
+          - direnv
+          - jq
+        description: Packages from the default archive that install alongside the Doppler CLI.
+      opentofu_cli_doppler_key_url:
+        type: str
+        default: https://packages.doppler.com/public/cli/gpg.DE2A7741A397C129.key
+        description: URL of the Doppler CLI signing key.
+      opentofu_cli_doppler_repo_uri:
+        type: str
+        default: https://packages.doppler.com/public/cli/deb/debian
+        description: URI of the Doppler CLI apt repository.

@@ -1,11 +1,4 @@
 ---
-# The one docker_vms member that acts as the OpenTofu execution host. Every
-# LAN-touching CLI operation (init against the remote backend, plan, state ops)
-# runs here rather than on a workstation; the site play gates the role on
-# this. Reads the one org-wide plane_host var (inventory/group_vars/all.yml)
-# rather than repeating the hostname.
-opentofu_cli_host: "{{ plane_host }}"
-
 # Official OpenTofu apt repository (two keys by upstream design: the release
 # key and the package-host key). Armoured keys are stored as .asc so apt reads
 # them without a dearmour step.

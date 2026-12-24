@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.10.1...v0.11.0) (2026-12-24)
+
+
+### Features
+
+* describe the arguments of opentofu_cli and openshell ([#66](https://github.com/jpe-ansible/ansible-collection-ci/issues/66)) ([c6367d8](https://github.com/jpe-ansible/ansible-collection-ci/commit/c6367d8ca4acc7520f29dd9586fc83afaeda298b))
+
 ## [0.10.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.10.0...v0.10.1) (2026-12-24)
 
 
