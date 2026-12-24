@@ -1,7 +1,7 @@
 ---
 namespace: jacobpevans
 name: ci
-version: 0.5.1  # x-release-please-version
+version: 0.5.2  # x-release-please-version
 readme: README.md
 authors:
   - jpe-ansible

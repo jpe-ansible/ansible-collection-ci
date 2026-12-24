@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.2](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.5.1...v0.5.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **agent_guest:** start the queue timer after a slow boot as well ([#35](https://github.com/jpe-ansible/ansible-collection-ci/issues/35)) ([cd36c32](https://github.com/jpe-ansible/ansible-collection-ci/commit/cd36c32308f813b5174ae22b86397491689ea9e1))
+* **agent_sandbox:** run the sandbox scripts of nix-agent-sandbox 1.43.0 ([#36](https://github.com/jpe-ansible/ansible-collection-ci/issues/36)) ([d9524c5](https://github.com/jpe-ansible/ansible-collection-ci/commit/d9524c54f2357ebd653db0792fab9a8fa47a3ecb))
+
 ## [0.5.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.5.0...v0.5.1) (2026-12-24)
 
 
