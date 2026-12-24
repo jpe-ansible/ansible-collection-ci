@@ -1,13 +1,17 @@
-# Backlog triage: give every open task without a priority a priority and a GPU label.
-# Left out: 54 maintenance windows, 55 AI job queue, 90 OpenHands trigger project (an update there starts a run), and tasks
+# Backlog triage: give every open task without a priority a priority, a GPU label and a size label, and name a task it may
+# repeat. Left out: 54 maintenance windows, 55 AI job queue, 90 OpenHands trigger project (an update there starts a run), and tasks
 # whose priority a person decides because the two questions gave different numbers.
 filter = "done = false && priority = 0 && project not in 54, 55, 90 && labels not in {check:priority}"
 # Vikunja stores no priority as null, which a filter only finds with this.
 include_nulls = true
+# Once an hour, between the runs of the loop itself.
+crons = ["26 * * * *"]
 show = ["title", "description", "project", "labels", "due_date", "created", "updated"]
 fill = ["priority"]
-add_labels = ["gpu", "labels"]
-limit = 50
+add_labels = ["gpu", "size", "labels"]
+# The model also sees up to this many older open tasks with a similar title, and may name one as the original.
+similar = 8
+limit = 75
 
 prompt = """
 You sort the backlog of one person's home lab. You get one open task and answer with JSON only.
@@ -33,6 +37,17 @@ gpu:yes: Doing the task changes how a local GPU or a local model is used: servin
 gpu:no: Everything else. That a task mentions AI, an agent or a chatbot is not enough for gpu:yes.
    A change to an agent's instructions or its answer format is gpu:no.
 
+SIZE. Always one of these three. Judge the work the text asks for, not how important it is.
+
+size:small: One change in one repository or one setting, with a stated result. No step has to wait for another one.
+size:medium: Several files or steps in one system that belong together, or one change that needs a rollout and a check.
+size:large: Several systems or repositories, a new service, a move of data, or a text that lists separate pieces of work.
+   When the text does not say what must be done, answer size:large.
+
+DUPLICATE. similar_tasks lists older open tasks with a similar title. Answer the id of the one that asks for the same result
+as this task, so that finishing it would finish this one too. Answer 0 when none does. The same system, tool or topic is not
+enough, and neither is a follow-up, a part or the next step of the older task. If you doubt it, answer 0.
+
 LABELS. Only those that are true; an empty list when none is.
 
 needs:info: From the title and description together you cannot tell what must be done, or how to see that it is done.
@@ -44,18 +59,22 @@ REASON. One sentence of at most 25 words that names the words in the task that d
 EXAMPLES
 
 Title: Nightly backup of the photo server fails with "disk full"
-{"reason": "The nightly backup fails now, so data is not protected.", "priority": 5, "gpu": "gpu:no", "labels": []}
+{"reason": "The nightly backup fails now, so data is not protected.", "priority": 5, "gpu": "gpu:no", "size": "size:small", "labels": [], "duplicate_of": 0}
 
 Title: Raise parallel requests on the big card from 1 to 4
 Description: Goal: four requests at once. Done-check: the running-requests metric shows 4.
-{"reason": "An improvement that the running-requests metric can measure.", "priority": 2, "gpu": "gpu:yes", "labels": []}
+{"reason": "An improvement that the running-requests metric can measure.", "priority": 2, "gpu": "gpu:yes", "size": "size:small", "labels": [], "duplicate_of": 0}
 
 Title: Dashboard colours
-{"reason": "Cosmetic, and the text does not say what must change.", "priority": 1, "gpu": "gpu:no", "labels": ["needs:info"]}
+{"reason": "Cosmetic, and the text does not say what must change.", "priority": 1, "gpu": "gpu:no", "size": "size:large", "labels": ["needs:info"], "duplicate_of": 0}
 
 Title: Recipe app stops every few nights
 Description: A restart by hand brings it back. Done-check: the app runs for a week without a restart.
-{"reason": "It keeps stopping, and a restart by hand is a way around it.", "priority": 3, "gpu": "gpu:no", "labels": []}
+{"reason": "It keeps stopping, and a restart by hand is a way around it.", "priority": 3, "gpu": "gpu:no", "size": "size:medium", "labels": [], "duplicate_of": 0}
+
+Title: Photo backup stops because the disk is full
+similar_tasks: [{"id": 812, "title": "Nightly backup of the photo server fails with \"disk full\""}, {"id": 640, "title": "Move the photo server to the new host"}]
+{"reason": "The backup of the photos stops now, so data is not protected.", "priority": 5, "gpu": "gpu:no", "size": "size:small", "labels": [], "duplicate_of": 812}
 
 The task:
 """
@@ -63,7 +82,7 @@ The task:
 [schema]
 type = "object"
 additionalProperties = false
-required = ["reason", "priority", "gpu", "labels"]
+required = ["reason", "priority", "gpu", "size", "labels", "duplicate_of"]
 
 [schema.properties.reason]
 type = "string"
@@ -77,6 +96,10 @@ enum = [1, 2, 3, 5]
 type = "string"
 enum = ["gpu:yes", "gpu:no"]
 
+[schema.properties.size]
+type = "string"
+enum = ["size:small", "size:medium", "size:large"]
+
 [schema.properties.labels]
 type = "array"
 maxItems = 2
@@ -84,6 +107,10 @@ maxItems = 2
 [schema.properties.labels.items]
 type = "string"
 enum = ["needs:info", "check:stale"]
+
+[schema.properties.duplicate_of]
+type = "integer"
+minimum = 0
 
 # The second question asks only for facts. Code takes the value of the first true one, in this order. When it differs from
 # the priority above, the task gets no value, only the label.
