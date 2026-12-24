@@ -2,6 +2,8 @@
 verdaccio_cache_version: "6.11.1"
 verdaccio_cache_node_version: "22.23.4"
 verdaccio_cache_dependency_cutoff: "2026-11-04T00:00:00Z"
+# Versions younger than this many days stay hidden from every client.
+verdaccio_cache_min_release_age_days: 3
 verdaccio_cache_port: 4873
 verdaccio_cache_bind_address: 0.0.0.0
 verdaccio_cache_service_user: verdaccio
