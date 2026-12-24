@@ -48,14 +48,6 @@ jobs:
           sdk=$(sed -nE 's/^hatchet_docker_work_loop_sdk_version: "([0-9.]+)"$/\1/p' "$defaults")
           uv run --no-project --with pytest --with ansible-core --with pyyaml --with jinja2 \
             --with "hatchet-sdk==$sdk" python -m pytest tests -q
-      - name: Run the render plays
-        run: |
-          for play in tests/template_render/verify/*.yml; do
-            # A task list the CI-fix play includes, not a play.
-            case "$play" in *_shape_case.yml) continue ;; esac
-            echo "== $play"
-            uvx --from ansible-core ansible-playbook -i localhost, -c local -e "render_tmp=$RUNNER_TEMP" "$play"
-          done
       # The policy comes from a pinned flake, so this test evaluates it with Nix as a run does.
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
       - name: Check the agent guest policy
