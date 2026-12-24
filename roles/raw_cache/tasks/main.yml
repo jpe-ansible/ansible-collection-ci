@@ -74,9 +74,9 @@
     signed_by: /usr/share/keyrings/nginx-archive-keyring.asc
     state: present
 
-- name: Install pinned nginx package
+- name: Install the nginx stable package
   ansible.builtin.apt:
-    name: "nginx={{ raw_cache_nginx_package_version }}"
+    name: nginx
     state: present
     update_cache: true
     policy_rc_d: 101

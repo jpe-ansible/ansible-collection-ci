@@ -1,15 +1,17 @@
 # Zot Registry Role
 
 Installs and configures [Zot](https://zotregistry.dev), a lightweight
-OCI-native container registry, on a Debian LXC. Zot serves two roles at once:
+OCI-native container registry, on a Debian LXC as a **read-only pull-through
+cache** for the public registries (`docker.io`, `ghcr.io`, `quay.io`) via the
+`sync` extension with `onDemand` caching. The first pull of an image fetches it
+from upstream and caches it locally; subsequent pulls are served from local
+storage.
 
-- **Pull-through cache** for the public registries (`docker.io`, `ghcr.io`,
-  `quay.io`) via the `sync` extension with `onDemand` caching. The first pull
-  of an image fetches it from upstream and caches it locally; subsequent pulls
-  are served from local storage.
-- **Private registry** for images built and pushed in the homelab. Pushed
-  images live alongside the cached upstream content under
-  `{{ zot_storage_dir }}`.
+Clients read without an account and cannot upload, overwrite or delete. Zot has
+no accounts here on purpose: as soon as one policy names a user, Zot answers
+401 to the first request of every Docker client, and a Docker host without a
+login can no longer pull through the cache. The role checks after every deploy
+that an upload is refused.
 
 This unblocks firewalled Docker hosts (e.g. LXC containers with
 `output_policy=DROP`) that cannot reach the internet directly: they point at
@@ -66,13 +68,6 @@ insecure):
 Then `systemctl restart docker`. This is applied automatically by the
 "Configure Docker registry mirror on LXC containers" play in
 `playbooks/site.yml`.
-
-### Pushing private images
-
-```bash
-docker tag myapp:latest <registry-ip>:5000/myapp:latest
-docker push <registry-ip>:5000/myapp:latest
-```
 
 ## TLS (follow-up)
 

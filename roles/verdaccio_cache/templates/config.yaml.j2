@@ -18,6 +18,10 @@ packages:
     unpublish: $authenticated
     proxy: npmjs
 
+filters:
+  '@verdaccio/package-filter':
+    minAgeDays: {{ verdaccio_cache_min_release_age_days }}
+
 web:
   enable: true
 

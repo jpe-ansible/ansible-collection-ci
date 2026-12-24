@@ -94,6 +94,10 @@
     - ansible_facts['service_mgr'] == 'systemd'
     - not ansible_check_mode or zot_registry_unit_file.stat.exists
 
+# The checks below must reach a server that has loaded the deployed configuration.
+- name: Restart zot now when its configuration changed
+  ansible.builtin.meta: flush_handlers
+
 # Phase 6: Health check
 - name: Wait for zot registry API to be ready
   ansible.builtin.uri:
@@ -108,6 +112,16 @@
   when: >-
     ansible_facts['service_mgr'] == 'systemd' and
     (not ansible_check_mode or not (zot_registry_service.changed | default(false)))
+
+- name: Verify the registry is read-only for clients
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ zot_registry_port }}/v2/read-only-check/blobs/uploads/"
+    method: POST
+    status_code: 401
+  changed_when: false
+  when:
+    - ansible_facts['service_mgr'] == 'systemd'
+    - not ansible_check_mode
 
 - name: Display zot registry access information
   ansible.builtin.debug:
