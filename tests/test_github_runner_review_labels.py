@@ -59,6 +59,21 @@ def test_enterprise_registration_requires_an_enterprise_token_path():
     assert configured_path is True
 
 
+def test_the_empty_openbao_defaults_stop_the_run():
+    conditions = MAIN_TASKS[0]["ansible.builtin.assert"]["that"]
+
+    def passes(name, value):
+        condition = next(c for c in conditions if name in c)
+        return _render("{{ " + condition + " }}", {**DEFAULTS, name: value})
+
+    for name in ("github_runner_openbao_role_id", "github_runner_openbao_secret_id",
+                 "github_runner_bao_addr", "github_runner_openbao_version", "github_runner_token_path"):
+        assert passes(name, DEFAULTS[name]) is False, name
+    for address in ("https://openbao.example.test", "https://openbao.example.test:8200/"):
+        assert passes("github_runner_bao_addr", address) is True
+    assert passes("github_runner_bao_addr", "https://openbao.") is False
+
+
 def test_openbao_agent_separates_static_and_arc_enterprise_tokens():
     variables = {**DEFAULTS, "ansible_managed": "test fixture",
                  "github_runner_bao_addr": "https://bao.example.invalid",

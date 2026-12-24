@@ -14,6 +14,19 @@
       "matchStrings": [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) currentValue=(?<currentValue>\\S+) extractVersion=(?<extractVersion>\\S+)\\n[ \\t]*[\\w.\\-]+:[ \\t]*\"[^\"\\n]*github:dryvist/nix-ai/(?<currentDigest>[0-9a-f]{40})\\b"
       ]
+    },
+    {
+      "customType": "regex",
+      "description": "Track the digest-only agent sandbox image assembled from an Ansible Jinja expression; the repository comes from the environment at run time, and the shared Docker manager only parses literal image values.",
+      "managerFilePatterns": [
+        "/^roles/agent_sandbox/defaults/main/00-runtime\\.yml$/"
+      ],
+      "matchStrings": [
+        "agent_sandbox_zcode_web_image:\\s*>-\\s*\\n\\s*\\{\\{\\s*\\(\\s*lookup\\('env',\\s*'AGENT_SANDBOX_ZCODE_WEB_IMAGE_REPOSITORY'\\)\\s*\\|\\s*default\\('[^']*',\\s*true\\)\\s*\\)\\s*~\\s*'@(?<currentDigest>sha256:[A-Fa-f0-9]{64})'\\s*\\}\\}"
+      ],
+      "currentValueTemplate": "latest",
+      "datasourceTemplate": "docker",
+      "depNameTemplate": "ghcr.io/jpe-nix/nix-agent-sandbox/agent"
     }
   ],
   "packageRules": [

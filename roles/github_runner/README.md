@@ -68,7 +68,6 @@ The enterprise token reaches ARC only through its own `github_runner_arc_token_e
 static runner containers continue to use the organization-scoped App token in
 `github_runner_token_env_file` because they execute repository jobs.
 
-`inventory/group_vars/docker_vms.yml` reads both pool lists from the OpenBao
-platform env document (`GITHUB_RUNNER_REVIEW_ORGS`,
-`GITHUB_RUNNER_EXTRA_ORGS`); organization names never enter the public
-inventory. See `docs/agents/` for the inventory, secrets and testing docs.
+A deployment sets both pool lists in its own inventory. `meta/argument_specs.yml`
+describes every variable, and an empty value switches an optional part off: the
+package caches, the inventory copy and the credentials of the end-to-end tests.

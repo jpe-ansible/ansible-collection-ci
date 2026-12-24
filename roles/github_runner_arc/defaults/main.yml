@@ -83,10 +83,12 @@ github_runner_arc_max_runners: 3
 # The Docker daemon each pod runs beside its runner.
 github_runner_arc_dind_image: >-
   docker:dind@sha256:2e5afaf0dca61bfd7da2939d4d446772b9fdcd2f9da0d18a4613d4a454dfb30c
-# This image is GitHub's actions-runner image plus the tools the workflows call.
-# https://github.com/JacobPEvans/.github-ai/blob/main/runner-image/Dockerfile builds it every week.
-github_runner_arc_runner_image: >-
-  ghcr.io/jacobpevans/actions-runner:latest@sha256:0c077ff0393d6b17fced6eda2da51ad678528368ece206a53c372f112f596ed6
+# GitHub's own runner image. Set an image that adds the tools the workflows call.
+github_runner_arc_runner_image: "ghcr.io/actions/actions-runner:latest"
+# The Docker Hub mirror as host:port, reached over plain HTTP. Empty means none.
+github_runner_arc_registry_mirror: ""
+# The PyPI index URL for a job's pip. Empty means pip's own default.
+github_runner_arc_pypi_index_url: ""
 github_runner_arc_runner_cpu_request: "1"
 github_runner_arc_runner_memory_request: "3Gi"
 github_runner_arc_runner_cpu_limit: "2"
@@ -102,8 +104,9 @@ github_runner_arc_scale_sets:
 github_runner_arc_dind_storage_path: "{{ github_runner_arc_data_dir }}/dind-storage"
 
 # ---------------------------------------------------------------------------
-# Organization mode reads the dedicated ARC GitHub App fields from OpenBao at
-# secret/{{ github_runner_arc_app_secret_path }}. The App is dedicated to ARC
+# Organization mode needs the id, installation id and private key of a GitHub
+# App, set by the deployment. github_runner_arc_app_secret_path names where a
+# deployment stores them; no task reads it. The App is dedicated to ARC
 # and holds one permission, self-hosted runners: its key sits in a namespace
 # beside privileged dind pods, so it must not be a key that can write to
 # repositories. Enterprise mode reads the access token from
@@ -113,8 +116,6 @@ github_runner_arc_app_secret_path: apps/github-runner-arc
 github_runner_arc_token_env_file: >-
   {{ (github_runner_token_env_file | default('/etc/github-runner/access-token.env', true)
       | dirname) }}/arc-access-token.env
-github_runner_arc_app_id: "{{ bao_apps_secrets.github_runner_arc_app_id | default('', true) }}"
-github_runner_arc_installation_id: >-
-  {{ bao_apps_secrets.github_runner_arc_installation_id | default('', true) }}
-github_runner_arc_app_private_key: >-
-  {{ bao_apps_secrets.github_runner_arc_app_private_key | default('', true) }}
+github_runner_arc_app_id: ""
+github_runner_arc_installation_id: ""
+github_runner_arc_app_private_key: ""

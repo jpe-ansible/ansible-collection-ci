@@ -1,0 +1,265 @@
+---
+argument_specs:
+  main:
+    short_description: Actions Runner Controller on a single-node k3s cluster
+    description:
+      - Installs k3s, Helm and Actions Runner Controller (ARC) on one host.
+      - Deploys one or more scale sets of ephemeral GitHub Actions runners.
+      - Every task is skipped unless O(github_runner_arc_enabled) is true.
+    options:
+      github_runner_arc_enabled:
+        type: bool
+        default: false
+        description: Runs the role on this host. When false, the role skips every task.
+
+      # GitHub target
+      github_runner_arc_org:
+        type: str
+        description:
+          - GitHub organization that the runners register with.
+          - Takes the value of O(github_runner_org) by default.
+          - The role needs this value or O(github_runner_arc_enterprise_name).
+      github_runner_arc_enterprise_name:
+        type: str
+        default: ""
+        description:
+          - GitHub enterprise that the runners register with.
+          - A non-empty value selects enterprise mode, which reads a token file instead of the GitHub App fields.
+      github_runner_arc_config_url:
+        type: str
+        description:
+          - GitHub URL that ARC registers the scale sets against.
+          - Built from the enterprise name when it is set, otherwise from the organization.
+      github_runner_arc_group:
+        type: str
+        description:
+          - Runner group of the default scale set. The group must not be empty.
+          - Takes the value of O(github_runner_group) by default.
+      github_runner_arc_labels:
+        type: str
+        description:
+          - Comma-separated C(runs-on) labels of the default scale set.
+          - Takes the value of O(github_runner_labels) by default, or a built-in list when that is not defined.
+
+      # k3s and Helm
+      github_runner_arc_data_dir:
+        type: path
+        default: /var/lib/docker/k3s
+        description:
+          - Data directory of the k3s server.
+          - The role fails when the parent directory is on the root filesystem.
+      github_runner_arc_k3s_version:
+        type: str
+        default: "v1.37.3+k3s1"
+        description: k3s release to install.
+      github_runner_arc_helm_version:
+        type: str
+        default: "v4.3.0"
+        description: Helm release to install. The role verifies the checksum of the archive.
+      github_runner_arc_container_log_max_size:
+        type: str
+        default: "10Mi"
+        description: Size at which the kubelet rotates a container log file.
+      github_runner_arc_container_log_max_files:
+        type: int
+        default: 5
+        description: Number of log files the kubelet keeps for each container.
+
+      # ARC Helm charts
+      github_runner_arc_chart_oci_registry:
+        type: str
+        default: oci://ghcr.io/actions/actions-runner-controller-charts
+        description: OCI registry path that holds the controller chart and the scale set chart.
+      github_runner_arc_chart_version:
+        type: str
+        default: "0.14.2"
+        description: Version of both ARC charts.
+      github_runner_arc_controller_release_name:
+        type: str
+        default: arc-controller
+        description: Helm release name of the controller.
+      github_runner_arc_controller_namespace:
+        type: str
+        default: arc-systems
+        description: Namespace of the controller, the listener pods and the metrics Service.
+      github_runner_arc_scale_set_release_name:
+        type: str
+        default: arc-runner-set
+        description: Helm release name of the default scale set.
+      github_runner_arc_scale_set_name:
+        type: str
+        default: arc-runner-set
+        description: Name of the default scale set in GitHub.
+      github_runner_arc_scale_set_namespace:
+        type: str
+        default: arc-runners
+        description: Namespace of the runner pods and the GitHub credential Secret.
+      github_runner_arc_secret_name:
+        type: str
+        default: github-runner-arc-app
+        description: Name of the Kubernetes Secret that holds the GitHub credentials.
+
+      # Metrics
+      github_runner_arc_metrics_addr:
+        type: str
+        default: ":8080"
+        description: Listen address for the metrics of the controller and of every listener.
+      github_runner_arc_metrics_port:
+        type: int
+        default: 8080
+        description: Port of the listener metrics Service. It must match the port in O(github_runner_arc_metrics_addr).
+      github_runner_arc_listener_metrics_service_name:
+        type: str
+        default: arc-listener-metrics
+        description: Name of the Service that exposes the listener metrics.
+      github_runner_arc_listener_metrics_node_port:
+        type: int
+        default: 30880
+        description: Fixed node port on which the host serves the listener metrics.
+
+      # Scale sets and runner pods
+      github_runner_arc_min_runners:
+        type: int
+        default: 1
+        description: Number of idle runners the default scale set keeps ready.
+      github_runner_arc_max_runners:
+        type: int
+        default: 3
+        description: Largest number of runners in the default scale set.
+      github_runner_arc_dind_image:
+        type: str
+        default: docker:dind@sha256:2e5afaf0dca61bfd7da2939d4d446772b9fdcd2f9da0d18a4613d4a454dfb30c
+        description: Image of the privileged Docker daemon that runs beside each runner.
+      github_runner_arc_runner_image:
+        type: str
+        default: ghcr.io/actions/actions-runner:latest
+        description:
+          - Image of the runner container. It must contain C(/home/runner/run.sh).
+      github_runner_arc_runner_cpu_request:
+        type: str
+        default: "1"
+        description: CPU request of a runner container, unless its scale set has its own value.
+      github_runner_arc_runner_memory_request:
+        type: str
+        default: "3Gi"
+        description: Memory request of a runner container, unless its scale set has its own value.
+      github_runner_arc_runner_cpu_limit:
+        type: str
+        default: "2"
+        description: CPU limit of a runner container, unless its scale set has its own value.
+      github_runner_arc_runner_memory_limit:
+        type: str
+        default: "4Gi"
+        description: Memory limit of a runner container, unless its scale set has its own value.
+      github_runner_arc_scale_sets:
+        type: list
+        elements: dict
+        description:
+          - Scale sets to deploy. Each name and each release name must be unique.
+          - The default is one scale set built from the variables above.
+        options:
+          name:
+            type: str
+            required: true
+            description: Name of the scale set in GitHub.
+          release_name:
+            type: str
+            required: true
+            description: Helm release name of the scale set.
+          group:
+            type: str
+            required: true
+            description: Runner group the scale set registers in.
+          labels:
+            type: str
+            required: true
+            description: Comma-separated C(runs-on) labels.
+          min_runners:
+            type: int
+            required: true
+            description: Number of idle runners the scale set keeps ready.
+          max_runners:
+            type: int
+            required: true
+            description: Largest number of runners in the scale set.
+          cpu_request:
+            type: str
+            description: CPU request. Falls back to O(github_runner_arc_runner_cpu_request).
+          memory_request:
+            type: str
+            description: Memory request. Falls back to O(github_runner_arc_runner_memory_request).
+          cpu_limit:
+            type: str
+            description: CPU limit. Falls back to O(github_runner_arc_runner_cpu_limit).
+          memory_limit:
+            type: str
+            description: Memory limit. Falls back to O(github_runner_arc_runner_memory_limit).
+          work_volume:
+            type: dict
+            description: Kubernetes C(emptyDir) settings of the job work directory, such as C(sizeLimit).
+      github_runner_arc_dind_storage_path:
+        type: path
+        description:
+          - Directory reserved for Docker daemon storage, below O(github_runner_arc_data_dir).
+          - No task in this role reads it.
+
+      github_runner_arc_registry_mirror:
+        type: str
+        default: ""
+        description:
+          - Host and port of a Docker Hub mirror served over plain HTTP.
+          - k3s and the Docker daemon of each runner use it. Empty means no mirror.
+      github_runner_arc_pypi_index_url:
+        type: str
+        default: ""
+        description: URL of a PyPI mirror. Jobs see it as C(PIP_INDEX_URL). Empty means no mirror.
+
+      # GitHub credentials
+      github_runner_arc_app_secret_path:
+        type: str
+        default: apps/github-runner-arc
+        description:
+          - Secret store path that holds the GitHub App fields.
+          - No task in this role reads it.
+      github_runner_arc_token_env_file:
+        type: path
+        description:
+          - File on the host with an C(ACCESS_TOKEN=) line. Enterprise mode reads it.
+          - Defaults to C(arc-access-token.env) in the directory of O(github_runner_token_env_file).
+      github_runner_arc_app_id:
+        type: str
+        default: ""
+        no_log: true
+        description: GitHub App id. Organization mode needs it.
+      github_runner_arc_installation_id:
+        type: str
+        default: ""
+        no_log: true
+        description: GitHub App installation id. Organization mode needs it.
+      github_runner_arc_app_private_key:
+        type: str
+        default: ""
+        no_log: true
+        description: GitHub App private key. Organization mode needs it.
+
+      # Variables the role reads but does not define in its defaults
+      github_runner_org:
+        type: str
+        description: Organization of the systemd runner fleet. Used for O(github_runner_arc_org).
+      github_runner_group:
+        type: str
+        description: Runner group of the systemd runner fleet. Used for O(github_runner_arc_group).
+      github_runner_labels:
+        type: str
+        description: Labels of the systemd runner fleet. Used for O(github_runner_arc_labels).
+      github_runner_token_env_file:
+        type: path
+        description:
+          - Token file of the systemd runner fleet. Its directory also holds the ARC token file.
+          - The role uses C(/etc/github-runner/access-token.env) when this is not defined.
+      github_runner_apt_proxy_url:
+        type: str
+        description: URL of an apt cache. Jobs see it as C(APT_PROXY_URL). Empty means no cache.
+      github_runner_bao_addr:
+        type: str
+        description: Address of the secret store. Jobs see it as C(OPENBAO_ADDR).

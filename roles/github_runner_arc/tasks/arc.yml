@@ -117,9 +117,9 @@
               image: "{{ github_runner_arc_dind_image }}"
               args: >-
                 {{ ['dockerd', '--host=unix:///var/run/docker.sock', '--group=$(DOCKER_GROUP_GID)']
-                   + (['--registry-mirror=http://' ~ package_cache_registry,
-                       '--insecure-registry=' ~ package_cache_registry]
-                      if package_cache_registry | default('', true) else []) }}
+                   + (['--registry-mirror=http://' ~ github_runner_arc_registry_mirror,
+                       '--insecure-registry=' ~ github_runner_arc_registry_mirror]
+                      if github_runner_arc_registry_mirror | default('', true) else []) }}
               env:
                 - name: DOCKER_GROUP_GID
                   value: "123"
@@ -149,10 +149,10 @@
                 # The PyPI mirror for a job's pip, which ignores an empty value.
                 # PIP_QUIET keeps pip from printing the address into the job log.
                 - name: PIP_INDEX_URL
-                  value: "{{ package_cache_pypi_index_url | default('', true) }}"
+                  value: "{{ github_runner_arc_pypi_index_url | default('', true) }}"
                 - name: PIP_TRUSTED_HOST
                   value: >-
-                    {{ package_cache_pypi_index_url | default('', true)
+                    {{ github_runner_arc_pypi_index_url | default('', true)
                        | urlsplit('hostname') | default('', true) }}
                 - name: PIP_QUIET
                   value: "1"

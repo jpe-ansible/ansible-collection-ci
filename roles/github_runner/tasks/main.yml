@@ -24,17 +24,20 @@
       - github_runner_repair_slot | int <= github_runner_review_slots | int
       - github_runner_openbao_role_id | length > 0
       - github_runner_openbao_secret_id | length > 0
-      - github_runner_subdomain | length > 0
+      # A host name must follow the scheme and must not end in a dot.
+      - github_runner_bao_addr is match('^https?://[^/:]*[^/.:]([:/]|$)')
+      - github_runner_openbao_version | string | length > 0
+      - github_runner_enterprise_name | length > 0 or github_runner_token_path | length > 0
     fail_msg: >-
       The runner pool needs an organization or enterprise name and runner
       group. Enterprise scope needs github_runner_enterprise_token_path. It
       needs a replica count
       >= 0, a review-slot count between 0 and the replica count, a repair slot
-      between 0 and the review-slot count, and the github-runner AppRole secret-zero
-      (OPENBAO_APPROLE_GITHUB_RUNNER_ROLE_ID / _SECRET_ID) and
-      PROXMOX_SUBDOMAIN in the converge environment. An empty PROXMOX_SUBDOMAIN
-      is checked here rather than with `mandatory`, which cannot see it: an env
-      lookup yields an empty string, not Undefined.
+      between 0 and the review-slot count, the AppRole secret-zero in
+      github_runner_openbao_role_id and github_runner_openbao_secret_id, the
+      OpenBao URL with a complete host name in github_runner_bao_addr, and the
+      release to install in github_runner_openbao_version. Organization scope
+      needs github_runner_token_path.
 
 - name: Validate and select the optional review and extra-org runner pools
   ansible.builtin.include_tasks: pools.yml
@@ -152,7 +155,7 @@
 
 # Two bare-value files, not KEY=VALUE: role_id_file_path/secret_id_file_path
 # read the whole file as the value, so an env-file shape would authenticate as
-# the literal string "OPENBAO_APPROLE_...=..." and fail.
+# the literal string "KEY=VALUE" and fail.
 - name: Deploy the AppRole secret-zero
   ansible.builtin.copy:
     content: "{{ item.value }}"
@@ -296,11 +299,12 @@
 # bind mount.
 - name: Deploy the published inventory for the e2e suite
   ansible.builtin.copy:
-    content: "{{ tofu_data | to_nice_json }}\n"
+    content: "{{ github_runner_inventory_content | to_nice_json }}\n"
     dest: "{{ github_runner_inventory_file }}"
     owner: "{{ github_runner_container_uid }}"
     group: "{{ github_runner_container_gid }}"
     mode: "0400"
+  when: github_runner_inventory_content | length > 0
   no_log: true
   notify: Restart github runners
 
