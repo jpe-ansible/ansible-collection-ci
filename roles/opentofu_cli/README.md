@@ -30,9 +30,6 @@ environment at call time.
 
 See `defaults/main.yml` for the authoritative list.
 
-- `opentofu_cli_host` (string, default `iac-platform`) — inventory name of
-  the execution host. `playbooks/site.yml` gates the role on this so the CLI
-  does not land on every Docker VM.
 - `opentofu_cli_package_state` (string, default `present`) — passed through
   to `ansible.builtin.apt` for the `tofu` package. Use `latest` to track
   upstream releases.
