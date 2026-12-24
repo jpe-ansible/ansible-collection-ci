@@ -87,7 +87,7 @@ agent_sandbox_zcode_web_enabled: true
 agent_sandbox_zcode_web_image: >-
   {{ (lookup('env', 'AGENT_SANDBOX_ZCODE_WEB_IMAGE_REPOSITORY')
   | default('ghcr.io/example-org/example-image', true))
-  ~ '@sha256:565d964d8aa81536fbf0c7f8846401b5a54186cba54476889e478027e2d9e00b' }}
+  ~ '@sha256:2394cd440f917e3d3afb1bcab18cf8681bff0a473e2edb2cea717a949828e08d' }}
 agent_sandbox_zcode_web_container: agent-zcode-web
 # VM inventory IPs may be FQDNs; bind to this host's IPv4 fact.
 agent_sandbox_zcode_web_bind_address: "{{ ansible_facts['default_ipv4']['address'] }}"
@@ -104,16 +104,25 @@ agent_sandbox_zcode_web_pids_limit: 256
 # Optional host dispatcher from dryvist/nix-agent-sandbox. Share the single
 # literal image pin used by the authenticated ZCode Web service above.
 agent_sandbox_dispatch_image: "{{ agent_sandbox_zcode_web_image }}"
+# The launcher replaces service.name with the tool of each job.
+agent_sandbox_dispatch_otel_resource_attributes: >-
+  {{ ai_telemetry_labels
+     | combine({
+         'service.name': 'agent-sandbox',
+         'container.image.name': agent_sandbox_dispatch_image | regex_replace('(:[^/@]*)?(@.*)?$', ''),
+         'langfuse.trace.tags': 'coding',
+       })
+     | dryvist.homelab.otel_resource_attributes }}
 # Seconds allowed for the first pull of a new job image, which exceeds the
 # 240-second task_timeout; the profile read polls instead of blocking.
 agent_sandbox_dispatch_image_pull_timeout: 900
 # Seconds allowed for the bounded pre-pull of the compose images; a new tag can exceed the 240-second task_timeout.
 agent_sandbox_image_pull_timeout: 900
 # The CI resolver is fetched at this commit too: update agent_sandbox_ci_resolver_source_sha256 with it.
-agent_sandbox_dispatch_source_commit: eca099e0e063f526b423f908ee6cc7e1534a1ed4
+agent_sandbox_dispatch_source_commit: 3a07cad5bbbcdea3f14abd9a4068dcd318d3071c
 agent_sandbox_dispatch_sources:
-  - { name: agent-dispatch-result.sh, sha256: 6edd20a23a3091ef9117eb96d1b34f5900a0e45075a86a80fea978c69871edf5 }
-  - { name: agent-dispatch.sh, sha256: 5e73680f265691d361d261b2bb2f84b3f83c05e16055e06bfbe29a905b2261fe }
+  - { name: agent-dispatch-result.sh, sha256: 566908f92543f1a133d78787cbe570114c0c38c6184716d7fe98d70aa37cedb8 }
+  - { name: agent-dispatch.sh, sha256: 00e50a4bd47bbcf0ed60b6c657f7d67f7f039980b16986f486c2c84efe736a2d }
   - { name: dispatch-ssh.sh, sha256: 35845dd36597c39f07591eed95c4eea5a64530b13d9c55a45f0b0b416cabeb4e }
 agent_sandbox_dispatch_stage_prefix: "/tmp/agent-sandbox-{{ agent_sandbox_dispatch_source_commit[:8] }}-"
 agent_sandbox_dispatch_dispatcher: /usr/local/bin/agent-dispatch
@@ -154,7 +163,8 @@ agent_sandbox_dispatch_vikunja_project: 55
 agent_sandbox_dispatch_vikunja_url: "https://vikunja.{{ ingress_domain }}/api/v1"
 agent_sandbox_dispatch_zammad_url: "https://zammad.{{ ingress_domain }}/api/v1"
 # Repository owners the dispatcher refuses, as a comma-separated list; it fails closed when empty or malformed.
-agent_sandbox_dispatch_repo_denylist: JacobPEvans-personal
+# GitHub redirects the second login to the first, so both name the same repositories.
+agent_sandbox_dispatch_repo_denylist: JacobPEvans-OG,JacobPEvans-personal
 # Repository owners the dispatcher may act on: a JSON array of owner strings
 # from the converge environment. The role fails closed when it is empty.
 agent_sandbox_dispatch_repo_allowlist: >-
@@ -227,10 +237,10 @@ agent_sandbox_cribl_packs:
   - name: cc-edge-codex-io
     repo: jpe-cribl/cc-edge-codex-io
     # renovate: datasource=github-tags depName=jpe-cribl/cc-edge-codex-io
-    version: v0.1.8
+    version: v0.1.9
     pipeline: codex_sessions
   - name: cc-edge-gemini-antigravity-io
-    repo: JacobPEvans-personal/cc-edge-gemini-antigravity-io
+    repo: vct-cribl/cc-edge-gemini-antigravity-io
     version: v0.4.1
     pipeline: llm_normalize
     sha256: 27164d2afe6590cc36dac4c82f79809a5bdee6f6eed3f2aa205fbdd44e2b2fe6

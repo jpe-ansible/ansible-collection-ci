@@ -1,0 +1,312 @@
+---
+# =============================================================================
+# agent_sandbox — container-egress filter, compose pins and egress allowlist
+# =============================================================================
+# The nftables table is the backstop behind the internal docker network: if it
+# renders with an extra accept, or without its default drop, a container that
+# ignores its proxy settings reaches the internet and nothing else turns red.
+# The allowlist contains exact hosts plus the two documented Cursor suffixes;
+# every entry is asserted here, positive and negative.
+#
+# The published Web bind and ingress source are inventory-derived. No
+# container address or network subnet is hand-pinned here.
+#
+# Registered and set_fact values persist into the later plays of the same run
+# and outrank their task vars, so every name here carries the _as_ prefix.
+- name: Render and verify the agent_sandbox filter and allowlist
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars_files:
+    - "{{ playbook_dir }}/../../../roles/agent_sandbox/defaults/main/00-runtime.yml"
+    - "{{ playbook_dir }}/../../../roles/agent_sandbox/defaults/main/05-egress.yml"
+    - "{{ playbook_dir }}/../../../roles/agent_sandbox/defaults/main/05-package-cache.yml"
+    - "{{ playbook_dir }}/../../../roles/agent_sandbox/vars/main.yml"
+
+  vars:
+    ansible_become: false
+    _fixture_dir: "{{ render_tmp }}"
+    _template_dir: "{{ playbook_dir }}/../../../roles/agent_sandbox/templates"
+    _expected_web_image: >-
+      {{ '^' ~ (lookup('env', 'AGENT_SANDBOX_ZCODE_WEB_IMAGE_REPOSITORY')
+      | default('ghcr.io/example-org/example-image', true) | regex_escape)
+      ~ '@sha256:[0-9a-f]{64}$' }}
+    agent_sandbox_dispatch_bao_addr: https://openbao.example.invalid
+    ingress_domain: example.invalid
+  tasks:
+    - name: Set the test inventory-derived addresses and secret group id
+      ansible.builtin.set_fact:
+        agent_sandbox_zcode_web_bind_address: 192.0.2.20
+        agent_sandbox_zcode_web_secret_gid: 1901
+        agent_sandbox_zcode_web_ingress_source_ips:
+          - 192.0.2.10
+        agent_sandbox_cribl_s2s_port: 10300
+        agent_sandbox_dispatch_alert_url: https://ntfy.example.invalid
+        agent_sandbox_dispatch_alert_token: tk_RenderFixtureOnly987
+
+    - name: Use the fixture address for the log-hub endpoint
+      ansible.builtin.set_fact:
+        agent_sandbox_cribl_stream_address: "{{ agent_sandbox_zcode_web_bind_address }}"
+
+    - name: Render the ruleset, compose and allowlist
+      ansible.builtin.template:
+        src: "{{ _template_dir }}/{{ item.src }}"
+        dest: "{{ _fixture_dir }}/test_agent_sandbox_{{ item.dest }}"
+        mode: "0644"
+      loop:
+        - { src: agent-sandbox.nft.j2, dest: agent-sandbox.nft }
+        - { src: docker-compose.yml.j2, dest: docker-compose.yml }
+        - { src: allowed-domains.txt.j2, dest: allowed-domains.txt }
+        - { src: squid.conf.j2, dest: squid.conf }
+        - { src: cribl/inputs.yml.j2, dest: inputs.yml }
+
+    - name: Render the private refused-login alert environment fixture
+      ansible.builtin.template:
+        src: "{{ _template_dir }}/dispatcher-alert.env.j2"
+        dest: "{{ _fixture_dir }}/test_agent_sandbox_dispatcher-alert.env"
+        mode: "0600"
+
+    - name: Read the rendered files
+      ansible.builtin.slurp:
+        src: "{{ _fixture_dir }}/test_agent_sandbox_{{ item }}"
+      register: _as_rendered
+      loop:
+        - agent-sandbox.nft
+        - docker-compose.yml
+        - allowed-domains.txt
+        - dispatcher-alert.env
+        - squid.conf
+        - inputs.yml
+
+    - name: Decode the rendered files
+      ansible.builtin.set_fact:
+        _as_nft: "{{ _as_rendered.results[0].content | b64decode }}"
+        _as_compose: "{{ _as_rendered.results[1].content | b64decode }}"
+        _as_domains: "{{ _as_rendered.results[2].content | b64decode | split('\n')
+          | reject('match', '^[ ]*(#|$)') | map('trim') | list }}"
+        _as_dispatcher_alert_env: "{{ _as_rendered.results[3].content | b64decode }}"
+        _as_squid: "{{ _as_rendered.results[4].content | b64decode }}"
+        _as_inputs: "{{ _as_rendered.results[5].content | b64decode | from_yaml }}"
+
+    - name: Collect the rules that match the agent bridge
+      ansible.builtin.set_fact:
+        _as_rules: "{{ _as_nft | split('\n')
+          | select('search', '^[ ]*iifname \"' ~ agent_sandbox_bridge ~ '\" ')
+          | map('trim') | list }}"
+
+    - name: Assert container egress is default-drop except the proxy port
+      vars:
+        _as_accepts: "{{ _as_rules | select('search', ' accept$') | list }}"
+        _as_bridge: "{{ agent_sandbox_bridge }}"
+      ansible.builtin.assert:
+        that:
+          - "'chain DOCKER-USER {' in _as_nft"
+          - "'hook forward' in _as_nft"
+          # Exactly one allowance from the agent bridge: the proxy port, on
+          # the bridge itself.
+          - _as_accepts | length == 1
+          - >-
+            ('iifname "' ~ _as_bridge ~ '" oifname "' ~ _as_bridge ~ '" tcp dport '
+            ~ agent_sandbox_proxy_port ~ ' accept') in _as_accepts
+          # The last rule for the agent bridge is the unconditional drop.
+          - _as_rules | last is search('counter drop$')
+          # The default inbound drop still applies after the exact Web exception.
+          - _as_nft is search('oifname "' ~ _as_bridge ~ '" counter drop')
+          # Other container bridges may not forward at all.
+          - _as_nft is search('iifname "docker0" counter drop')
+          - >-
+            _as_nft is search('iifname "br-[*]" iifname != [{] "' ~ _as_bridge
+            ~ '", "' ~ agent_sandbox_egress_bridge ~ '" [}] counter drop')
+          - >-
+            _as_nft is search('iifname "' ~ agent_sandbox_egress_bridge
+            ~ '" tcp dport 443 accept')
+        fail_msg: >-
+          The container-egress ruleset must accept only the proxy and exact Web
+          ingress paths and drop all other bridge traffic. Rendered: {{ _as_nft }}
+
+    - name: Assert the ruleset has no catch-all allowance
+      ansible.builtin.assert:
+        that:
+          # Every accept names a port or the established-flow state.
+          - >-
+            _as_nft | split('\n') | select('search', ' accept$')
+            | reject('search', 'dport|ct state') | list | length == 0
+          - "'0.0.0.0/0' not in _as_nft"
+          - "'policy drop' not in _as_nft"
+          - "'flush ruleset' not in _as_nft"
+        fail_msg: >-
+          The container-egress ruleset must not carry a catch-all accept or
+          touch rules outside its own table.
+
+    - name: Assert only inventoried Traefik may reach the published Web service
+      vars:
+        _as_ingress_rules: "{{ _as_nft | split('\\n')
+          | select('search', 'oifname \"' ~ agent_sandbox_bridge ~ '\" ip saddr ')
+          | list }}"
+      ansible.builtin.assert:
+        that:
+          - _as_ingress_rules | length == agent_sandbox_zcode_web_ingress_source_ips | length
+          - >-
+            ('oifname "' ~ agent_sandbox_bridge ~ '" ip saddr ' ~ item ~ ' tcp dport '
+            ~ agent_sandbox_zcode_web_port ~ ' ct status dnat ct original proto-dst '
+            ~ agent_sandbox_zcode_web_host_port ~ ' accept') in _as_nft
+        fail_msg: >-
+          The published Web port must be reachable only from inventoried
+          Traefik addresses through Docker's expected DNAT mapping.
+      loop: "{{ agent_sandbox_zcode_web_ingress_source_ips }}"
+      loop_control:
+        label: "{{ item }}"
+
+    - name: Assert bridge names and all addresses come from inventory
+      vars:
+        _as_ipv4: '[0-9][0-9]?[0-9]?[.][0-9]+[.][0-9]+[.][0-9]+'
+      ansible.builtin.assert:
+        that:
+          - agent_sandbox_bridge | length <= 15
+          - agent_sandbox_egress_bridge | length <= 15
+          - agent_sandbox_bridge != agent_sandbox_egress_bridge
+          - "('com.docker.network.bridge.name: ' ~ agent_sandbox_bridge) in _as_compose"
+          - "('com.docker.network.bridge.name: ' ~ agent_sandbox_egress_bridge) in _as_compose"
+          - "'ipv4_address:' not in _as_compose"
+          - "'subnet:' not in _as_compose"
+          - >-
+            (_as_nft | regex_findall(_as_ipv4) | unique | sort)
+            == ((agent_sandbox_zcode_web_ingress_source_ips
+            + [agent_sandbox_cribl_stream_address]) | unique | sort)
+          - >-
+            ('"' ~ agent_sandbox_zcode_web_bind_address ~ ':'
+            ~ agent_sandbox_zcode_web_host_port ~ ':'
+            ~ agent_sandbox_zcode_web_port ~ '"') in _as_compose
+        fail_msg: >-
+          The compose network must pin the bridge names the ruleset keys off,
+          each name must fit an interface name, and every rendered IP must
+          originate in the runtime inventory.
+
+    - name: Assert the Web service is pinned and hardened
+      ansible.builtin.assert:
+        that:
+          - >-
+            agent_sandbox_zcode_web_image is match(_expected_web_image)
+          - "('image: ' ~ agent_sandbox_zcode_web_image) in _as_compose"
+          - "('container_name: ' ~ agent_sandbox_zcode_web_container) in _as_compose"
+          - "'restart: unless-stopped' in _as_compose"
+          - "'group_add:' in _as_compose"
+          - "'\"1901\"' in _as_compose"
+          - >-
+            ('user: "' ~ '1000:1000' ~ '"') in _as_compose
+          - "'read_only: true' in _as_compose"
+          - "'cap_drop: [ALL]' in _as_compose"
+          - "'no-new-privileges:true' in _as_compose"
+          - "('mem_limit: ' ~ agent_sandbox_zcode_web_memory_limit) in _as_compose"
+          - "('cpus: ' ~ agent_sandbox_zcode_web_cpus) in _as_compose"
+          - "('pids_limit: ' ~ agent_sandbox_zcode_web_pids_limit | string) in _as_compose"
+          - "('source: ' ~ agent_sandbox_zcode_web_env_file) in _as_compose"
+          - "'target: /run/agent-service.env' in _as_compose"
+          - "'target: /home/agent/.zcode' in _as_compose"
+          - "'target: /home/agent/work' in _as_compose"
+          - "'AGENT_WEB_TOKEN=' not in _as_compose"
+          - "'ZAI_SUBSCRIPTION_KEY=' not in _as_compose"
+        fail_msg: >-
+          ZCode Web must use the immutable image digest, non-root hardening,
+          persistent state mounts, and a read-only credential file mount.
+
+    - name: Assert the allow-list audit log is read-only and shipped to Stream
+      vars:
+        _as_allowlist_input: "{{ _as_inputs.inputs.in_agent_allowlist }}"
+      ansible.builtin.assert:
+        that:
+          - _as_allowlist_input.type == 'file'
+          - _as_allowlist_input.path == agent_sandbox_allowlist_log_dir
+          - _as_allowlist_input.filenames == ['*/allowed-domains.log']
+          - >-
+            _as_allowlist_input.connections == [{'output': 'cribl_stream_s2s'}]
+          - >-
+            (agent_sandbox_allowlist_log_dir ~ ':' ~ agent_sandbox_allowlist_log_dir
+            ~ ':ro') in _as_compose
+          - >-
+            _as_allowlist_input.metadata | selectattr('name', 'equalto', 'index')
+            | map(attribute='value') | first == "'llm'"
+          - >-
+            _as_allowlist_input.metadata | selectattr('name', 'equalto', 'sourcetype')
+            | map(attribute='value') | first == "'agent-sandbox:allowlist'"
+          - >-
+            _as_allowlist_input.metadata | selectattr('name', 'equalto', 'source')
+            | map(attribute='value') | first == "'allowed-domains.log'"
+        fail_msg: >-
+          The allow-list audit file must reach the generic Stream S2S output
+          with its LLM index and explicit source and sourcetype metadata.
+
+    - name: Assert the operator allowlist is outside the protected service directory
+      ansible.builtin.assert:
+        that:
+          - >-
+            agent_sandbox_operator_allowlist_dir is not search(
+            '^' ~ (agent_sandbox_zcode_web_env_file | dirname | regex_escape)
+            ~ '(/|$)')
+        fail_msg: >-
+          The operator allowlist directory must be outside the protected
+          service directory.
+
+    - name: Assert Squid reads both allowlists and keeps the operator file read-only
+      ansible.builtin.assert:
+        that:
+          - "'acl allowed_dst_static dstdomain \"/etc/squid/allowed-domains.txt\"' in _as_squid"
+          - >-
+            'acl allowed_dst_operator dstdomain
+            "/etc/agent-sandbox/allowed-domains.d/operator.txt"' in _as_squid
+          - >-
+            (agent_sandbox_operator_allowlist_dir ~
+            ':/etc/agent-sandbox/allowed-domains.d:ro') in _as_compose
+        fail_msg: Squid must read the static and operator lists from read-only mounts.
+
+    - name: Assert Squid denies the task-tracker hosts ahead of every allow rule
+      vars:
+        _as_denied_acl: >-
+          acl denied_dst dstdomain
+          {{ agent_sandbox_denied_domains
+          | map('regex_replace', '^', '.') | join(' ') }}
+        _as_squid_rules: "{{ _as_squid | split('\n') | map('trim') | select('search', '^http_access') | list }}"
+      ansible.builtin.assert:
+        that:
+          - _as_denied_acl in _as_squid
+          - "'http_access deny denied_dst' in _as_squid_rules"
+          # Ahead of the first allow rule, so both allowlist files lose.
+          - >-
+            _as_squid_rules.index('http_access deny denied_dst')
+            < _as_squid_rules.index(_as_squid_rules | select('search', '^http_access allow') | first)
+        fail_msg: >-
+          The denied task-tracker acl must render with leading-dot entries and
+          its deny rule must precede every allow rule. Rendered: {{ _as_squid }}
+
+    - name: Assert the refused-login alert environment carries the alert settings
+      ansible.builtin.assert:
+        that:
+          - "'AGENT_DISPATCH_NTFY_ALERT_URL=' ~ agent_sandbox_dispatch_alert_url in _as_dispatcher_alert_env"
+          - "'AGENT_DISPATCH_NTFY_ALERT_TOKEN=' ~ agent_sandbox_dispatch_alert_token in _as_dispatcher_alert_env"
+        fail_msg: >-
+          The dispatcher's refused-login alert settings render into their
+          root-only environment file.
+
+    # Exact-host entries plus the Cursor suffix entries required by its CLI.
+    - name: Assert the allowlist carries the Z.ai hosts and Cursor domains
+      ansible.builtin.assert:
+        that:
+          - agent_sandbox_egress_domains.cursorAgent == ['.cursor.sh', '.cursorapi.com']
+          - >-
+            _as_domains | select('search', '(^|[.])z[.]ai$') | sort | list ==
+            ['api.z.ai', 'cdn-zcode.z.ai', 'chat.z.ai', 'zcode.z.ai']
+          - _as_domains | select('match', '^[.]') | sort | list == ['.cursor.sh', '.cursorapi.com']
+          - _as_domains | select('search', 'aliyuncs|oss-|sentry|telemetry|analytics') | list | length == 0
+          - "'api.anthropic.com' in _as_domains"
+          - "'github.com' in _as_domains"
+          - "'cache.nixos.org' in _as_domains"
+          - agent_sandbox_router_host in _as_domains
+          - >-
+            _as_domains | select('search', 'openbao') | list ==
+            [agent_sandbox_dispatch_bao_addr | urlsplit('hostname')]
+        fail_msg: >-
+          The static allowlist must hold the Z.ai hosts, documented Cursor
+          suffixes, router endpoint, and configured OpenBao FQDN, without CDN
+          or telemetry hosts.
+          Rendered: {{ _as_domains }}

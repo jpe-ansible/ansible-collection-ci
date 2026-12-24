@@ -9,19 +9,23 @@ outputs:
     type: tcpjson
     host: {{ agent_sandbox_cribl_stream_host }}
     port: {{ agent_sandbox_cribl_ports.claude }}
-    pqEnabled: true
+    onBackpressure: queue
+    pqMaxSize: "2 GB"
   cribl_codex:
     type: tcpjson
     host: {{ agent_sandbox_cribl_stream_host }}
     port: {{ agent_sandbox_cribl_ports.codex }}
-    pqEnabled: true
+    onBackpressure: queue
+    pqMaxSize: "2 GB"
   cribl_agy:
     type: tcpjson
     host: {{ agent_sandbox_cribl_stream_host }}
     port: {{ agent_sandbox_cribl_ports.gemini }}
-    pqEnabled: true
+    onBackpressure: queue
+    pqMaxSize: "2 GB"
   cribl_stream_s2s:
     type: tcpjson
     host: {{ agent_sandbox_cribl_stream_host }}
     port: {{ agent_sandbox_cribl_s2s_port }}
-    pqEnabled: true
+    onBackpressure: queue
+    pqMaxSize: "2 GB"

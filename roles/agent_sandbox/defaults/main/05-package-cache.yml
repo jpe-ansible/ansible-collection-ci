@@ -1,8 +1,4 @@
 ---
 # Use the published devpi PyPI mirror when inventory provides one.
-agent_sandbox_pypi_cache_url: >-
-  {{ (tofu_data | default({})).get('cache_proxy_urls', {}).get('pypi_cache', [])
-     | first | default('', true) }}
-agent_sandbox_package_index_url: >-
-  {{ (agent_sandbox_pypi_cache_url | regex_replace('/+$', '') ~ '/root/pypi/+simple/')
-     if agent_sandbox_pypi_cache_url else '' }}
+agent_sandbox_pypi_cache_url: "{{ package_cache_pypi_url | default('', true) }}"
+agent_sandbox_package_index_url: "{{ package_cache_pypi_index_url | default('', true) }}"
