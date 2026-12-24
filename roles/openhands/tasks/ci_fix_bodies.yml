@@ -81,9 +81,9 @@
     # A '\n' inside the folded template above stays a literal backslash-n.
     _newline: "\n"
 
-# The Vikunja task automation: every event for one task continues one
-# conversation, keyed on the task id; the filter admits only tasks in the
-# configured project that carry the openhands label.
+# The Vikunja task automation: every dispatch comment starts its own run. The
+# filter admits only comments that the dispatcher's account begins with the
+# dispatch line, on tasks in the configured project that carry the openhands label.
 - name: Read the Vikunja task prompt from the pinned prompt catalog
   ansible.builtin.set_fact:
     _openhands_scheduled_prompts: >-
@@ -109,8 +109,10 @@
              'type': 'event',
              'source': openhands_vikunja_task_event_source,
              'on': openhands_vikunja_task_event,
-             'destination': 'continue_conversation',
-             'subject_key_expr': 'to_string(data.task.id)',
+             'destination': 'dispatch_run',
              'filter': 'data.task.project_id == `' ~ (openhands_vikunja_task_project_id | int) ~ '`'
-                       ~ " && contains(data.task.labels[].title || `[]`, 'openhands')"}}] }}
+                       ~ " && contains(data.task.labels[].title || `[]`, 'openhands')"
+                       ~ " && data.comment.author.username == '" ~ openhands_vikunja_task_dispatcher ~ "'"
+                       ~ " && (starts_with(data.comment.comment, 'openhands:dispatch ')"
+                       ~ " || starts_with(data.comment.comment, '<pre>openhands:dispatch '))"}}] }}
   when: openhands_vikunja_task_enabled | bool

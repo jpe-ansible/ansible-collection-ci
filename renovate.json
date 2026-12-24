@@ -2,5 +2,30 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "github>JacobPEvans/.github"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Track nix-ai release versions in role flake references while preserving each SHA pin.",
+      "managerFilePatterns": [
+        "/^roles/.+/defaults/main\\.ya?ml$/",
+        "/^roles/.+/defaults/main/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) currentValue=(?<currentValue>\\S+) extractVersion=(?<extractVersion>\\S+)\\n[ \\t]*[\\w.\\-]+:[ \\t]*\"[^\"\\n]*github:dryvist/nix-ai/(?<currentDigest>[0-9a-f]{40})\\b"
+      ]
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "The agent_guest residual-deny policy pin is bumped only by a reviewed merge: Renovate proposes the nix-ai digest update there but never automerges it.",
+      "matchFileNames": [
+        "roles/agent_guest/**"
+      ],
+      "matchDepNames": [
+        "dryvist/nix-ai"
+      ],
+      "automerge": false
+    }
   ]
 }

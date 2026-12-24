@@ -1,0 +1,141 @@
+---
+- name: Require an amd64 Debian guest
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'Debian'
+      - ansible_facts['architecture'] == 'x86_64'
+    quiet: true
+
+# The kernel takes effect at the next boot. This role never reboots the guest.
+- name: Install the backports kernel
+  ansible.builtin.include_role:
+    name: jacobpevans.platform.apt_pinned_package
+  vars:
+    apt_pinned_package_name: linux-image-amd64
+    apt_pinned_package_version: "{{ openshell_kernel_version }}"
+    apt_pinned_package_default_release: "{{ ansible_facts['distribution_release'] }}-backports"
+
+- name: Create the package directory
+  ansible.builtin.file:
+    path: "{{ openshell_deb_file | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Download the OpenShell package
+  ansible.builtin.get_url:
+    url: "{{ openshell_deb_url }}"
+    dest: "{{ openshell_deb_file }}"
+    checksum: "sha256:{{ openshell_deb_sha256 }}"
+    owner: root
+    group: root
+    mode: "0644"
+  register: openshell_package
+
+- name: Install the OpenShell package
+  ansible.builtin.apt:
+    deb: "{{ openshell_deb_file }}"
+    state: present
+  when: not (ansible_check_mode and openshell_package is changed)
+  notify: Restart the OpenShell gateway
+
+- name: Create the account that runs the gateway
+  ansible.builtin.user:
+    name: "{{ openshell_user }}"
+    home: "{{ openshell_home }}"
+    shell: /bin/bash
+    groups: docker
+    append: true
+    password_lock: true
+  register: openshell_account
+
+- name: Create the gateway's directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ openshell_user }}"
+    group: "{{ openshell_user }}"
+    mode: "0700"
+  loop:
+    - "{{ openshell_home }}/.config"
+    - "{{ openshell_home }}/.config/openshell"
+    - "{{ openshell_log_dir }}"
+  when: not (ansible_check_mode and openshell_account is changed)
+
+- name: Configure the gateway
+  ansible.builtin.template:
+    src: gateway.toml.j2
+    dest: "{{ openshell_home }}/.config/openshell/gateway.toml"
+    owner: "{{ openshell_user }}"
+    group: "{{ openshell_user }}"
+    mode: "0600"
+  when: not (ansible_check_mode and openshell_account is changed)
+  notify: Restart the OpenShell gateway
+
+- name: Turn off the gateway's usage reports
+  ansible.builtin.copy:
+    content: |
+      OPENSHELL_TELEMETRY_ENABLED=false
+    dest: "{{ openshell_home }}/.config/openshell/gateway.env"
+    owner: "{{ openshell_user }}"
+    group: "{{ openshell_user }}"
+    mode: "0600"
+  when: not (ansible_check_mode and openshell_account is changed)
+  notify: Restart the OpenShell gateway
+
+# Without lingering, systemd stops the account's services, and with them every
+# sandbox, as soon as nobody is logged in.
+- name: Keep the account's services running without a login
+  ansible.builtin.command:
+    cmd: "loginctl enable-linger {{ openshell_user }}"
+    creates: "/var/lib/systemd/linger/{{ openshell_user }}"
+  when: not ansible_check_mode
+
+- name: Start the gateway
+  when: not ansible_check_mode
+  become: true
+  become_user: "{{ openshell_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ openshell_account.uid }}"
+  block:
+    - name: Wait for the account's service manager
+      ansible.builtin.wait_for:
+        path: "/run/user/{{ openshell_account.uid }}/systemd/private"
+        timeout: 30
+
+    - name: Enable and start the gateway
+      ansible.builtin.systemd_service:
+        name: openshell-gateway
+        scope: user
+        enabled: true
+        state: started
+        daemon_reload: true
+
+- name: Apply a pending restart before the gateway is checked
+  ansible.builtin.meta: flush_handlers
+
+- name: Check the gateway
+  when: not ansible_check_mode
+  become: true
+  become_user: "{{ openshell_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ openshell_account.uid }}"
+  block:
+    - name: Register the gateway for the account's command line
+      ansible.builtin.command:
+        cmd: "openshell gateway add {{ openshell_gateway_url }} --local --name openshell"
+        creates: "{{ openshell_home }}/.config/openshell/gateways/openshell/metadata.json"
+      register: openshell_registration
+      retries: 12
+      delay: 5
+      until: openshell_registration.rc == 0
+
+    - name: Check that the gateway answers
+      ansible.builtin.command:
+        cmd: openshell status
+      changed_when: false
+      register: openshell_status
+      retries: 12
+      delay: 5
+      until: openshell_status.rc == 0

@@ -1,0 +1,31 @@
+---
+- name: Render and verify the OpenShell gateway configuration
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - "{{ playbook_dir }}/../../../roles/openshell/defaults/main.yml"
+  vars:
+    ansible_become: false
+    _fixture_dir: "{{ render_tmp }}"
+  tasks:
+    - name: Render the gateway configuration
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../../roles/openshell/templates/gateway.toml.j2"
+        dest: "{{ _fixture_dir }}/openshell-gateway.toml"
+        mode: "0644"
+
+    - name: Read the rendered gateway configuration
+      ansible.builtin.slurp:
+        src: "{{ _fixture_dir }}/openshell-gateway.toml"
+      register: _openshell_rendered
+
+    - name: Assert the gateway listens on loopback and the package is pinned
+      ansible.builtin.assert:
+        that:
+          - "'bind_address = \"127.0.0.1:17670\"' in (_openshell_rendered.content | b64decode)"
+          - "'compute_driver = \"docker\"' in (_openshell_rendered.content | b64decode)"
+          - >-
+            openshell_deb_url
+            == 'https://github.com/ai-openshell/openshell/releases/download/v0.1.12/openshell_0.1.12-1_amd64.deb'
+        fail_msg: The OpenShell gateway must stay on loopback, use Docker and install the pinned release.

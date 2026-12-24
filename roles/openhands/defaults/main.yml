@@ -67,12 +67,8 @@ openhands_services_venv: "{{ openhands_install_dir }}/services-py312"
 openhands_npm_cache_url: >-
   {{ (tofu_data | default({})).get('cache_proxy_urls', {}).get('npm_cache', [])
      | first | default('', true) }}
-openhands_pypi_cache_url: >-
-  {{ (tofu_data | default({})).get('cache_proxy_urls', {}).get('pypi_cache', [])
-     | first | default('', true) }}
-# The cache is devpi; its PyPI mirror serves the simple index under this path,
-# not at the server root.
-openhands_pypi_index_url: "{{ openhands_pypi_cache_url | regex_replace('/+$', '') }}/root/pypi/+simple/"
+openhands_pypi_cache_url: "{{ package_cache_pypi_url | default('', true) }}"
+openhands_pypi_index_url: "{{ package_cache_pypi_index_url | default('', true) }}"
 openhands_raw_cache_url: >-
   {{ (tofu_data | default({})).get('cache_proxy_urls', {}).get('raw_cache', [])
      | first | default('', true) }}
@@ -214,8 +210,10 @@ openhands_vikunja_task_webhook_secret_file: /etc/openhands/vikunja-task-webhook.
 openhands_vikunja_task_github_token_path: github-openhands/token/openhands-pilot
 openhands_vikunja_task_github_secret_file: /etc/openhands/vikunja-task-github-secret.json
 openhands_vikunja_task_project_id: 0
-# Vikunja adds labels after it creates a task, so only an update carries the openhands label.
-openhands_vikunja_task_event: task.updated
+# The dispatch comment holds the attempt ID the prompt needs, and only a comment event carries a comment.
+openhands_vikunja_task_event: task.comment.created
+# The tracker account whose dispatch comments start a run.
+openhands_vikunja_task_dispatcher: svc-agent-pepper
 # Repositories each run may change, handed to it as OPENHANDS_REPO_ALLOWLIST.
 openhands_vikunja_task_repo_allowlist: ""
 # The secret names the Vikunja task prompt reads; vikunja_task.yml stores one

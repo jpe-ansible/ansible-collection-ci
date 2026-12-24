@@ -1,0 +1,15 @@
+{{ ansible_managed | comment }}
+[openshell]
+version = 2
+
+[openshell.gateway]
+bind_address = "{{ openshell_gateway_url | urlsplit('netloc') }}"
+compute_driver = "docker"
+
+[openshell.gateway.ocsf_log]
+path = "{{ openshell_log_dir }}/gateway-ocsf.jsonl"
+
+[openshell.drivers.docker]
+image_pull_policy = "if_not_present"
+supervisor_network_mode = "host"
+allow_driver_config = true
