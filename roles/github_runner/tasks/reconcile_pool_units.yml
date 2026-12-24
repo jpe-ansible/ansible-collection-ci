@@ -38,8 +38,9 @@
   ansible.builtin.command:
     # One glob per kind, never a shared `github-runner-*@*`: that would also
     # match the heavy pool's units and stop them here.
+    # Only loaded units: a unit without its file cannot be stopped.
     cmd: >-
-      systemctl list-units --all --plain --no-legend
+      systemctl list-units --all --state=loaded --plain --no-legend
       "github-runner-review-*@*.service" "github-runner-general-*@*.service"
   changed_when: false
   register: github_runner_installed_pool_units
