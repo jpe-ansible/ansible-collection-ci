@@ -6,7 +6,14 @@
   },
   "http": {
     "address": "{{ zot_registry_bind_address }}",
-    "port": "{{ zot_registry_port }}"
+    "port": "{{ zot_registry_port }}",
+    "accessControl": {
+      "repositories": {
+        "**": {
+          "anonymousPolicy": ["read"]
+        }
+      }
+    }
   },
   "log": {
     "level": "{{ zot_registry_log_level }}"

@@ -18,7 +18,7 @@ Ansible collection for CI runners, agent sandboxes and build caches. Galaxy name
 | `jacobpevans.ci.devpi_server` | devpi server |
 | `jacobpevans.ci.verdaccio_cache` | verdaccio cache |
 | `jacobpevans.ci.raw_cache` | raw cache |
-| `jacobpevans.ci.zot_registry` | Deploy Zot OCI registry as a pull-through cache and private registry |
+| `jacobpevans.ci.zot_registry` | Deploy Zot OCI registry as a read-only pull-through cache |
 | `jacobpevans.ci.git_mirror` | git mirror |
 | `jacobpevans.ci.agent_guest` | Guest that runs one autonomous agent job at a time from a task queue |
 
