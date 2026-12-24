@@ -1,0 +1,99 @@
+---
+- name: Flush handlers so the proxy restarts before validation
+  ansible.builtin.meta: flush_handlers
+
+- name: Validate squid parses the deployed configuration
+  community.docker.docker_container_exec:
+    container: "{{ agent_sandbox_proxy_container }}"
+    command: squid -k parse
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Read the guest's time before the first probe
+  ansible.builtin.command:
+    cmd: date +%s
+  register: agent_sandbox_probe_start
+  changed_when: false
+
+# Functional probes from INSIDE the internal network — the same path agent
+# containers use. Allow = an origin HTTP status comes back through the CONNECT
+# tunnel ('000' means no tunnel); deny = curl fails on the proxy's refusal.
+- name: Probe an allowlisted domain through the proxy
+  ansible.builtin.command:
+    cmd: >-
+      docker run --rm --network {{ agent_sandbox_network }}
+      {{ agent_sandbox_probe_image }}
+      -sS -o /dev/null -w '%{http_code}' --max-time 20
+      -x http://{{ agent_sandbox_proxy_alias }}:{{ agent_sandbox_proxy_port }}
+      https://api.z.ai
+  register: agent_sandbox_allow_probe
+  changed_when: false
+  failed_when: agent_sandbox_allow_probe.rc != 0 or agent_sandbox_allow_probe.stdout == '000'
+
+- name: Probe the ZCode provider config download host through the proxy
+  ansible.builtin.command:
+    cmd: >-
+      docker run --rm --network {{ agent_sandbox_network }}
+      {{ agent_sandbox_probe_image }}
+      -sS -o /dev/null -w '%{http_code}' --max-time 20
+      -x http://{{ agent_sandbox_proxy_alias }}:{{ agent_sandbox_proxy_port }}
+      https://cdn-zcode.z.ai
+  register: agent_sandbox_zcode_config_probe
+  changed_when: false
+  failed_when: agent_sandbox_zcode_config_probe.rc != 0 or agent_sandbox_zcode_config_probe.stdout == '000'
+
+- name: Probe a non-allowlisted domain through the proxy (expect denial)
+  ansible.builtin.command:
+    cmd: >-
+      docker run --rm --network {{ agent_sandbox_network }}
+      {{ agent_sandbox_probe_image }}
+      -sS -o /dev/null -w '%{http_connect}' --max-time 20
+      -x http://{{ agent_sandbox_proxy_alias }}:{{ agent_sandbox_proxy_port }}
+      https://{{ item }}
+  loop: [example.com]
+  register: agent_sandbox_deny_probe
+  changed_when: false
+  failed_when: agent_sandbox_deny_probe.rc == 0 or agent_sandbox_deny_probe.stdout != '403'
+
+- name: Probe a Cursor service domain through the proxy
+  ansible.builtin.command:
+    cmd: >-
+      docker run --rm --network {{ agent_sandbox_network }}
+      {{ agent_sandbox_probe_image }}
+      -sS -o /dev/null -w '%{http_code}' --max-time 20
+      -x http://{{ agent_sandbox_proxy_alias }}:{{ agent_sandbox_proxy_port }}
+      https://cursor.sh
+  register: agent_sandbox_cursor_probe
+  changed_when: false
+  failed_when: agent_sandbox_cursor_probe.rc != 0 or agent_sandbox_cursor_probe.stdout == '000'
+
+# Running jobs write to the same log, so the evidence is every line for a probed
+# host since the first probe. Field 1 is the time, field 7 the requested host.
+- name: Read squid access evidence for the egress probes
+  community.docker.docker_container_exec:
+    container: "{{ agent_sandbox_proxy_container }}"
+    argv:
+      - awk
+      - -v
+      - start={{ agent_sandbox_probe_start.stdout }}
+      - $1 >= start && $7 ~ /^(api[.]z[.]ai|cdn-zcode[.]z[.]ai|cursor[.]sh|example[.]com):443$/
+      - /var/log/squid/access.log
+  register: agent_sandbox_access_log
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Assert squid allowed the model and config endpoints and denied the unrelated domain
+  ansible.builtin.assert:
+    that:
+      - agent_sandbox_access_log.stdout is search('TCP_TUNNEL/200.*CONNECT api.z.ai:443')
+      - agent_sandbox_access_log.stdout is search('TCP_TUNNEL/200.*CONNECT cursor[.]sh:443')
+      - agent_sandbox_access_log.stdout is search('TCP_TUNNEL/200.*CONNECT cdn-zcode[.]z[.]ai:443')
+      - agent_sandbox_access_log.stdout is search('TCP_DENIED/403.*CONNECT example.com:443')
+  when: not ansible_check_mode
+
+- name: Record proxy probe evidence
+  ansible.builtin.debug:
+    msg:
+      origin_http_status: "{{ agent_sandbox_allow_probe.stdout }}"
+      squid_access: "{{ agent_sandbox_access_log.stdout_lines }}"
+  when: not ansible_check_mode
