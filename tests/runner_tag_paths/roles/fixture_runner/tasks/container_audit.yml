@@ -1,0 +1,4 @@
+---
+- name: Mark the audit
+  ansible.builtin.debug:
+    msg: "MARKER:AUDIT_RAN"
