@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.10.0...v0.10.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **verdaccio_cache:** render the architecture without gathered facts ([#63](https://github.com/jpe-ansible/ansible-collection-ci/issues/63)) ([70cf421](https://github.com/jpe-ansible/ansible-collection-ci/commit/70cf421c25bf80b4b1db0d692eaecb811faec1dd))
+
 ## [0.10.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.9.0...v0.10.0) (2026-12-24)
 
 
