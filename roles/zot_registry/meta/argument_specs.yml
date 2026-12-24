@@ -1,0 +1,64 @@
+---
+argument_specs:
+  main:
+    short_description: OCI-native container registry that also caches the public registries
+    options:
+      zot_registry_version:
+        type: str
+        default: "v2.1.24"
+        description: Pinned project-zot/zot release to install.
+      zot_registry_port:
+        type: int
+        default: 5000
+        description: Port that the registry HTTP server listens on.
+      zot_registry_bind_address:
+        type: str
+        default: "0.0.0.0"
+        description: Address that the registry HTTP server binds to.
+      zot_registry_install_dir:
+        type: str
+        default: /usr/local/bin
+        description: Directory that holds the zot binary.
+      zot_registry_storage_dir:
+        type: str
+        default: /opt/zot/storage
+        description: Directory where the registry stores images and blobs.
+      zot_registry_config_dir:
+        type: str
+        default: /etc/zot
+        description: Directory that holds the registry configuration file.
+      zot_registry_user:
+        type: str
+        default: zot
+        description: System user that runs the registry service.
+      zot_registry_group:
+        type: str
+        default: zot
+        description: System group of the registry service user.
+      zot_registry_binary_name:
+        type: str
+        default: zot-linux-amd64
+        description: Name of the GitHub release asset that holds the zot binary.
+      zot_registry_binary_url:
+        type: str
+        description: URL of the zot binary release asset.
+      zot_registry_checksums_url:
+        type: str
+        description: URL of the checksum file that validates the zot binary.
+      zot_registry_log_level:
+        type: str
+        default: info
+        description: Log level that the registry writes.
+      zot_registry_upstream_registries:
+        type: list
+        elements: dict
+        description: Registries that the pull-through cache fetches images from on demand.
+        options:
+          name:
+            type: str
+            required: true
+            description: Name of the upstream registry.
+          url:
+            type: str
+            required: true
+            description: URL of the upstream registry.

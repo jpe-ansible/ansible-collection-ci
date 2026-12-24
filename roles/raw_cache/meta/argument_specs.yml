@@ -1,0 +1,38 @@
+---
+argument_specs:
+  main:
+    short_description: Nginx cache for configured HTTPS download origins
+    options:
+      raw_cache_port:
+        type: int
+        default: 8080
+        description: Port that the cache listens on.
+      raw_cache_bind_address:
+        type: str
+        default: "0.0.0.0"
+        description: Address that the cache binds to.
+      raw_cache_cache_dir:
+        type: str
+        default: /var/cache/raw-cache
+        description: Directory that holds the bounded proxy cache.
+      raw_cache_cache_max_size:
+        type: str
+        default: 20g
+        description: Size ceiling of the proxy cache.
+      raw_cache_resolvers:
+        type: list
+        elements: str
+        description: DNS servers that the cache resolves redirect targets with.
+      raw_cache_upstreams:
+        type: list
+        elements: dict
+        description: Named HTTPS origins that the cache serves.
+        options:
+          name:
+            type: str
+            required: true
+            description: Name of the origin in the request path.
+          upstream:
+            type: str
+            required: true
+            description: HTTPS URL that the origin proxies to.

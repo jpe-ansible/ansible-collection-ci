@@ -1,0 +1,33 @@
+---
+argument_specs:
+  main:
+    short_description: devpi-server PyPI mirror with on-demand upstream caching
+    options:
+      devpi_server_version:
+        type: str
+        default: "6.21.0"
+        description: devpi-server release that the mirror installs.
+      devpi_server_port:
+        type: int
+        default: 3141
+        description: Port that the server listens on.
+      devpi_server_bind_address:
+        type: str
+        default: "0.0.0.0"
+        description: Address that the server binds to.
+      devpi_server_venv:
+        type: str
+        default: /opt/devpi-server
+        description: Virtual environment that holds the devpi-server release.
+      devpi_server_data_dir:
+        type: str
+        default: /var/lib/devpi-server
+        description: Directory that holds the persistent mirror and index data.
+      devpi_server_service_user:
+        type: str
+        default: devpi
+        description: System user that runs the server.
+      devpi_server_service_group:
+        type: str
+        default: devpi
+        description: System group of the server user.
