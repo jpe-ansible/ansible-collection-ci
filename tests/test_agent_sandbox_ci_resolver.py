@@ -1,4 +1,6 @@
 from pathlib import Path
+import subprocess
+import tempfile
 import unittest
 
 import yaml
@@ -6,10 +8,50 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 ROLE = ROOT / "roles" / "agent_sandbox"
+WORKBOOK_UNIT = ROLE / "templates" / "ci-resolver-workbook.service.j2"
+GIT_COMMAND_PREFIX = "ExecStart=/usr/bin/git -C {{ agent_sandbox_ci_resolver_checkout_dir }} "
 
 
 def _task(tasks, name):
     return next(task for task in tasks if task.get("name") == name)
+
+
+def _workbook_refresh_arguments():
+    """The git arguments of every refresh command in the workbook unit."""
+    unit = WORKBOOK_UNIT.read_text()
+    return [
+        line.removeprefix(GIT_COMMAND_PREFIX).split()
+        for line in unit.splitlines()
+        if line.startswith(GIT_COMMAND_PREFIX)
+    ]
+
+
+def _git(repository, *arguments, check=False):
+    """Runs git in a repository and returns the completed process."""
+    return subprocess.run(
+        ["git", "-C", str(repository), *arguments],
+        capture_output=True,
+        text=True,
+        check=check,
+    )
+
+
+def _commit(repository, message):
+    """Stages every change, then commits it with an identity that ignores the machine's git settings."""
+    _git(repository, "add", "--all", check=True)
+    return _git(
+        repository,
+        "-c",
+        "user.name=CI Resolver Fixture",
+        "-c",
+        "user.email=ci-resolver@example.invalid",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "--message",
+        message,
+        check=True,
+    )
 
 
 class AgentSandboxCiResolverContract(unittest.TestCase):
@@ -31,7 +73,7 @@ class AgentSandboxCiResolverContract(unittest.TestCase):
         self.assertNotIn("agent_sandbox_ci_resolver_repos", inventory)
         self.assertEqual(self.defaults["agent_sandbox_ci_resolver_max_attempts"], 3)
         self.assertNotIn("agent_sandbox_ci_resolver_max_attempts", inventory)
-        self.assertEqual(self.defaults["agent_sandbox_ci_resolver_model_tiers"], "t2,t3")
+        self.assertEqual(self.defaults["agent_sandbox_ci_resolver_model_tiers"], "t2")
 
     def test_ci_resolver_repos_are_environment_driven_and_non_empty(self):
         default = self.defaults["agent_sandbox_ci_resolver_repos"]
@@ -86,6 +128,35 @@ class AgentSandboxCiResolverContract(unittest.TestCase):
             "--publish {{ agent_sandbox_ci_resolver_workbook_repository }}",
             learn_service,
         )
+
+    def test_workbook_refresh_moves_a_shallow_checkout_to_the_newest_commit(self):
+        commands = _workbook_refresh_arguments()
+        self.assertEqual(len(commands), 2)
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            source = Path(temp_dir) / "workbook"
+            clone = Path(temp_dir) / "checkout"
+            source.mkdir()
+            _git(source, "init", "--quiet", "-b", "main")
+            (source / "a.md").write_text("one")
+            _commit(source, "the first workbook entry")
+            subprocess.run(
+                ["git", "clone", "--quiet", "--depth", "1", f"file://{source}", str(clone)],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            (clone / "learned.md").write_text("learned while detached")
+            (source / "a.md").write_text("two")
+            (source / "learned.md").write_text("from main")
+            _commit(source, "the newest workbook entry")
+
+            for arguments in commands:
+                with self.subTest(command=" ".join(arguments)):
+                    result = _git(clone, *arguments)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual((clone / "a.md").read_text(), "two")
+            self.assertEqual((clone / "learned.md").read_text(), "from main")
 
     def test_ci_resolver_is_off_by_default_and_pinned(self):
         self.assertIs(self.defaults["agent_sandbox_ci_resolver_enabled"], False)

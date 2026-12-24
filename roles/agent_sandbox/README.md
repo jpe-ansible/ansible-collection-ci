@@ -264,5 +264,6 @@ shadow mode.
 | `agent_sandbox_ci_resolver_repos` | Lists failed-run repositories from AGENT_SANDBOX_CI_RESOLVER_REPOS, a JSON array of owner/name strings. |
 | `agent_sandbox_ci_resolver_workbook_repository` | Names the workbook repository (owner/name), read from the environment. |
 | `agent_sandbox_ci_resolver_max_attempts` | Limits attempts to resolve each failure. |
+| `agent_sandbox_ci_resolver_model_tiers` | Lists the model stages in order: `t2` is the local model (default), `t2,t3` adds a hosted one. |
 | `agent_sandbox_ci_resolver_vikunja_project` | Selects the Vikunja project that receives resolver results. |
 | `agent_sandbox_ci_resolver_zammad_group` | Selects the Zammad group that receives resolver reports. |
