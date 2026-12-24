@@ -13,16 +13,12 @@ HTTP headers; clone URLs and repository configuration remain credential-free.
 
 ## Requirements
 
-- Debian-based LXC with systemd.
+- Debian-based host with systemd.
 - A read-only OpenBao AppRole for the sync agent, with access to the configured GitHub installation-token permission sets.
-- OpenBao Apps leaf `secret/apps/git-mirror`, field `all_password`, for the protected HTTP basic-auth account.
+- A password for the protected HTTP basic-auth account.
 - Reverse-proxy routes that publish the two listeners separately, with /all limited to trusted client networks.
 
-## Installation
-
-The git-mirror inventory tag selects the guest.
-playbooks/site/01-baseline-infra.yml installs this role and derives its
-reverse-proxy source addresses from published inventory.
+## Repository owners
 
 The GitHub installation must expose only the approved repository owners. The
 role also filters API results against its owner list and keeps private
@@ -32,10 +28,14 @@ repositories only for the configured accounts.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| git_mirror_installations | Three fixed owner/token-path pairs | OpenBao read-only token mint paths and private repository policy. |
+| git_mirror_bao_addr | Empty | Required URL of the OpenBao server. |
+| git_mirror_bao_version | Empty | Required OpenBao release for the client package. |
+| git_mirror_bao_role_id, git_mirror_bao_secret_id | Empty | Required AppRole pair of the sync agent. |
+| git_mirror_installations | [] | Required list of `owner`, `token_path` and `private_for_all`. |
+| git_mirror_probe_repository | Empty | Public repository, as owner/name, to fetch from both trees after the sync. |
 | git_mirror_all_username | mirror | Basic-auth username for /all. |
-| git_mirror_all_password | Empty | Required generated value from `secret/apps/git-mirror` field `all_password`. |
-| git_mirror_proxy_sources | [] | Reverse-proxy listener addresses allowed through UFW. |
+| git_mirror_all_password | Empty | Required password for /all. |
+| git_mirror_proxy_sources | [] | Required reverse-proxy listener addresses allowed through UFW. |
 | git_mirror_public_port | 8080 | Backend port for /public. |
 | git_mirror_all_port | 8081 | Backend port for authenticated /all. |
 | git_mirror_sync_interval | 5m | Systemd refresh cadence. |
@@ -48,6 +48,26 @@ wrapper exports git_mirror_sync_success and
 git_mirror_sync_last_success_timestamp_seconds through the node_exporter
 textfile collector.
 
-The initial converge performs a sync and checks the public and authenticated
-repository endpoints. The recurring timer records failures in the metrics file
+The initial converge performs a sync. With `git_mirror_probe_repository` set, it also
+fetches that repository from both trees. The recurring timer records failures in the metrics file
 and preserves the last successful timestamp.
+
+## Example
+
+```yaml
+- hosts: git_mirror
+  become: true
+  roles:
+    - role: jacobpevans.ci.git_mirror
+      vars:
+        git_mirror_bao_addr: https://openbao.example.test
+        git_mirror_bao_version: 2.7.3
+        git_mirror_bao_role_id: "{{ vaulted_role_id }}"
+        git_mirror_bao_secret_id: "{{ vaulted_secret_id }}"
+        git_mirror_all_password: "{{ vaulted_password }}"
+        git_mirror_proxy_sources: [192.0.2.10]
+        git_mirror_installations:
+          - owner: example-org
+            token_path: github/token/example-org
+            private_for_all: false
+```

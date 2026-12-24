@@ -1,0 +1,84 @@
+"""Guard the read-only Git mirror's input, access and refresh contracts."""
+
+from pathlib import Path
+import re
+
+from jinja2 import Environment
+import pytest
+import yaml
+
+
+ROLE = Path(__file__).resolve().parents[1] / "roles/git_mirror"
+TASKS = yaml.safe_load((ROLE / "tasks/main.yml").read_text())
+VALID = {
+    "git_mirror_bao_role_id": "role",
+    "git_mirror_bao_secret_id": "sample",
+    "git_mirror_bao_addr": "https://openbao.example.test",
+    "git_mirror_bao_version": "1.2.3",
+    "git_mirror_all_password": "sample",
+    "git_mirror_proxy_sources": ["192.0.2.1"],
+    "git_mirror_public_port": 8080,
+    "git_mirror_all_port": 8081,
+    "git_mirror_installations": [
+        {"owner": "example-org", "token_path": "github/token/example", "private_for_all": True}
+    ],
+}
+
+
+def _task(name):
+    return next(task for task in TASKS if task["name"] == name)
+
+
+def _accepts(**changes):
+    environment = Environment()
+    environment.tests["match"] = lambda value, pattern: re.match(pattern, value) is not None
+    conditions = _task("Validate mirror configuration")["ansible.builtin.assert"]["that"]
+    return all(environment.compile_expression(item)(**{**VALID, **changes}) for item in conditions)
+
+
+def test_valid_inputs_pass():
+    assert _accepts()
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"git_mirror_installations": []},
+        {"git_mirror_bao_addr": ""},
+        {"git_mirror_bao_version": ""},
+        {"git_mirror_proxy_sources": []},
+        {"git_mirror_all_port": 8080},
+        {"git_mirror_installations": [{"owner": 'a"; x', "token_path": "p", "private_for_all": True}]},
+        {"git_mirror_installations": [{"owner": "a", "token_path": "p $(x)", "private_for_all": True}]},
+        {"git_mirror_installations": [{"owner": "a", "token_path": "p"}]},
+    ],
+)
+def test_incomplete_or_unsafe_inputs_stop_the_role(changes):
+    assert not _accepts(**changes)
+
+
+def test_sync_keeps_tokens_out_of_git_remotes():
+    script = (ROLE / "templates/git-mirror-sync.sh.j2").read_text()
+    assert 'git clone --mirror "https://github.com/$full_name.git"' in script
+    assert "https://$installation_token@github.com" not in script
+    assert "GIT_CONFIG_VALUE_0" in script
+
+
+def test_only_the_all_tree_asks_for_a_login():
+    _, public_vhost, all_vhost = (ROLE / "templates/git-mirror.conf.j2").read_text().split("<VirtualHost")
+    assert "git_mirror_public_port" in public_vhost
+    assert "AuthType Basic" not in public_vhost
+    assert "git_mirror_all_port" in all_vhost
+    assert "AuthType Basic" in all_vhost
+    assert '<LocationMatch "^{{ git_mirror_all_path }}(/|$)">' in all_vhost
+
+
+def test_credential_files_are_not_world_readable_and_pushes_are_off():
+    approle = next(
+        item for item in _task("Create Git mirror directories")["loop"] if "approle" in item["path"]
+    )
+    assert (approle["group"], approle["mode"]) == ("{{ git_mirror_group }}", "0750")
+    htpasswd = _task("Generate the protected tree htpasswd entry")["community.general.htpasswd"]
+    assert (htpasswd["group"], htpasswd["mode"]) == ("www-data", "0640")
+    receivepack = _task("Disable Git receive-pack for all mirror repositories")["community.general.git_config"]
+    assert (receivepack["name"], receivepack["value"]) == ("http.receivepack", "false")
