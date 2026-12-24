@@ -14,7 +14,7 @@ verdaccio_cache_storage_dir: /var/lib/verdaccio/storage
 verdaccio_cache_htpasswd_file: /var/lib/verdaccio/htpasswd
 verdaccio_cache_config_file: /etc/verdaccio/config.yaml
 verdaccio_cache_node_arch: >-
-  {{ {'x86_64': 'x64', 'aarch64': 'arm64'}[ansible_architecture] }}
+  {{ {'x86_64': 'x64', 'aarch64': 'arm64'}[ansible_facts['architecture'] | default('x86_64')] }}
 verdaccio_cache_node_sha256: >-
   {{ {'x64': '1805bcd35e6815559bd2eb97db438d3fdb0eb3a5e6a977b7c1badca76337e9ce',
       'arm64': '6287aa46b6c375d816e63ae66d024fbbfd70404825aabdfdf898a970871d2f4b'}[verdaccio_cache_node_arch] }}
