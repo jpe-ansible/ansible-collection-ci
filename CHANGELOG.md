@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.3.0...v0.4.0) (2026-12-24)
+
+
+### Features
+
+* **agent_guest:** take over the role from ansible-proxmox-ai ([#23](https://github.com/jpe-ansible/ansible-collection-ci/issues/23)) ([f6c9cf4](https://github.com/jpe-ansible/ansible-collection-ci/commit/f6c9cf432b0ce5106829320be2937919c09c85c6))
+* **openhands:** bring the role level with ansible-proxmox-apps ([#24](https://github.com/jpe-ansible/ansible-collection-ci/issues/24)) ([96fad32](https://github.com/jpe-ansible/ansible-collection-ci/commit/96fad32026507aa89cb932ea3777f730d22fcd9e))
+* **openshell:** take over the role from ansible-proxmox-apps ([#22](https://github.com/jpe-ansible/ansible-collection-ci/issues/22)) ([c72bf17](https://github.com/jpe-ansible/ansible-collection-ci/commit/c72bf17b4d31ae7b5549e1eb30a9062a262b9bd2))
+
 ## [0.3.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.2.1...v0.3.0) (2026-12-23)
 
 
