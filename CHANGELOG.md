@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.5.0...v0.5.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **github_runner_arc:** install k3s as root in every inventory ([#32](https://github.com/jpe-ansible/ansible-collection-ci/issues/32)) ([ab430d3](https://github.com/jpe-ansible/ansible-collection-ci/commit/ab430d36211b465c8aaee1e334a691ab7756b51d))
+
 ## [0.5.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.4.0...v0.5.0) (2026-12-24)
 
 
