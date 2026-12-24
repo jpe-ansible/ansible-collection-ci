@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.5.2...v0.6.0) (2026-12-24)
+
+
+### Features
+
+* **agent:** qwen-code-local run j-a1792b3a946a4c5c ([3b2fc33](https://github.com/jpe-ansible/ansible-collection-ci/commit/3b2fc33adf194f515d1d954abefe253b6e7323b2))
+
+
+### Bug Fixes
+
+* **github_runner:** stop only pool units that have a unit file ([#38](https://github.com/jpe-ansible/ansible-collection-ci/issues/38)) ([3b2fc33](https://github.com/jpe-ansible/ansible-collection-ci/commit/3b2fc33adf194f515d1d954abefe253b6e7323b2))
+
 ## [0.5.2](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.5.1...v0.5.2) (2026-12-24)
 
 
