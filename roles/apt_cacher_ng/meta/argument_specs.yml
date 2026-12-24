@@ -1,0 +1,81 @@
+---
+argument_specs:
+  main:
+    short_description: Apt-caching proxy for Debian and Ubuntu package repositories
+    options:
+      apt_cacher_ng_port:
+        type: int
+        default: 3142
+        description: Port that the proxy listens on.
+      apt_cacher_ng_cache_dir:
+        type: str
+        default: /var/cache/apt-cacher-ng
+        description: Directory that holds the package cache.
+      apt_cacher_ng_log_dir:
+        type: str
+        default: /var/log/apt-cacher-ng
+        description: Directory that holds the proxy logs.
+      apt_cacher_ng_restart_sec:
+        type: int
+        default: 5
+        description: Seconds that systemd waits before restarting the proxy after a crash.
+      apt_cacher_ng_expiry_threshold:
+        type: int
+        default: 4
+        description: Age above which cached files expire and are revalidated.
+      apt_cacher_ng_bind_address:
+        type: str
+        default: "0.0.0.0"
+        description: Address that the proxy binds to.
+      apt_cacher_ng_dns_only_hosts:
+        type: list
+        elements: str
+        description: Upstream hosts that the proxy reaches through DNS only.
+      apt_cacher_ng_passthrough_enabled:
+        type: bool
+        default: false
+        description: Enables the extra passthrough pattern for uncacheable HTTPS repositories.
+      apt_cacher_ng_passthrough_pattern:
+        type: str
+        default: '(^|\.)(registry-1\.docker\.io|gcr\.io|quay\.io):443$'
+        description: Regular expression for CONNECT targets that the proxy tunnels verbatim.
+      apt_cacher_ng_admin_enabled:
+        type: bool
+        default: false
+        description: Enables the admin web interface.
+      apt_cacher_ng_report_page:
+        type: str
+        default: acng-report.html
+        description: Page name that serves the admin report.
+      apt_cacher_ng_debian_mirrors:
+        type: list
+        elements: str
+        description: Debian mirrors whose packages the proxy caches.
+      apt_cacher_ng_debian_security_mirrors:
+        type: list
+        elements: str
+        description: Debian security mirrors whose packages the proxy caches.
+      apt_cacher_ng_ubuntu_mirrors:
+        type: list
+        elements: str
+        description: Ubuntu mirrors whose packages the proxy caches.
+      apt_cacher_ng_ubuntu_security_mirrors:
+        type: list
+        elements: str
+        description: Ubuntu security mirrors whose packages the proxy caches.
+      apt_cacher_ng_passthrough_hosts:
+        type: list
+        elements: str
+        description: HTTPS-only repository hostnames that the proxy tunnels instead of caching.
+      apt_cacher_ng_verbose_log:
+        type: int
+        default: 1
+        description: Verbosity level that the proxy writes to its log.
+      apt_cacher_ng_debug_log:
+        type: int
+        default: 0
+        description: Debug detail level that the proxy writes to its log.
+      apt_cacher_ng_firewall_enabled:
+        type: bool
+        default: false
+        description: Opens the proxy port in the UFW firewall.
