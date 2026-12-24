@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.9.0...v0.10.0) (2026-12-24)
+
+
+### Features
+
+* **git_mirror:** take every site value from the deployment ([#59](https://github.com/jpe-ansible/ansible-collection-ci/issues/59)) ([cc6f133](https://github.com/jpe-ansible/ansible-collection-ci/commit/cc6f1336fc4201362c7c0887cd315ed0d0cdd4e1))
+
 ## [0.9.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.8.0...v0.9.0) (2026-12-24)
 
 
