@@ -74,7 +74,8 @@ class LoopVikunja:
 
     LABELS = (
         "openhands", "openhands:ready", "dev-job", "dev-job:planned", "dev-job:validated", "dev-job:blocked", "review",
-        "coding:no", "check:stale", "from:untrusted", "check:priority",
+        "coding:no", "check:stale", "from:untrusted", "check:priority", "needs:info", "gpu:yes", "gpu:no",
+        "size:small", "size:medium", "size:large", "check:duplicate",
     )
 
     def __init__(self, *tasks):
@@ -104,12 +105,13 @@ class LoopVikunja:
         return [comment["comment"] for comment in self.comments[id]]
 
     def matches(self, task, text):
-        wanted = {int(number) for number in re.search(r"labels in ([\d, ]+)", text)[1].split(",")}
+        listed = re.search(r"labels in ([\d, ]+)", text)
+        wanted = {int(number) for number in listed[1].split(",")} if listed else set()
         project = re.search(r"project = (\d+)", text)
         return (
             not ("done = false" in text and task["done"])
             and not (project and task["project_id"] != int(project[1]))
-            and bool(wanted & {label["id"] for label in task["labels"]})
+            and (not wanted or bool(wanted & {label["id"] for label in task["labels"]}))
         )
 
     def __call__(self, path, body=None, method=None):
@@ -122,6 +124,8 @@ class LoopVikunja:
             return [self.label(title) for title in self.ids if query["s"] in title]
         if parts == ["tasks"]:
             return copy.deepcopy([task for task in self.tasks.values() if self.matches(task, query["filter"])])
+        if parts[0] == "projects":
+            return {"id": int(parts[1]), "title": "Lab"}
         task = self.tasks[int(parts[1])]
         if parts[2:] == ["comments"]:
             if method != "PUT":

@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
 
-from hatchet_work_loop_support import LoopVikunja, loop, utc, work_loop  # noqa: F401
+from hatchet_work_loop_support import FakeContext, FakeModel, LoopVikunja, loop, utc, work_loop  # noqa: F401
 
 SETTING_PLACEHOLDERS = ["{openhands_project}", "{repo_allowlist}", "{audit_task}", "{max_runs}"]
 DONE = "openhands:done https://github.com/o/r/pull/{0} task={0} attempt=a repo=o/r head=abc reason=ok"
@@ -168,6 +170,49 @@ def test_each_run_logs_its_outcome_and_keeps_it_in_both_memory_banks(loop, monke
     assert event == {"source": "hatchet-work-loop", "event": "dispatch", **outcome}
     assert [path for path, _body in kept] == ["work-loop-dispatch/memories", "shared-bank/memories"]
     assert json.loads(kept[0][1]["items"][0]["content"]) == outcome
+
+
+def test_a_run_that_names_a_duplicate_offers_the_candidates_and_reports_every_write(work_loop, monkeypatch):
+    module, ctx, vikunja = sys.modules["task_item"], FakeContext(), LoopVikunja(
+        {"id": 7, "title": "Photo backup stops because the disk is full"},
+        {"id": 3, "title": "Nightly backup of the photo server fails with disk full"},
+        {"id": 4, "title": "Closed photo backup", "done": True, "priority": 5},
+    )
+    check = work_loop.FANOUTS["triage"]["check"]
+    facts = {name: {"words": "", "answer": name == "broken"} for name in check["schema"]["properties"]}
+    judged = {"triage": {"priority": 3, "gpu": "gpu:no", "size": "size:small", "labels": [], "duplicate_of": 3}}
+    model = FakeModel({**judged, "triage-check": facts})
+    monkeypatch.setattr(module, "api", vikunja)
+    monkeypatch.setattr(module, "decide", model)
+    snapshot, one, offered = work_loop.fanout_snapshot, work_loop.fanout_item, []
+
+    async def run_snapshot(value):
+        return snapshot(value, ctx)
+
+    async def run_items(items, return_exceptions):
+        offered.extend(items)
+        return [one(value, ctx) for value in items]
+
+    monkeypatch.setattr(work_loop, "fanout_snapshot", SimpleNamespace(aio_run=run_snapshot))
+    monkeypatch.setattr(
+        work_loop, "fanout_item", SimpleNamespace(create_bulk_run_item=lambda input: input, aio_run_many=run_items)
+    )
+    result = asyncio.run(work_loop.fanouts[1]({"ids": [7, 4]}, ctx))
+    older = [{"id": 3, "title": "Nightly backup of the photo server fails with disk full"}]
+    # A listed task that is no longer open is offered nothing and, its priority set, is not asked.
+    assert [(item["id"], item["similar"]) for item in offered] == [(7, older), (4, [])]
+    assert [name for name, _data in model.asked] == ["triage", "triage-check"] and model.asked[0][1]["similar_tasks"] == older
+    assert result["changed"] == {"7": {"labels": [[], ["check:duplicate", "gpu:no", "size:small"]], "priority": [0, 3]}}
+    assert vikunja.texts(7) == [f"Possible duplicate of #3: {older[0]['title']}. Sorting closes nothing; a person or a session decides."]
+    assert result["written"] == 1 and vikunja.titles(4) == set() and vikunja.texts(4) == []
+
+
+def test_the_labels_a_duplicate_run_writes_are_expected_by_the_comparison(work_loop):
+    compare = sys.modules["task_item"].compare
+    before = [{"id": 7, "priority": 0, "labels": [{"id": 1, "title": "old"}]}]
+    after = [{"id": 7, "priority": 3, "labels": [{"id": 1, "title": "old"}, {"id": 2, "title": "check:duplicate"}]}]
+    wrote = {7: {"priority": 3, "labels": ["check:duplicate", "old"]}}
+    assert compare(before, after, wrote) == ({"7": {"labels": [["old"], ["check:duplicate", "old"]], "priority": [0, 3]}}, {})
 
 
 def test_every_catalog_entry_has_a_closed_schema_and_no_unfilled_setting(work_loop):

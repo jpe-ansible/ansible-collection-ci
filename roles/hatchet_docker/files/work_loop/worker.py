@@ -18,7 +18,7 @@ from github_audit import PR_URL, count_outcomes
 from hatchet_sdk import ConcurrencyStrategy, Context, Hatchet
 from hindsight import retain
 from router_io import decide, emit, load_entries
-from task_item import change, compare, find, label_titles, list_ids, notes, read_tasks, run_item
+from task_item import change, compare, find, label_titles, list_ids, notes, read_tasks, run_item, similar
 
 HERE = Path(__file__).resolve().parent
 SETTINGS = {
@@ -171,7 +171,7 @@ def dev_job_run(input: dict[str, Any] | None, ctx: Context) -> dict:
     backoff_max=timedelta(minutes=2),
 )
 def fanout_item(input: dict[str, Any], ctx: Context) -> dict:
-    result = run_item(FANOUTS[input["entry"]], int(input["id"]), input.get("dry_run", False))
+    result = run_item(FANOUTS[input["entry"]], int(input["id"]), input.get("dry_run", False), input.get("similar", []))
     emit(ctx, {"event": "fanout-item", "entry": input["entry"], **result})
     return result
 
@@ -217,6 +217,13 @@ def fan_out(name: str, entry: dict):
             return {"items": 0, "written": 0, "changed": {}, "results": []}
         before = await fanout_snapshot.aio_run({"ids": ids, "when": "before"})
         inputs = [{"entry": name, "id": task_id, "dry_run": given.get("dry_run", False)} for task_id in ids]
+        if "similar" in entry:
+            # Every item compares its task's title with the same open tasks, so they are read once per run.
+            open_tasks = await asyncio.to_thread(find, "done = false", 10000)
+            by_id = {task["id"]: task for task in open_tasks}
+            for item in inputs:
+                task = by_id.get(item["id"])
+                item["similar"] = similar(task, open_tasks, entry["similar"]) if task else []
         results = await fanout_item.aio_run_many(
             [fanout_item.create_bulk_run_item(input=item) for item in inputs], return_exceptions=True
         )
