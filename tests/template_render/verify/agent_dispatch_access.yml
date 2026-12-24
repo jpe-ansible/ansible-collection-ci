@@ -1,0 +1,250 @@
+---
+- name: Verify dispatcher access templates
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - "{{ playbook_dir }}/../../../roles/agent_sandbox/defaults/main/00-runtime.yml"
+    - "{{ playbook_dir }}/../../../roles/agent_sandbox/defaults/main/05-egress.yml"
+    - "{{ playbook_dir }}/../../../roles/agent_sandbox/defaults/main/05-package-cache.yml"
+  vars:
+    ansible_become: false
+    ai_telemetry_labels:
+      host.name: sandbox-fixture
+      deployment.environment.name: test
+    ingress_domain: example.invalid
+    _dispatch_templates: "{{ playbook_dir }}/../../../roles/agent_sandbox/templates"
+    _dispatch_state_task: >-
+      {{ (lookup('file', playbook_dir ~ '/../../../roles/agent_sandbox/tasks/main/deploy.yml')
+      | from_yaml | selectattr('name', 'equalto', 'Create the host dispatcher state directory')
+      | first)['ansible.builtin.file'] }}
+    _dispatch_env_dir_task: >-
+      {{ (lookup('file', playbook_dir ~ '/../../../roles/agent_sandbox/tasks/main/deploy.yml')
+      | from_yaml | selectattr('name', 'equalto', 'Create the ZCode service credential mount directory')
+      | first) }}
+    _dispatch_profile_dir_task: >-
+      {{ (lookup('file', playbook_dir ~ '/../../../roles/agent_sandbox/tasks/main/deploy.yml')
+      | from_yaml | selectattr('name', 'equalto', 'Allow dispatcher traversal without listing secrets')
+      | first) }}
+    _dispatch_allowlist_guard_task: >-
+      {{ (lookup('file', playbook_dir ~ '/../../../roles/agent_sandbox/tasks/main/dispatcher_install.yml')
+      | from_yaml
+      | selectattr('name', 'equalto', 'Validate the repository owner allowlist the dispatcher exports')
+      | first) }}
+  tasks:
+    - name: Allocate a state task render fixture
+      ansible.builtin.tempfile:
+        state: file
+        suffix: .j2
+      register: _dispatch_state_fixture
+
+    - name: Write the state task fixture
+      ansible.builtin.copy:
+        content: "{{ _dispatch_state_task | to_yaml }}"
+        dest: "{{ _dispatch_state_fixture.path }}"
+        mode: "0600"
+
+    - name: Assert enabled dispatcher owns its state directory
+      ansible.builtin.assert:
+        that:
+          - _dispatch_state_rendered.owner == agent_sandbox_dispatch_user
+          - _dispatch_state_rendered.group == agent_sandbox_dispatch_user
+          - _dispatch_state_rendered.mode == '0700'
+      vars:
+        agent_sandbox_dispatch_access_enabled: true
+        _dispatch_state_rendered: "{{ lookup('template', _dispatch_state_fixture.path) | from_yaml }}"
+
+    - name: Assert disabled access retains the operator state directory
+      ansible.builtin.assert:
+        that:
+          - _dispatch_state_rendered.owner == agent_sandbox_operator_user
+          - _dispatch_state_rendered.group == agent_sandbox_operator_user
+      vars:
+        agent_sandbox_dispatch_access_enabled: false
+        _dispatch_state_rendered: "{{ lookup('template', _dispatch_state_fixture.path) | from_yaml }}"
+
+    - name: Write the ZCode environment directory fixture
+      ansible.builtin.copy:
+        content: "{{ _dispatch_env_dir_task['ansible.builtin.file'] | to_yaml }}"
+        dest: "{{ _dispatch_state_fixture.path }}"
+        mode: "0600"
+
+    - name: Assert service credential directory defaults to root-only
+      ansible.builtin.assert:
+        that:
+          - _dispatch_env_rendered.owner == 'root'
+          - _dispatch_env_rendered.group == 'root'
+          - _dispatch_env_rendered.mode == '0700'
+          - _dispatch_env_dir_task.when == 'not agent_sandbox_dispatch_access_enabled | bool'
+      vars:
+        _dispatch_env_rendered: "{{ lookup('template', _dispatch_state_fixture.path) | from_yaml }}"
+
+    - name: Write the dispatcher profile directory fixture
+      ansible.builtin.copy:
+        content: "{{ _dispatch_profile_dir_task['ansible.builtin.file'] | to_yaml }}"
+        dest: "{{ _dispatch_state_fixture.path }}"
+        mode: "0600"
+
+    - name: Assert dispatcher access can traverse to its profile but cannot list the directory
+      ansible.builtin.assert:
+        that:
+          - _dispatch_profile_dir_rendered.owner == 'root'
+          - _dispatch_profile_dir_rendered.group == agent_sandbox_dispatch_user
+          - _dispatch_profile_dir_rendered.mode == '0710'
+          - _dispatch_profile_dir_task.when == 'agent_sandbox_dispatch_access_enabled | bool'
+      vars:
+        _dispatch_profile_dir_rendered: "{{ lookup('template', _dispatch_state_fixture.path) | from_yaml }}"
+
+    - name: Remove the state task render fixture
+      ansible.builtin.file:
+        path: "{{ _dispatch_state_fixture.path }}"
+        state: absent
+
+    - name: Render dispatcher access templates
+      vars:
+        _agent_sandbox_image_entrypoint:
+          stdout: /nix/store/fixture/bin/agent-entrypoint
+        agent_sandbox_dispatch_authorized_keys:
+          - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA client-one
+          - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB client-two
+        agent_sandbox_dispatch_repo_allowlist: [example-org, example-org-2]
+      ansible.builtin.set_fact:
+        _dispatch_keys: "{{ lookup('template', _dispatch_templates ~ '/dispatch-authorized-keys.j2') }}"
+        _dispatch_sshd: "{{ lookup('template', _dispatch_templates ~ '/dispatch-sshd.conf.j2') }}"
+        _dispatch_ssh_wrapper: "{{ lookup('template', _dispatch_templates ~ '/dispatch-ssh-with-alert.sh.j2') }}"
+        _dispatch_ssh_root: "{{ lookup('template', _dispatch_templates ~ '/dispatch-ssh-root.sh.j2') }}"
+        _dispatch_sudoers: "{{ lookup('template', _dispatch_templates ~ '/dispatch-sudoers.j2') }}"
+        _dispatch_check_service: "{{ lookup('template', _dispatch_templates ~ '/dispatch-check.service.j2') }}"
+        _dispatch_check_timer: "{{ lookup('template', _dispatch_templates ~ '/dispatch-check.timer.j2') }}"
+        _dispatch_profile: "{{ lookup('template', _dispatch_templates ~ '/agent-dispatch-profile.sh.j2') }}"
+
+    - name: Assert every key is restricted to the dispatcher
+      ansible.builtin.assert:
+        that:
+          - _dispatch_keys.splitlines() | length == 2
+          - >-
+            _dispatch_keys.splitlines() | select('match',
+            '^restrict,pty,command="' ~ agent_sandbox_dispatch_command ~ '" ssh-ed25519 ') | list | length == 2
+          - "('    ForceCommand ' ~ agent_sandbox_dispatch_command) in _dispatch_sshd"
+          - "'    DisableForwarding yes' in _dispatch_sshd"
+          - "'    PermitTTY yes' in _dispatch_sshd"
+          - "'    PermitUserRC no' in _dispatch_sshd"
+          - "'    AuthenticationMethods publickey' in _dispatch_sshd"
+          - "'Match User agent-dispatch' in _dispatch_sshd"
+          - "'    AuthorizedKeysFile /etc/ssh/agent-dispatch-keys/agent-dispatch' in _dispatch_sshd"
+          - >-
+            ('/usr/bin/sudo -n ' ~ agent_sandbox_dispatch_root_command)
+            in _dispatch_ssh_wrapper
+          - "('done < \"' ~ agent_sandbox_dispatch_alert_env_file ~ '\"') in _dispatch_ssh_root"
+          - "'export AGENT_DISPATCH_NTFY_ALERT_URL=\"$alert_url\"' in _dispatch_ssh_root"
+          - "'export AGENT_DISPATCH_NTFY_ALERT_TOKEN=\"$alert_token\"' in _dispatch_ssh_root"
+          - >-
+            ('exec /usr/sbin/runuser --preserve-environment --user "'
+            ~ agent_sandbox_dispatch_user ~ '" -- "'
+            ~ agent_sandbox_dispatch_upstream_command ~ '"') in _dispatch_ssh_root
+          - >-
+            ('dispatcher_home="$(getent passwd "' ~ agent_sandbox_dispatch_user
+            ~ '" | cut -d: -f6)"') in _dispatch_ssh_root
+          - "'export HOME=\"$dispatcher_home\"' in _dispatch_ssh_root"
+          - "'unset DOCKER_CONFIG' in _dispatch_ssh_root"
+          - >-
+            _dispatch_ssh_root.index('export HOME="$dispatcher_home"')
+            < _dispatch_ssh_root.index('exec /usr/sbin/runuser')
+          - "'. \"' ~ agent_sandbox_dispatch_alert_env_file ~ '\"' not in _dispatch_ssh_root"
+          - "('Defaults!' ~ agent_sandbox_dispatch_root_command) in _dispatch_sudoers"
+          - >-
+            'env_keep += "SSH_ORIGINAL_COMMAND"' in _dispatch_sudoers
+          - >-
+            ('NOPASSWD: ' ~ agent_sandbox_dispatch_root_command ~ ' ""')
+            in _dispatch_sudoers
+
+    - name: Assert the hourly check runs as the dispatcher with the alert settings
+      ansible.builtin.assert:
+        that:
+          - "('User=' ~ agent_sandbox_dispatch_user) in _dispatch_check_service.splitlines()"
+          - "('EnvironmentFile=' ~ agent_sandbox_dispatch_alert_env_file) in _dispatch_check_service.splitlines()"
+          - "('ExecStart=' ~ agent_sandbox_dispatch_dispatcher ~ ' check') in _dispatch_check_service.splitlines()"
+          - "'OnCalendar=hourly' in _dispatch_check_timer.splitlines()"
+
+    - name: Assert the dispatcher profile exports the repository denylist and service endpoints
+      ansible.builtin.assert:
+        that:
+          - "('export AGENT_REPO_DENYLIST=' ~ (agent_sandbox_dispatch_repo_denylist | quote)) in _dispatch_profile"
+          - >-
+            ('export AGENT_REPO_ALLOWLIST='
+            ~ (['example-org', 'example-org-2'] | join(',') | quote)) in _dispatch_profile
+          - "('export GIT_MIRROR_URL=' ~ (agent_sandbox_git_mirror_url | quote)) in _dispatch_profile"
+          - "('export VIKUNJA_URL=' ~ (agent_sandbox_dispatch_vikunja_url | quote)) in _dispatch_profile"
+          - "('export ZAMMAD_URL=' ~ (agent_sandbox_dispatch_zammad_url | quote)) in _dispatch_profile"
+
+    - name: Allocate the allowlist guard fixture
+      ansible.builtin.tempfile:
+        state: file
+        suffix: .yml
+      register: _dispatch_allowlist_guard_fixture
+
+    - name: Write the allowlist guard fixture
+      ansible.builtin.copy:
+        content: "{{ [_dispatch_allowlist_guard_task] | to_yaml }}"
+        dest: "{{ _dispatch_allowlist_guard_fixture.path }}"
+        mode: "0600"
+
+    - name: Verify the allowlist guard against every allowlist shape
+      ansible.builtin.include_tasks: agent_dispatch_access_case.yml
+      loop:
+        - name: empty list
+          allowlist: []
+          expect_accepted: false
+        - name: underscored owner
+          allowlist: ["bad_name!"]
+          expect_accepted: false
+        - name: trailing hyphen
+          allowlist: ["trailing-"]
+          expect_accepted: false
+        - name: mapping instead of a list
+          allowlist: {owner: example-org}
+          expect_accepted: false
+        - name: example owners
+          allowlist: [example-org, example-org-2]
+          expect_accepted: true
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Remove the allowlist guard fixture
+      ansible.builtin.file:
+        path: "{{ _dispatch_allowlist_guard_fixture.path }}"
+        state: absent
+
+    - name: Assert the dispatcher profile assigns no credential
+      ansible.builtin.assert:
+        that:
+          # AGENT_OPENCODE_CONTEXT_TOKENS and AGENT_OPENCODE_OUTPUT_TOKENS are
+          # integer token counts fixed by the upstream entrypoint, not
+          # credentials; exempt exactly those two names from the scan.
+          - >-
+            _dispatch_profile
+            | regex_findall('(?i)[a-z_]*(?:token|key|secret|password)[a-z_]*=')
+            | reject('match', '^AGENT_OPENCODE_(?:CONTEXT|OUTPUT)_TOKENS=$')
+            | list | length == 0
+        fail_msg: >-
+          The dispatcher profile must not assign a token, key, secret or
+          password; credentials come from the secret store at run time.
+
+    - name: Assert the dispatcher profile credential check still refuses other names
+      ansible.builtin.assert:
+        that:
+          - >-
+            'export AGENT_JOB_SECRET=x'
+            | regex_findall('(?i)[a-z_]*(?:token|key|secret|password)[a-z_]*=')
+            | reject('match', '^AGENT_OPENCODE_(?:CONTEXT|OUTPUT)_TOKENS=$')
+            | list | length > 0
+        fail_msg: >-
+          The dispatcher profile credential check must still refuse
+          assignments of any other token, key, secret or password name.
+
+    - name: Assert an empty list revokes all keys
+      ansible.builtin.assert:
+        that:
+          - lookup('template', _dispatch_templates ~ '/dispatch-authorized-keys.j2') | default('', true) | trim == ''
+      vars:
+        agent_sandbox_dispatch_authorized_keys: []

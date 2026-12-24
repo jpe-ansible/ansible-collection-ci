@@ -1,5 +1,6 @@
 """The ZCode Web service is optional: off removes it from the compose project and the tasks."""
 
+import json
 import os
 from pathlib import Path
 import re
@@ -101,19 +102,11 @@ def zcode_tasks(path: Path):
 
 class ZcodeWebGate(unittest.TestCase):
     def test_renovate_extracts_the_image_digest_from_role_defaults(self):
-        # Fixture of the deploying repository's renovate.json custom manager.
-        manager = {
-            "customType": "regex",
-            "managerFilePatterns": [
-                "/^roles/agent_sandbox/defaults/main/00-runtime\\.yml$/"
-            ],
-            "matchStrings": [
-                "agent_sandbox_zcode_web_image:\\s*>-\\s*\\n\\s*\\{\\{\\s*\\(\\s*lookup\\('env',\\s*'AGENT_SANDBOX_ZCODE_WEB_IMAGE_REPOSITORY'\\)\\s*\\|\\s*default\\('[^']*',\\s*true\\)\\s*\\)\\s*~\\s*'@(?<currentDigest>sha256:[A-Fa-f0-9]{64})'\\s*\\}\\}"
-            ],
-            "currentValueTemplate": "latest",
-            "datasourceTemplate": "docker",
-            "depNameTemplate": "ghcr.io/jpe-nix/nix-agent-sandbox/agent",
-        }
+        manager = next(
+            entry
+            for entry in json.loads((ROOT / "renovate.json").read_text(encoding="utf-8"))["customManagers"]
+            if "agent_sandbox_zcode_web_image" in entry["matchStrings"][0]
+        )
         files = [
             path for path in (ROLE / "defaults").rglob("*.yml")
             if any(
