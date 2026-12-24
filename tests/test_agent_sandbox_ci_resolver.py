@@ -174,12 +174,6 @@ class AgentSandboxCiResolverContract(unittest.TestCase):
             "OPENBAO_APPROLE_CI_RESOLVER_SECRET_ID",
             self.defaults["agent_sandbox_ci_resolver_secret_id"],
         )
-        self.assertEqual(
-            self.defaults["agent_sandbox_ci_resolver_source_commit"],
-            "{{ agent_sandbox_dispatch_source_commit }}",
-        )
-        self.assertRegex(self.defaults["agent_sandbox_dispatch_source_commit"], r"^[0-9a-f]{40}$")
-        self.assertRegex(self.defaults["agent_sandbox_ci_resolver_source_sha256"], r"^[0-9a-f]{64}$")
         self.assertEqual(self.install["when"], "agent_sandbox_ci_resolver_enabled | bool")
 
         cli = _task(self.install_tasks, "Install the shared bao-approle CLI")
@@ -188,11 +182,12 @@ class AgentSandboxCiResolverContract(unittest.TestCase):
             "dryvist.homelab.bao_approle_cli",
         )
 
-        fetch = _task(self.install_tasks, "Fetch the pinned CI resolver source on the controller")
+        read = _task(self.install_tasks, "Read the CI resolver source from the pinned job image")
         self.assertEqual(
-            fetch["ansible.builtin.get_url"]["checksum"],
-            "sha256:{{ agent_sandbox_ci_resolver_source_sha256 }}",
+            read["ansible.builtin.command"]["argv"][-2:],
+            ["{{ agent_sandbox_dispatch_image }}", "/etc/agent-sandbox-scripts/ci-resolver.py"],
         )
+        self.assertIs(read["check_mode"], False)
         source = _task(self.install_tasks, "Install the pinned CI resolver source")
         self.assertEqual(
             source["ansible.builtin.copy"]["dest"],

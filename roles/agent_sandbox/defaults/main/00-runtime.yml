@@ -87,7 +87,7 @@ agent_sandbox_zcode_web_enabled: true
 agent_sandbox_zcode_web_image: >-
   {{ (lookup('env', 'AGENT_SANDBOX_ZCODE_WEB_IMAGE_REPOSITORY')
   | default('ghcr.io/example-org/example-image', true))
-  ~ '@sha256:2394cd440f917e3d3afb1bcab18cf8681bff0a473e2edb2cea717a949828e08d' }}
+  ~ '@sha256:2ee7d9d6ff9caaabe8e725e90f5353fb1057317858190d174f1d58cd77e7c09e' }}
 agent_sandbox_zcode_web_container: agent-zcode-web
 # VM inventory IPs may be FQDNs; bind to this host's IPv4 fact.
 agent_sandbox_zcode_web_bind_address: "{{ ansible_facts['default_ipv4']['address'] }}"
@@ -118,13 +118,8 @@ agent_sandbox_dispatch_otel_resource_attributes: >-
 agent_sandbox_dispatch_image_pull_timeout: 900
 # Seconds allowed for the bounded pre-pull of the compose images; a new tag can exceed the 240-second task_timeout.
 agent_sandbox_image_pull_timeout: 900
-# The CI resolver is fetched at this commit too: update agent_sandbox_ci_resolver_source_sha256 with it.
-agent_sandbox_dispatch_source_commit: a4c621fd20e34bfdc6dcba050d0013d4f0554810
-agent_sandbox_dispatch_sources:
-  - { name: agent-dispatch-result.sh, sha256: 566908f92543f1a133d78787cbe570114c0c38c6184716d7fe98d70aa37cedb8 }
-  - { name: agent-dispatch.sh, sha256: c8d053fbb27eb7e43fd0c76c4e6269c594ec02776cb69844a4726612b176512a }
-  - { name: dispatch-ssh.sh, sha256: 35845dd36597c39f07591eed95c4eea5a64530b13d9c55a45f0b0b416cabeb4e }
-agent_sandbox_dispatch_stage_prefix: "/tmp/agent-sandbox-{{ agent_sandbox_dispatch_source_commit[:8] }}-"
+# The image holds these scripts, so its digest is their only pin.
+agent_sandbox_dispatch_sources: [agent-dispatch-result.sh, agent-dispatch.sh, dispatch-ssh.sh]
 agent_sandbox_dispatch_dispatcher: /usr/local/bin/agent-dispatch
 agent_sandbox_dispatch_state_dir: /var/lib/agent-dispatch
 agent_sandbox_job_github_write: false
