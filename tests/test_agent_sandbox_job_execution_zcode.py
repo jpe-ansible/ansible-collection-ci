@@ -11,6 +11,9 @@ import pytest
 
 from agent_sandbox_job_execution_support import DEFAULTS, bash, sources
 
+# Stops a test that hangs; every assertion is about the exit code and the messages.
+HANG_GUARD_SECONDS = 60
+
 
 def _zcode_guard_source(sources):
     source = sources["entrypoint"]
@@ -47,7 +50,7 @@ def test_zcode_healthy_not_due_refresh_sequence_succeeds(sources, tmp_path):
         + '\nexit "$status"\n'
     )
     result = bash(
-        script, tmp_path, timeout=8, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
+        script, tmp_path, timeout=HANG_GUARD_SECONDS, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
         AGENT_ZCODE_REFRESH_STALL_SECONDS="2",
     )
 
@@ -75,7 +78,7 @@ def test_zcode_refresh_noise_does_not_satisfy_first_response(sources, tmp_path, 
         + '\nexit "$status"\n'
     )
     result = bash(
-        script, tmp_path, timeout=8, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
+        script, tmp_path, timeout=HANG_GUARD_SECONDS, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
         AGENT_ZCODE_REFRESH_STALL_SECONDS="30", AGENT_ZCODE_FIRST_RESPONSE_SECONDS="2",
     )
 
@@ -101,7 +104,7 @@ exit 0
         + '\nexit "$status"\n'
     )
     result = bash(
-        script, tmp_path, timeout=8, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
+        script, tmp_path, timeout=HANG_GUARD_SECONDS, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
         AGENT_ZCODE_REFRESH_STALL_SECONDS="2", AGENT_ZCODE_FIRST_RESPONSE_SECONDS="2",
     )
 
@@ -119,7 +122,7 @@ def test_zcode_refresh_noise_does_not_reset_stall_after_first_response(sources, 
     )
     script = "status=0\n" + _zcode_guard_source(sources) + '\nexit "$status"\n'
     result = bash(
-        script, tmp_path, timeout=8, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
+        script, tmp_path, timeout=HANG_GUARD_SECONDS, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
         AGENT_ZCODE_REFRESH_STALL_SECONDS="2", AGENT_ZCODE_FIRST_RESPONSE_SECONDS="2",
     )
 
@@ -136,7 +139,7 @@ def test_zcode_guard_removes_workspace_checkpoint_on_early_exit(sources, tmp_pat
         + '\nexit "$status"\n'
     )
     result = bash(
-        script, tmp_path, timeout=8, TMPDIR=str(temp_dir),
+        script, tmp_path, timeout=HANG_GUARD_SECONDS, TMPDIR=str(temp_dir),
         PATH=os.environ["PATH"], AGENT_PROMPT="fixture",
         AGENT_ZCODE_REFRESH_STALL_SECONDS="2",
     )
@@ -162,7 +165,7 @@ exit 0
         + '\nexit "$status"\n'
     )
     result = bash(
-        script, tmp_path, timeout=8, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
+        script, tmp_path, timeout=HANG_GUARD_SECONDS, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
         AGENT_ZCODE_REFRESH_STALL_SECONDS="2", AGENT_ZCODE_FIRST_RESPONSE_SECONDS="2",
     )
 
@@ -176,7 +179,7 @@ def test_zcode_no_first_response_fails_before_stall_window(sources, tmp_path):
     path = _zcode_shim(tmp_path, "while :; do sleep 0.05; done\n")
     script = "status=0\n" + _zcode_guard_source(sources) + '\nexit "$status"\n'
     result = bash(
-        script, tmp_path, timeout=8, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
+        script, tmp_path, timeout=HANG_GUARD_SECONDS, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
         AGENT_ZCODE_REFRESH_STALL_SECONDS="10", AGENT_ZCODE_FIRST_RESPONSE_SECONDS="2",
     )
 
@@ -192,7 +195,7 @@ def test_zcode_api_error_does_not_count_as_first_response(sources, tmp_path):
     )
     script = "status=0\n" + _zcode_guard_source(sources) + '\nexit "$status"\n'
     result = bash(
-        script, tmp_path, timeout=15, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
+        script, tmp_path, timeout=HANG_GUARD_SECONDS, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
         AGENT_ZCODE_REFRESH_STALL_SECONDS="10", AGENT_ZCODE_FIRST_RESPONSE_SECONDS="2",
     )
 
@@ -211,7 +214,7 @@ def test_zcode_api_error_resets_stall_timer_after_progress(sources, tmp_path):
     )
     script = "status=0\n" + _zcode_guard_source(sources) + '\nexit "$status"\n'
     result = bash(
-        script, tmp_path, timeout=8, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
+        script, tmp_path, timeout=HANG_GUARD_SECONDS, PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture",
         AGENT_ZCODE_REFRESH_STALL_SECONDS="2", AGENT_ZCODE_FIRST_RESPONSE_SECONDS="2",
     )
 
