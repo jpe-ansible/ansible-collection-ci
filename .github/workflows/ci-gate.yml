@@ -43,12 +43,9 @@ jobs:
           mkdir -p .ansible/collections/ansible_collections/jacobpevans
           ln -s "$PWD" .ansible/collections/ansible_collections/jacobpevans/ci
       - name: Run the role tests
-        run: |
-          defaults=roles/hatchet_docker/defaults/main.yml
-          sdk=$(sed -nE 's/^hatchet_docker_work_loop_sdk_version: "([0-9.]+)"$/\1/p' "$defaults")
-          test -n "$sdk" || { echo "::error::no hatchet-sdk version in $defaults"; exit 1; }
-          uv run --no-project --with pytest --with ansible-core --with pyyaml --with jinja2 \
-            --with "hatchet-sdk==$sdk" python -m pytest tests -q
+        run: >-
+          uv run --no-project --with-requirements requirements-test.txt
+          --with pytest --with ansible-core --with pyyaml --with jinja2 python -m pytest tests -q
       # The policy comes from a pinned flake, so this test evaluates it with Nix as a run does.
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
       - name: Check the agent guest policy
