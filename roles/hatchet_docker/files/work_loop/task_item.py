@@ -2,9 +2,10 @@
 
 import os
 import re
+from collections import Counter
 from datetime import UTC, datetime
 from functools import lru_cache
-from html import unescape
+from html import escape, unescape
 from itertools import count
 from typing import Any
 from urllib.error import HTTPError
@@ -41,6 +42,20 @@ def find(text: str, limit: int = 500, nulls: bool = False) -> list[dict]:
 def list_ids(entry: dict, limit: int) -> list[int]:
     """Return the ids of up to `limit` tasks that match the entry's filter."""
     return [task["id"] for task in find(entry["filter"], limit, entry.get("include_nulls", False))]
+
+
+def similar(task: dict, others: list[dict], count: int) -> list[dict]:
+    """Return id and title of the older tasks whose titles share the most telling words with this one, best first.
+
+    A word counts more the fewer titles hold it, so names decide and filler words do not.
+    """
+    words = {other["id"]: set(re.findall(r"\w{3,}", other["title"].lower())) for other in others}
+    seen = Counter(word for titles in words.values() for word in titles)
+    own = set(re.findall(r"\w{3,}", task["title"].lower()))
+    score = {other["id"]: sum(1 / seen[word] for word in own & words[other["id"]]) for other in others}
+    older = [other for other in others if other["id"] < task["id"] and score[other["id"]] > 0]
+    ranked = sorted((-score[other["id"]], -other["id"], other["title"]) for other in older)
+    return [{"id": -number, "title": title} for _, number, title in ranked[:count]]
 
 
 def read_tasks(ids: list[int]) -> list[dict]:
@@ -98,10 +113,16 @@ def change(task_id: int, add=(), remove=(), values: dict | None = None, comment:
         api(f"v1/tasks/{task_id}/comments", {"comment": comment}, "PUT")
 
 
-def view(entry: dict, task: dict) -> dict:
-    """Return the task fields the model sees, with names for the project and labels, and today's date last."""
+def view(entry: dict, task: dict, candidates: list[dict] = ()) -> dict:
+    """Return the task fields the model sees, with names for the project and labels, and today's date last.
+
+    An entry with `similar` also gets the offered older tasks as `similar_tasks`, before the date.
+    """
     named = {**task, "project": project_title(task["project_id"]), "labels": label_titles(task)}
-    return {**{name: named.get(name) for name in entry["show"]}, "today": f"{datetime.now(UTC):%Y-%m-%d}"}
+    seen = {name: named.get(name) for name in entry["show"]}
+    if "similar" in entry:
+        seen["similar_tasks"] = list(candidates)
+    return {**seen, "today": f"{datetime.now(UTC):%Y-%m-%d}"}
 
 
 def answered_labels(entry: dict, answer: dict) -> set[str]:
@@ -126,12 +147,13 @@ def ask(entry: dict, data: dict) -> dict:
     return {**answer, **kept, "facts": facts}
 
 
-def run_item(entry: dict, task_id: int, dry_run: bool = False) -> dict:
-    """Fill the entry's empty fields and add its labels on one task; return the answer and the values written."""
+def run_item(entry: dict, task_id: int, dry_run: bool = False, candidates: list[dict] = ()) -> dict:
+    """Fill the entry's empty fields and add its labels on one task, then name the older task it may repeat; return the
+    answer and the values written."""
     task = api(f"v1/tasks/{task_id}")
     if entry["fill"] and not dry_run and not any(task.get(name) in EMPTY for name in entry["fill"]):
         return {"id": task_id, "wrote": {}}
-    answer = ask(entry, view(entry, task))
+    answer = ask(entry, view(entry, task, candidates))
     if dry_run:
         return {"id": task_id, "wrote": {}, "answer": answer}
     # The model call takes seconds, so the task is read again: a value someone set meanwhile stays.
@@ -141,8 +163,13 @@ def run_item(entry: dict, task_id: int, dry_run: bool = False) -> dict:
     }
     wrote: dict[str, Any] = dict(values)
     present, answered = set(label_titles(current)), answered_labels(entry, answer)
+    # Only a task the run offered can be the original, and only an answer the second question kept: that one has no `first`.
+    original = answer.get("duplicate_of", 0)
+    original = original if original in [other["id"] for other in candidates] and "first" not in answer else 0
+    if original:
+        answered.add("check:duplicate")
     new_labels = {title: label_id(title) for title in sorted(answered - present)}
-    # Labels go first: the filled field takes the task out of the entry's filter, so it is the last write.
+    # Labels go first: the filled field takes the task out of the entry's filter, so it is written after them.
     for number in new_labels.values():
         api(f"v1/tasks/{task_id}/labels", {"label_id": number}, "PUT")
     if answered:
@@ -150,6 +177,11 @@ def run_item(entry: dict, task_id: int, dry_run: bool = False) -> dict:
         wrote["labels"] = sorted(present | answered)
     if values:
         patch(task_id, values)
+    # The comment comes after every write it describes, and a task that is already marked gets no second one.
+    if original and "check:duplicate" not in present:
+        title = escape(next(other["title"] for other in candidates if other["id"] == original), quote=False)
+        comment = f"Possible duplicate of #{original}: {title}. Sorting closes nothing; a person or a session decides."
+        api(f"v1/tasks/{task_id}/comments", {"comment": comment}, "PUT")
     return {"id": task_id, "wrote": wrote, "answer": answer}
 
 

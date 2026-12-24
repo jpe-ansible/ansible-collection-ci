@@ -14,13 +14,15 @@ from hatchet_work_loop_support import FakeContext, work_loop  # noqa: F401
 ROOT = Path(__file__).resolve().parents[1]
 ENTRY = {"name": "triage", "show": ["title", "project", "labels"], "fill": ["priority"], "add_labels": ["gpu", "labels"]}
 ANSWER = {"priority": 3, "gpu": "gpu:no", "labels": []}
+CANDIDATES = [{"id": 1, "title": "Nightly backup of the photo server fails with disk full"}, {"id": 2, "title": "Move the photo server"}]
+DUPLICATE = "Possible duplicate of #1: Nightly backup of the photo server fails with disk full. Sorting closes nothing; a person or a session decides."
 
 
 class FakeVikunja:
     def __init__(self, **task):
         self.task = {"id": 7, "title": "t", "description": "keep", "priority": 0, "labels": None, "project_id": 2, **task}
         self.labels = {"gpu:no": 3, "needs:info": 4}
-        self.writes = []
+        self.writes, self.comments = [], []
         self.patch_error = None
 
     def __call__(self, path, body=None, method=None):
@@ -37,6 +39,8 @@ class FakeVikunja:
             if self.patch_error:
                 raise HTTPError(path, self.patch_error, "", None, None)
             self.task.update(body)
+        elif method == "PUT" and path.endswith("/comments"):
+            self.comments.append(body["comment"])
         elif method == "PUT":
             title = next(title for title, number in self.labels.items() if number == body["label_id"])
             self.task["labels"] = [*(self.task["labels"] or []), {"id": body["label_id"], "title": title}]
@@ -74,6 +78,76 @@ def test_item_fills_the_empty_field_and_a_second_run_writes_nothing(item):
 
     assert item(vikunja, model_is_not_called) == {"id": 7, "wrote": {}}
     assert vikunja.writes == []
+
+
+@pytest.mark.usefixtures("work_loop")
+def test_similar_offers_the_older_tasks_whose_titles_share_the_rarest_words():
+    similar = sys.modules["task_item"].similar
+    others = [
+        {"id": 1, "title": "Photo backup fails with disk full"},
+        {"id": 2, "title": "Move the photo server"},
+        {"id": 3, "title": "Update the router"},
+        {"id": 5, "title": "Photo backup stops, disk full"},
+    ]
+    found = similar({"id": 4, "title": "Backup of photos: disk full"}, others, 2)
+    assert found[0]["id"] == 1 and not {3, 5} & {task["id"] for task in found}
+    assert found == [{"id": 1, "title": "Photo backup fails with disk full"}]
+    # Of two that share as much, the newer one comes first, and `count` ends the list.
+    assert [task["id"] for task in similar({"id": 9, "title": "Photo backup: disk full"}, others, 2)] == [5, 1]
+    assert similar({"id": 9, "title": "Photo backup: disk full"}, others, 0) == []
+
+
+def test_a_named_candidate_adds_the_duplicate_label_and_one_comment_last(item, monkeypatch):
+    monkeypatch.setitem(ENTRY, "similar", 8)
+    vikunja, answer = FakeVikunja(), {**ANSWER, "duplicate_of": 1}
+    vikunja.labels["check:duplicate"] = 5
+    assert item(vikunja, answer, candidates=CANDIDATES)["wrote"] == {"priority": 3, "labels": ["check:duplicate", "gpu:no"]}
+    assert list(vikunja.seen) == ["title", "project", "labels", "similar_tasks", "today"]
+    assert vikunja.seen["similar_tasks"] == CANDIDATES
+    assert vikunja.comments == [DUPLICATE]
+    assert [method for method, _, _ in vikunja.writes] == ["PUT", "PUT", "PATCH", "PUT"]
+    assert vikunja.writes[-1][1] == "v1/tasks/7/comments"
+
+
+def test_an_answer_that_names_no_candidate_adds_neither_label_nor_comment(item, monkeypatch):
+    monkeypatch.setitem(ENTRY, "similar", 8)
+    vikunja = FakeVikunja()
+    assert item(vikunja, {**ANSWER, "duplicate_of": 99}, candidates=CANDIDATES)["wrote"] == {"priority": 3, "labels": ["gpu:no"]}
+    assert vikunja.comments == [] and vikunja.writes[-1][0] == "PATCH"
+
+
+def test_a_task_already_marked_as_a_duplicate_gets_no_second_comment(item, monkeypatch):
+    monkeypatch.setitem(ENTRY, "similar", 8)
+    vikunja = FakeVikunja(labels=[{"id": 3, "title": "gpu:no"}, {"id": 5, "title": "check:duplicate"}])
+    vikunja.labels["check:duplicate"] = 5
+    wrote = item(vikunja, {**ANSWER, "duplicate_of": 1}, candidates=CANDIDATES)["wrote"]
+    assert wrote == {"priority": 3, "labels": ["check:duplicate", "gpu:no"]}
+    assert vikunja.comments == [] and [method for method, _, _ in vikunja.writes] == ["PATCH"]
+
+
+def test_an_entry_without_similar_sees_no_candidates_and_writes_as_before(item):
+    vikunja = FakeVikunja()
+    assert item(vikunja, ANSWER, candidates=CANDIDATES)["wrote"] == {"priority": 3, "labels": ["gpu:no"]}
+    assert list(vikunja.seen) == ["title", "project", "labels", "today"] and vikunja.comments == []
+
+
+def test_a_dry_run_with_a_candidate_writes_nothing(item, monkeypatch):
+    monkeypatch.setitem(ENTRY, "similar", 8)
+    vikunja, answer = FakeVikunja(), {**ANSWER, "duplicate_of": 1}
+    vikunja.labels["check:duplicate"] = 5
+    assert item(vikunja, answer, dry_run=True, candidates=CANDIDATES) == {"id": 7, "wrote": {}, "answer": answer}
+    assert vikunja.writes == [] and vikunja.comments == []
+
+
+def test_no_duplicate_is_written_when_the_second_question_disagrees(item, monkeypatch):
+    entry = sys.modules["router_io"].load_entries(ROOT / "roles/hatchet_docker/files/work_loop/fanout", {})["triage"]
+    monkeypatch.setitem(ENTRY, "check", entry["check"])
+    monkeypatch.setitem(ENTRY, "similar", 8)
+    facts = {name: {"words": "", "answer": False} for name in entry["check"]["schema"]["properties"]}
+    answers, vikunja = iter([{**ANSWER, "duplicate_of": 1}, facts]), FakeVikunja()
+    vikunja.labels["check:priority"] = 5
+    assert item(vikunja, lambda: next(answers), candidates=CANDIDATES)["wrote"] == {"labels": ["check:priority"]}
+    assert vikunja.comments == []
 
 
 @pytest.mark.parametrize(

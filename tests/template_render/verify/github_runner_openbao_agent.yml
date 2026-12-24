@@ -1,0 +1,215 @@
+---
+# The agent config is the whole credential path for the runner fleet. Every
+# failure it can have is silent from the fleet's point of view: the units stay
+# "up", the containers start, and jobs queue unassigned until GitHub cancels
+# them a day later. Nothing turns red. So the shape is asserted here rather
+# than discovered on a host.
+- name: Render and verify the github_runner OpenBao Agent templates
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    ansible_become: false
+    _fixture_dir: "{{ render_tmp }}"
+    _template_dir: "{{ playbook_dir }}/../../../roles/github_runner/templates"
+    # Mirror roles/github_runner/defaults/main/10-registration-and-e2e.yml.
+    github_runner_bao_addr: "https://openbao.example.invalid"
+    github_runner_bao_bin: /usr/bin/bao
+    github_runner_approle_dir: /etc/github-runner/approle
+    github_runner_agent_config: /etc/github-runner/openbao-agent.hcl
+    github_runner_token_env_file: /etc/github-runner/access-token.env
+    github_runner_token_path: github-admin/token/runner-register-example
+    github_runner_review_token_path: github-runner/token
+    # Unset owner list: every review pool must render exactly as before.
+    github_runner_register_owners: []
+    github_runner_registration_token_path_prefix: github-admin/token/runner-register
+    github_runner_active_pools: []
+    github_runner_openbao_role_id: "role-id-not-a-real-credential"
+    github_runner_openbao_secret_id: "secret-id-not-a-real-credential"
+    github_runner_kv_mount: secret
+    github_runner_e2e_env_file: /etc/github-runner/e2e.env
+
+  tasks:
+    - name: Render the agent config and unit
+      ansible.builtin.template:
+        src: "{{ _template_dir }}/{{ item.src }}"
+        dest: "{{ _fixture_dir }}/{{ item.dest }}"
+        mode: "0600"
+      loop:
+        - src: openbao-agent.hcl.j2
+          dest: test_openbao-agent.hcl
+        - src: openbao-github-runner-agent.service.j2
+          dest: test_openbao-github-runner-agent.service
+
+    - name: Render the agent config with two review organizations
+      ansible.builtin.template:
+        src: "{{ _template_dir }}/openbao-agent-pools.hcl.j2"
+        dest: "{{ _fixture_dir }}/test_openbao-agent-review.hcl"
+        mode: "0600"
+      vars:
+        github_runner_active_pools:
+          - kind: review
+            org: example-org-a
+          - kind: review
+            org: example-org-b
+
+    - name: Render the config with one owner listed and one general pool
+      ansible.builtin.template:
+        src: "{{ _template_dir }}/openbao-agent-pools.hcl.j2"
+        dest: "{{ _fixture_dir }}/test_openbao-agent-review-listed.hcl"
+        mode: "0600"
+      vars:
+        github_runner_register_owners: [example-org-b]
+        github_runner_active_pools:
+          - kind: review
+            org: example-org-a
+          - kind: general
+            org: example-org-b
+
+    - name: Read the rendered files
+      ansible.builtin.slurp:
+        src: "{{ _fixture_dir }}/{{ item }}"
+      register: _agent_raw
+      loop:
+        - test_openbao-agent.hcl
+        - test_openbao-github-runner-agent.service
+        - test_openbao-agent-review.hcl
+        - test_openbao-agent-review-listed.hcl
+
+    - name: Decode the rendered files
+      ansible.builtin.set_fact:
+        _hcl_raw: "{{ _agent_raw.results[0].content | b64decode }}"
+        _svc_raw: "{{ _agent_raw.results[1].content | b64decode }}"
+        _hcl_review_raw: "{{ _agent_raw.results[2].content | b64decode }}"
+        _hcl_listed: "{{ (_agent_raw.results[3].content | b64decode).splitlines() }}"
+
+    # Directive lines only: the files explain themselves at length and the
+    # prose names the strings asserted below.
+    - name: Reduce rendered files to their directive lines
+      ansible.builtin.set_fact:
+        _hcl: "{{ _hcl_raw.splitlines() | reject('match', '\\s*#') | reject('match', '\\s*$') | list }}"
+        _svc: "{{ _svc_raw.splitlines() | reject('match', '\\s*#') | reject('match', '\\s*$') | list }}"
+        _hcl_review: "{{ _hcl_review_raw.splitlines() | reject('match', '\\s*#') | reject('match', '\\s*$') | list }}"
+
+    - name: Collect the review token template lines
+      ansible.builtin.set_fact:
+        _review_token_lines: "{{ _hcl_review | select('search', 'github-runner/token') | list }}"
+
+    - name: Assert the agent authenticates from files, never an inlined secret
+      ansible.builtin.assert:
+        that:
+          - _hcl | select('search', 'role_id_file_path') | length > 0
+          - _hcl | select('search', 'secret_id_file_path') | length > 0
+          - _hcl | select('search', 'role-id-not-a-real-credential') | length == 0
+          - _hcl | select('search', 'secret-id-not-a-real-credential') | length == 0
+        fail_msg: >-
+          The agent config either does not point at the AppRole files or has
+          the secret-zero inlined into it. Inlining puts a live credential in a
+          config file that is not treated as a secret, and readable by anything
+          that can read the config.
+
+    - name: Assert the secret_id survives being read
+      ansible.builtin.assert:
+        that:
+          - _hcl | select('search', 'remove_secret_id_file_after_reading\s*=\s*false') | length > 0
+        fail_msg: >-
+          The agent deletes the secret_id file after reading it. Ansible
+          re-delivers that file only on a converge, so the next agent restart
+          before the next converge finds no credential and the fleet cannot
+          register.
+
+    - name: Assert the token is minted from the runner-scoped permission set
+      ansible.builtin.assert:
+        that:
+          - _hcl | select('search', 'github-admin/token/runner-register-example') | length > 0
+          - _hcl | select('search', 'ACCESS_TOKEN=') | length > 0
+          - _hcl | select('search', 'destination') | length > 0
+        fail_msg: >-
+          The agent does not render ACCESS_TOKEN from the runner-scoped
+          permission set. That set is the only path the github-runner policy
+          grants, and its stored permission map is
+          organization_self_hosted_runners:write and nothing else -- any other
+          path is both denied and a wider credential than the fleet needs.
+
+    - name: Assert empty review configuration keeps the existing token source
+      ansible.builtin.assert:
+        that:
+          - _hcl | select('search', 'github-admin/token/runner-register-example') | length == 1
+          - _hcl | select('search', 'github-runner/token') | length == 0
+          - _hcl | select('search', 'destination\\s*=\\s*"/etc/github-runner/access-token.env"') | length == 1
+        fail_msg: >-
+          An empty review-org list must leave the existing runner token stanza
+          and destination intact without adding the new mount.
+
+    - name: Assert review tokens use one org_name parameter per organization
+      ansible.builtin.assert:
+        that:
+          - _hcl_review | select('search', 'github-runner/token.*org_name=example-org-a') | length == 1
+          - _hcl_review | select('search', 'github-runner/token.*org_name=example-org-b') | length == 1
+          - _hcl_review | select('search', 'github-runner/token') | length == 2
+          - >-
+            _hcl_review | select('search',
+            'destination\\s*=\\s*"/etc/github-runner/access-token-example-org-a.env"')
+            | length == 1
+          - >-
+            _hcl_review | select('search',
+            'destination\\s*=\\s*"/etc/github-runner/access-token-example-org-b.env"')
+            | length == 1
+          - _hcl_review | select('search', 'perms\\s*=\\s*"0600"') | length == 4
+          - _hcl_review | select('search', 'error_on_missing_key\\s*=\\s*true') | length == 4
+          - _review_token_lines | length == 2
+          - _review_token_lines[0].count('=') == 3
+          - _review_token_lines[1].count('=') == 3
+        fail_msg: >-
+          Each review organization must render its own token stanza using only
+          its org_name parameter and write to a mode-protected per-org file.
+
+    - name: Assert a listed owner mints from its own set and others keep the shared path
+      ansible.builtin.assert:
+        that:
+          - _hcl_listed | select('search', 'github-runner/token.*org_name=example-org-a') | length == 1
+          - _hcl_listed | select('search', 'github-admin/token/runner-register-example-org-b\\W') | length == 1
+          - _hcl_listed | select('search', 'org_name=example-org-b') | length == 0
+          - >-
+            _hcl_listed | select('search',
+            'destination\\s*=\\s*"/etc/github-runner/access-token-example-org-b.env"')
+            | length == 1
+        fail_msg: >-
+          Only an owner in github_runner_register_owners may switch to its
+          runner-register set; every other pool keeps the shared token path.
+
+    - name: Assert the e2e credentials are rendered from the one Splunk bucket
+      ansible.builtin.assert:
+        that:
+          - _hcl | select('search', 'secret/data/apps/splunk') | length == 1
+          - _hcl | select('search', 'SPLUNK_PASSWORD=.*Data\.data\.splunk_admin_password') | length == 1
+          - _hcl | select('search', 'SPLUNK_HEC_TOKEN=.*Data\.data\.splunk_hec_token') | length == 1
+          - _hcl | select('search', 'destination\s*=\s*"/etc/github-runner/e2e.env"') | length == 1
+        fail_msg: >-
+          The agent does not render the e2e Splunk credentials from
+          secret/data/apps/splunk into the e2e env file. Those two variable
+          names are what tests/e2e/conftest.py reads; a KV v2 field sits under
+          .Data.data, and reading any other path is both denied by the
+          github-runner policy and wider than the suite needs.
+
+    - name: Assert a missing token fails the render rather than emptying it
+      ansible.builtin.assert:
+        that:
+          - _hcl | select('search', 'error_on_missing_key\s*=\s*true') | length == 2
+        fail_msg: >-
+          error_on_missing_key is not true, so a response the template cannot
+          read renders an EMPTY ACCESS_TOKEN instead of failing. The containers
+          then start and fail to register, which is invisible until jobs stop
+          being picked up.
+
+    - name: Assert the agent keeps running and recovers on its own
+      ansible.builtin.assert:
+        that:
+          - _hcl | select('search', 'exit_after_auth\s*=\s*false') | length > 0
+          - "'Restart=always' in _svc"
+        fail_msg: >-
+          The agent either exits after authenticating or is not restarted. The
+          token it renders lives about an hour while the host runs for weeks,
+          so an agent that stops is a fleet that stops registering one hour
+          later, with nothing in the runner units to indicate why.

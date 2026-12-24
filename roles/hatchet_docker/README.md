@@ -130,6 +130,7 @@ one file, `files/work_loop/fanout/<name>.toml`, which becomes the workflow `fano
 | `show` | Task fields the model sees; `project` and `labels` are given by name, and today's date comes last |
 | `fill` | Task fields the run writes, each only while it is empty |
 | `add_labels` | Answer keys that hold label titles to add; labels must exist and are never removed |
+| `similar` | Optional; how many older open tasks with a similar title the model also sees, as `similar_tasks` |
 | `crons`, `events` | Optional triggers |
 | `prompt`, `[schema]` | The fixed prompt and the JSON schema of the answer |
 | `[check]` | Optional second question with its own `prompt` and `schema` that asks for facts, each with an `answer` |
@@ -137,6 +138,16 @@ one file, `files/work_loop/fanout/<name>.toml`, which becomes the workflow `fano
 With `[check]`, the first true fact in `values` gives a value, or `otherwise` when none is true. When it equals the first
 answer's `field`, the item is written as answered. When not, the task gets only the label `label`. This doubles the model
 calls.
+
+An entry with `similar` reads every open task once per run. Each item offers the model up to that many older open tasks
+whose title shares the rarest words with its own, as `similar_tasks` after the task's fields and before the date. When the
+answer's `duplicate_of` names one of them and the two questions agree, the item adds `check:duplicate` and, as its last
+write, a comment that names that task. Nothing is closed: a person or a session decides.
+
+`triage` runs by itself every hour at minute 26 and takes 75 tasks per run. A task without a priority gets one, plus
+`gpu:yes` or `gpu:no`, `size:small`, `size:medium` or `size:large`, and `needs:info` or `check:stale` where they apply.
+When the two questions disagree, `check:priority` stands in place of these; `check:duplicate` marks a task that may repeat
+an older one. These labels have to exist in Vikunja before the first run.
 
 The run input takes `ids` or `limit` to choose tasks. `dry_run: true` asks the model about every chosen task, also one
 whose `fill` fields are set, and writes nothing. Only a dry run may also set `filter` in place of the entry's own: with a

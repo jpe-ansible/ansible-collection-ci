@@ -41,6 +41,9 @@
 - name: Deploy the egress boundary network, squid config, and Cribl Edge sidecar
   ansible.builtin.include_tasks: main/deploy.yml
 
+- name: Validate the supported path through the proxy
+  ansible.builtin.include_tasks: main/validate_proxy.yml
+
 - name: Validate the boundary with bypass probes and manage the session-log prune timer
   ansible.builtin.include_tasks: main/validate_and_prune.yml
 

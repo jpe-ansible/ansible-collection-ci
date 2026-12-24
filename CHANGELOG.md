@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.7.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.6.0...v0.7.0) (2026-12-24)
+
+
+### Features
+
+* **agent:** qwen-code-local run j-98d2568df074cc6d ([84d60e8](https://github.com/jpe-ansible/ansible-collection-ci/commit/84d60e818a1574944afd5bfe29b48dccaef7752e))
+* **hatchet_docker:** sort the backlog every hour, with a size and possible duplicates ([#41](https://github.com/jpe-ansible/ansible-collection-ci/issues/41)) ([182b281](https://github.com/jpe-ansible/ansible-collection-ci/commit/182b28134a3765e1c3c3c8c40033c16a42219532))
+
+
+### Bug Fixes
+
+* **agent_sandbox:** read the proxy evidence by time and probe address ([#48](https://github.com/jpe-ansible/ansible-collection-ci/issues/48)) ([aa1d7f7](https://github.com/jpe-ansible/ansible-collection-ci/commit/aa1d7f74548005fe16169be851fc490cea272040))
+* **agent_sandbox:** refresh the resolver workbook from a shallow clone and use local models only ([#45](https://github.com/jpe-ansible/ansible-collection-ci/issues/45)) ([64f4807](https://github.com/jpe-ansible/ansible-collection-ci/commit/64f4807f7d34dd87d421a603f70cbe51ca0cc86c))
+
 ## [0.6.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.5.2...v0.6.0) (2026-12-24)
 
 

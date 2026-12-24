@@ -6,4 +6,6 @@ Description=Refresh the CI resolver workbook
 Type=oneshot
 User={{ agent_sandbox_dispatch_user }}
 Group={{ agent_sandbox_dispatch_user }}
-ExecStart=/usr/bin/git -C {{ agent_sandbox_ci_resolver_checkout_dir }} pull --ff-only --depth 1
+# The checkout has depth 1, where a fetched commit shares no history with the current one, so it is reset and not pulled.
+ExecStart=/usr/bin/git -C {{ agent_sandbox_ci_resolver_checkout_dir }} fetch --depth 1 origin main
+ExecStart=/usr/bin/git -C {{ agent_sandbox_ci_resolver_checkout_dir }} reset --hard FETCH_HEAD

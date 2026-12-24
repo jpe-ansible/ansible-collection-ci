@@ -1,0 +1,335 @@
+---
+# The runner fleet's disk behaviour is decided entirely by two lines of
+# template: `docker run --rm` in the unit, and EPHEMERAL in the env file. Get
+# either wrong and nothing fails -- runners register, jobs pass, and the host's
+# boot disk fills over days until sshd itself cannot write. That happened on two
+# guests: single containers reaching 54GB, 25GB and 23GB of writable layer,
+# 99G disks at 0 bytes free.
+#
+# Both lines are asserted here because they are load-bearing together and
+# neither is self-evident from reading the unit:
+#   * EPHEMERAL without --rm is the ORIGINAL BUG. The runner exits per job and
+#     re-registers, but a restart reuses the SAME container, so the writable
+#     layer is never discarded. It looks correct and grows forever.
+#   * --rm without EPHEMERAL leaves a long-lived runner that never exits, so
+#     the layer is never discarded either.
+- name: Render and verify github_runner templates
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars_files:
+    - ../../../roles/github_runner/defaults/main/00-runner.yml
+    - ../../../roles/github_runner/defaults/main/10-registration-and-e2e.yml
+
+  vars:
+    ansible_become: false
+    _fixture_dir: "{{ render_tmp }}"
+    _seccomp_valid_profile:
+      defaultAction: SCMP_ACT_ERRNO
+      syscalls:
+        - names:
+            - read
+          action: "{{ github_runner_container_seccomp_allow_action }}"
+    _template_dir: "{{ playbook_dir }}/../../../roles/github_runner/templates"
+    # Role defaults plus the facts the role sets at converge time.
+    github_runner_image: "myoung34/github-runner:2.338.0-ubuntu-noble"
+    github_runner_container_prefix: "github-runner"
+    github_runner_name_prefix: "proxmox-runner"
+    github_runner_network: ci_runners
+    github_runner_env_file: /etc/github-runner/runner.env
+    github_runner_stop_timeout: 120
+    github_runner_cpu_limit: "1.0"
+    github_runner_memory_limit: "4g"
+    github_runner_org: example-org
+    github_runner_group: example-group
+    github_runner_labels_common: "self-hosted,Linux,X64"
+    github_runner_labels_pool: "proxmox"
+    github_runner_replicas: 3
+    # Deliberately not 0 or replicas: proves both the "carries review" and
+    # the "does not" side of the boundary against the same render.
+    github_runner_review_slots: 2
+    github_runner_review_orgs: []
+    _review_org_fixtures:
+      - org: example-org-a
+      - org: example-org-b
+    github_runner_diag_host_dir: /var/lib/docker/github-runner-diag
+    github_runner_diag_retention_days: 7
+    github_runner_tool_cache_host_dir: /var/lib/docker/github-runner-toolcache
+    github_runner_tool_cache_mount: /opt/hostedtoolcache
+    github_runner_token_env_file: /etc/github-runner/access-token.env
+    github_runner_approle_dir: /etc/github-runner/approle
+    github_runner_agent_config: /etc/github-runner/openbao-agent.hcl
+    github_runner_bao_bin: /usr/bin/bao
+    github_runner_bao_addr: "https://openbao.example.invalid"
+    github_runner_token_path: github-admin/token/runner-register-example
+    github_runner_openbao_role_id: "role-id-not-a-real-credential"
+    github_runner_openbao_secret_id: "secret-id-not-a-real-credential"
+    github_runner_e2e_env_file: /etc/github-runner/e2e.env
+    github_runner_inventory_file: /etc/github-runner/tofu_inventory.json
+    github_runner_inventory_mount: /opt/e2e/tofu_inventory.json
+    github_runner_job_started_file: /etc/github-runner/job-started.sh
+    github_runner_job_started_mount: /opt/hooks/job-started.sh
+    github_runner_apt_proxy_url: ""
+    _inventory_mount_flag: >-
+      --volume\s+{{ github_runner_inventory_file }}:{{ github_runner_inventory_mount }}:ro
+
+  tasks:
+    - name: Read fixture identity values from the render directory
+      ansible.builtin.stat:
+        path: "{{ _fixture_dir }}"
+      register: _runner_fixture_identity
+
+    - name: Set fixture UID and GID facts
+      ansible.builtin.set_fact:
+        github_runner_container_uid: "{{ _runner_fixture_identity.stat.uid }}"
+        github_runner_container_gid: "{{ _runner_fixture_identity.stat.gid }}"
+
+    - name: Build the fixture container user fact
+      ansible.builtin.set_fact:
+        github_runner_container_user: "{{ github_runner_container_uid }}:{{ github_runner_container_gid }}"
+
+    - name: Read a fixture GID from the local filesystem
+      ansible.builtin.stat:
+        path: /etc/group
+      register: _runner_fixture_group
+
+    - name: Set the fixture group ID from the stat result
+      ansible.builtin.set_fact:
+        github_runner_docker_gid: "{{ _runner_fixture_group.stat.gid }}"
+
+    - name: Render the runner systemd unit
+      ansible.builtin.template:
+        src: "{{ _template_dir }}/github-runner@.service.j2"
+        dest: "{{ _fixture_dir }}/test_github-runner@.service"
+        mode: "0644"
+
+    - name: Verify the runner seccomp profile
+      ansible.builtin.include_tasks: tasks/github_runner_seccomp.yml
+      vars:
+        github_runner_container_seccomp_fixture_profile:
+          defaultAction: SCMP_ACT_ERRNO
+          syscalls:
+            - names:
+                - read
+              action: SCMP_ACT_ALLOW
+
+    - name: Verify the seccomp default profile source fails closed
+      ansible.builtin.include_tasks: tasks/github_runner_seccomp_source.yml
+
+    - name: Render the runner environment file
+      ansible.builtin.template:
+        src: "{{ _template_dir }}/runner.env.j2"
+        dest: "{{ _fixture_dir }}/test_runner.env"
+        mode: "0600"
+      vars:
+        github_runner_slot: 1
+        github_runner_org: example-org
+        github_runner_group: example-group
+        github_runner_bao_addr: "https://openbao.example.invalid"
+
+    - name: Render the runner diagnostics retention policy
+      ansible.builtin.template:
+        src: "{{ _template_dir }}/github-runner-diag-tmpfiles.conf.j2"
+        dest: "{{ _fixture_dir }}/test_github-runner-diag-tmpfiles.conf"
+        mode: "0644"
+
+    - name: Render the Docker data reclaim service
+      ansible.builtin.template:
+        src: "{{ _template_dir }}/docker-prune.service.j2"
+        dest: "{{ _fixture_dir }}/test_github-runner-docker-prune.service"
+        mode: "0644"
+
+    - name: Read the rendered unit and environment file
+      ansible.builtin.slurp:
+        src: "{{ _fixture_dir }}/{{ item }}"
+      register: _runner_raw
+      loop:
+        - test_github-runner@.service
+        - test_runner.env
+        - test_github-runner-diag-tmpfiles.conf
+        - test_github-runner-docker-prune.service
+
+    - name: Decode the rendered files
+      ansible.builtin.set_fact:
+        _unit_raw: "{{ _runner_raw.results[0].content | b64decode }}"
+        _env_raw: "{{ _runner_raw.results[1].content | b64decode }}"
+        _tmpfiles_raw: "{{ _runner_raw.results[2].content | b64decode }}"
+        _prune_raw: "{{ _runner_raw.results[3].content | b64decode }}"
+
+    # Assert on DIRECTIVE LINES ONLY, as a list. Two traps informed this:
+    #   * Both files explain themselves at length and those comments name the
+    #     very flags asserted below, so a search over the whole file matches the
+    #     PROSE and passes with the flag absent from the command. Caught by
+    #     deleting `--rm` from the unit and watching this suite stay green.
+    #   * A list avoids re-joining with "\n", which inside a folded YAML scalar
+    #     is a literal backslash-n, not a newline -- that silently broke every
+    #     multiline-anchored regex here on the first attempt.
+    - name: Reduce both files to their directive lines
+      ansible.builtin.set_fact:
+        _unit: "{{ _unit_raw.splitlines() | reject('match', '\\s*#') | reject('match', '\\s*$') | list }}"
+        _env: "{{ _env_raw.splitlines() | reject('match', '\\s*#') | reject('match', '\\s*$') | list }}"
+        _prune_unit: "{{ _prune_raw.splitlines() | reject('match', '\\s*#') | reject('match', '\\s*$') | list }}"
+
+    - name: Assert the Docker reclaim removes unused CI volumes and preserves Compose volumes
+      ansible.builtin.assert:
+        that:
+          - >-
+            _prune_unit | select('equalto', 'ExecStart=/usr/bin/docker system prune --all --force --filter "until='
+            ~ (github_runner_prune_min_age_hours | string) ~ 'h"') | list | length == 1
+          - >-
+            _prune_unit | select('equalto',
+            'ExecStartPost=/usr/bin/docker volume prune --all --force '
+            ~ '--filter "label!=com.docker.compose.project"')
+            | list | length == 1
+        fail_msg: >-
+          The Docker data reclaim service must prune unused named CI volumes
+          while keeping volumes owned by Compose projects.
+    # Per-pool limits and labels: the byte-for-byte default render, the
+    # role-wide limits, the heavy pool and a pool WITH overrides -- split
+    # out to stay under the repo's per-file token budget
+    # (.token-limits.yaml). Shares this play's vars and facts.
+    - name: Verify per-pool limits and labels
+      ansible.builtin.import_tasks: github_runner_per_pool.yml
+
+    - name: Assert the container is discarded when it exits
+      ansible.builtin.assert:
+        that:
+          - _unit | select('search', 'docker run') | length > 0
+          - _unit | select('search', '(^|\\s)--rm(\\s|$)') | length > 0
+        fail_msg: >-
+          The runner unit does not start its container with `docker run --rm`.
+          Without it the container's writable layer survives every job and the
+          host's disk fills until the guest dies. This is the exact defect that
+          took two guests down.
+
+    - name: Assert the container's own output reaches the host journal
+      ansible.builtin.assert:
+        that:
+          - _unit | select('search', '(^|\\s)--log-driver\\s+journald(\\s|$)') | length > 0
+        fail_msg: >-
+          The unit does not start the container with --log-driver journald.
+          Docker's default json-file driver is not read by rsyslog, so every
+          job's Runner.Listener/Runner.Worker output vanishes with the
+          container on exit -- --rm above discards it before anything ships
+          it to Splunk. journald is what syslog_forwarder already collects on
+          this host.
+
+    # Per-slot host mounts: split out to stay under the per-file token budget.
+    - name: Verify per-slot host mounts
+      ansible.builtin.import_tasks: github_runner_host_mounts.yml
+
+    - name: Assert the runner serves one job per container
+      ansible.builtin.assert:
+        that:
+          - "'EPHEMERAL=true' in _env"
+          - "'RUN_AS_ROOT=false' in _env"
+          - "'HOME=/home/runner' in _env"
+        fail_msg: >-
+          The runner environment must enable one-job containers and start job
+          processes with the image's unprivileged user and home directory.
+
+    - name: Assert the runner container uses the resolved user and configured seccomp option
+      ansible.builtin.assert:
+        that:
+          - >-
+            _unit | select('search',
+            '(^|\\s)--user\\s+' ~ (github_runner_container_user | regex_escape) ~ '(\\s|$)')
+            | length > 0
+          - >-
+            _unit | select('search',
+            '(^|\\s)--security-opt\\s+' ~ (github_runner_container_seccomp_option | regex_escape) ~ '(\\s|$)')
+            | length > 0
+        fail_msg: >-
+          The runner container must use the image-resolved user and the
+          configured seccomp option.
+
+    - name: Assert every runner incarnation gets a unique name
+      ansible.builtin.assert:
+        that:
+          - _unit | select('search', 'RUNNER_NAME_PREFIX=') | length > 0
+          - _unit | select('search', '(^|\\s)--env\\s+RUNNER_NAME=') | length == 0
+        fail_msg: >-
+          The unit passes a fixed RUNNER_NAME instead of RUNNER_NAME_PREFIX.
+          The image uses an explicit RUNNER_NAME verbatim, so every incarnation
+          re-registers the SAME name -- and with EPHEMERAL the registration is
+          torn down after each job while the listener session is released
+          asynchronously a minute or two later. The replacement container
+          collides with that session ("A session for this runner already
+          exists" -> Conflict), never reaches `Listening for Jobs`, and exits
+          into another restart. The pool wedges with every runner reporting
+          "up" while jobs queue unassigned until GitHub's 24h ceiling cancels
+          them. Nothing here goes red -- CI just stops.
+
+    - name: Assert the env file is not quoted
+      ansible.builtin.assert:
+        that:
+          - _env | select('search', '^[A-Z_]+="') | length == 0
+        fail_msg: >-
+          A value in the env file is quoted. `docker run --env-file` parses
+          KEY=VALUE literally, so the quote characters become part of the value
+          and the token or org name silently arrives wrong.
+
+    - name: Assert the runner receives the configured OpenBao address
+      ansible.builtin.assert:
+        that:
+          - "'OPENBAO_ADDR=https://openbao.example.invalid' in _env"
+        fail_msg: >-
+          runner.env must publish the configured OpenBao API address to jobs.
+
+    - name: Assert the runner env file carries no registration token
+      ansible.builtin.assert:
+        that:
+          - _env | select('search', '^ACCESS_TOKEN=') | length == 0
+        fail_msg: >-
+          runner.env carries ACCESS_TOKEN. That token is a GitHub App
+          installation token with a fixed ~1h lifetime, and this file is
+          written once per converge -- so every container started more than an
+          hour later registers with an expired credential. The pool then wedges
+          exactly as it does on a name collision: units "up", nothing reaching
+          `Listening for Jobs`, jobs queueing until GitHub cancels them at 24h.
+          The token belongs in the agent-rendered file instead.
+
+    - name: Assert the container is given the agent-rendered token
+      ansible.builtin.assert:
+        that:
+          - _unit | select('search', '--env-file\\s+/etc/github-runner/access-token.env') | length > 0
+        fail_msg: >-
+          The unit does not pass the agent-rendered token file to `docker run`.
+          With ACCESS_TOKEN removed from runner.env, this second --env-file is
+          the container's only source of a registration credential.
+
+    - name: Assert the e2e inputs reach the container and nothing else does
+      ansible.builtin.assert:
+        that:
+          - _unit | select('search', '--env-file\\s+/etc/github-runner/e2e.env') | length > 0
+          - _unit | select('search', _inventory_mount_flag) | length > 0
+          - "'TOFU_INVENTORY_PATH=/opt/e2e/tofu_inventory.json' in _env"
+          - _env | select('search', '^SOPS_AGE_KEY=') | length == 0
+          - _env | select('search', '^SPLUNK_') | length == 0
+        fail_msg: >-
+          The e2e suite's inputs are wired wrong. The Splunk credentials come
+          ONLY from the agent-rendered e2e.env (never runner.env, which is
+          written once per converge), the inventory is a read-only bind mount
+          at the path TOFU_INVENTORY_PATH names, and the retired SOPS age key
+          must not come back -- the runner image has no sops, and the suite no
+          longer decrypts anything.
+
+    # Unit start/restart lifecycle assertions -- split out to stay under the
+    # repo's per-file token budget. Shares this play's vars and _unit fact.
+    - name: Verify the runner unit start and restart lifecycle
+      ansible.builtin.import_tasks: github_runner_unit_lifecycle.yml
+
+    # Per-slot LABELS render + the review/pool boundary assertions -- split
+    # out to stay under the repo's per-file token budget. Shares this play's
+    # vars and the _unit fact set above.
+    - name: Verify the review-slot LABELS boundary
+      ansible.builtin.import_tasks: github_runner_review_slots.yml
+      # vars_files (role defaults) outrank play vars, so the boundary is set here.
+      vars:
+        github_runner_replicas: 3
+        github_runner_review_slots: 2
+        github_runner_repair_slot: 2
+
+    - name: Verify the optional per-organization review runner pools
+      ansible.builtin.import_tasks: github_runner_review_orgs.yml
