@@ -162,7 +162,7 @@ def test_the_read_token_is_minted_once_and_a_failed_login_is_an_error(work_loop,
     assert audit.read_token(1) == audit.read_token(1) == "read"
     assert calls == [
         ("https://store/v1/auth/approle/login", "", {"role_id": "r", "secret_id": "s"}),
-        ("https://store/v1/github/token/work-loop-read", "login", None),
+        ("https://store/v1/github-openhands/token/work-loop-read", "login", None),
     ]
 
     def down(*_args):
