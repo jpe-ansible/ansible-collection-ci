@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.4.0...v0.5.0) (2026-12-24)
+
+
+### Features
+
+* **agent_sandbox:** bring the role level with ansible-proxmox-apps ([#29](https://github.com/jpe-ansible/ansible-collection-ci/issues/29)) ([5efea01](https://github.com/jpe-ansible/ansible-collection-ci/commit/5efea015398700a28a6898189f0bd5015ae540e7))
+
 ## [0.4.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.3.0...v0.4.0) (2026-12-24)
 
 

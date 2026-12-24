@@ -45,6 +45,11 @@ compose project's images in its own bounded task
 moving to a new build cannot consume the compose task's 240-second
 `task_timeout`.
 
+The calling play must provide `package_cache_pypi_url`,
+`package_cache_pypi_index_url` and `ai_telemetry_labels` (a mapping of start
+labels), which the role reads for the PyPI cache endpoints and the
+dispatcher's telemetry resource attributes.
+
 ## Usage
 
 From a workstation with the nix-agent-sandbox CLI. The variables a
