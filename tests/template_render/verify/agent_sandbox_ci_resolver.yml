@@ -93,7 +93,7 @@
           - "'CI_RESOLVER_WORKBOOK_DIR=/var/lib/ci-resolver/prompts/automation/ci-workbook' in _asr_env"
           - "'CI_RESOLVER_STATE_DIR=/var/lib/ci-resolver' in _asr_env"
           - "'CI_RESOLVER_MAX_ATTEMPTS=3' in _asr_env"
-          - "'CI_RESOLVER_MODEL_TIERS=t2,t3' in _asr_env"
+          - "'CI_RESOLVER_MODEL_TIERS=t2' in _asr_env.splitlines()"
           - "'CI_RESOLVER_REPOS=' in _asr_env"
           - "'CI_RESOLVER_SHADOW=1' in _asr_env"
           - "('CI_RESOLVER_VIKUNJA_URL=https://vikunja.' ~ ingress_domain) in _asr_env"
@@ -109,17 +109,17 @@
           The CI resolver environment must contain the complete contract,
           derived service URLs, and no token value.
 
-    - name: Render a local-only model tier override
+    - name: Render an added hosted model tier override
       ansible.builtin.set_fact:
-        _asr_local_env: "{{ lookup('template', _template_dir ~ '/ci-resolver.env.j2') }}"
+        _asr_hosted_env: "{{ lookup('template', _template_dir ~ '/ci-resolver.env.j2') }}"
       vars:
-        agent_sandbox_ci_resolver_model_tiers: t2
+        agent_sandbox_ci_resolver_model_tiers: t2,t3
 
     - name: Assert the model tier input reaches the rendered environment
       ansible.builtin.assert:
         that:
-          - "'CI_RESOLVER_MODEL_TIERS=t2' in _asr_local_env.splitlines()"
-          - "'CI_RESOLVER_MODEL_TIERS=t2,t3' not in _asr_local_env.splitlines()"
+          - "'CI_RESOLVER_MODEL_TIERS=t2,t3' in _asr_hosted_env.splitlines()"
+          - "'CI_RESOLVER_MODEL_TIERS=t2' not in _asr_hosted_env.splitlines()"
 
     - name: Render a repository list override
       ansible.builtin.set_fact:
@@ -162,7 +162,10 @@
         that:
           - "'Type=oneshot' in _asr_workbook_service"
           - >-
-            'git -C /var/lib/ci-resolver/prompts pull --ff-only --depth 1'
+            'git -C /var/lib/ci-resolver/prompts fetch --depth 1 origin main'
+            in _asr_workbook_service
+          - >-
+            'git -C /var/lib/ci-resolver/prompts reset --hard FETCH_HEAD'
             in _asr_workbook_service
           - "'OnCalendar=hourly' in _asr_workbook_timer"
           - "'RuntimeDirectory=ci-resolver-learn' in _asr_learn_service"

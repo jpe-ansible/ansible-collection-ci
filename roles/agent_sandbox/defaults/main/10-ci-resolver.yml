@@ -34,7 +34,8 @@ agent_sandbox_ci_resolver_token_repo: "{{ agent_sandbox_ci_resolver_org }}/.gith
 agent_sandbox_ci_resolver_repos: >-
   {{ lookup('env', 'AGENT_SANDBOX_CI_RESOLVER_REPOS') | default('[]', true) | from_json }}
 agent_sandbox_ci_resolver_max_attempts: 3
-agent_sandbox_ci_resolver_model_tiers: "t2,t3"
+# Model stages in order: t2 is the local model, "t2,t3" adds a hosted one.
+agent_sandbox_ci_resolver_model_tiers: "t2"
 agent_sandbox_ci_resolver_shadow: true
 agent_sandbox_ci_resolver_vikunja_project: 44
 agent_sandbox_ci_resolver_vikunja_url: "https://vikunja.{{ ingress_domain }}"
