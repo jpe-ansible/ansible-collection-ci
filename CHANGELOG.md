@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.9.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.8.0...v0.9.0) (2026-12-24)
+
+
+### Features
+
+* **agent:** qwen-code-local run j-b13e6657f6bfd60b ([29b239c](https://github.com/jpe-ansible/ansible-collection-ci/commit/29b239c5b889d4c916d240bf28c607486e449775))
+* describe the arguments of the package cache roles ([#56](https://github.com/jpe-ansible/ansible-collection-ci/issues/56)) ([29b239c](https://github.com/jpe-ansible/ansible-collection-ci/commit/29b239c5b889d4c916d240bf28c607486e449775))
+* level the registry and package cache roles ([#57](https://github.com/jpe-ansible/ansible-collection-ci/issues/57)) ([01023c1](https://github.com/jpe-ansible/ansible-collection-ci/commit/01023c1e829222b5cb1eda6b486f22def8b25ec1))
+
 ## [0.8.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.7.0...v0.8.0) (2026-12-24)
 
 
