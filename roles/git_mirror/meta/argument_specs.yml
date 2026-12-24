@@ -1,0 +1,152 @@
+---
+argument_specs:
+  main:
+    short_description: Read-only Git mirror of GitHub repositories
+    description:
+      - Mirrors the repositories of GitHub App installations and serves them over smart HTTP.
+      - The public tree needs no login. The all tree requires HTTP basic authentication.
+    options:
+      git_mirror_user:
+        type: str
+        default: git-mirror
+        description: System user that runs the sync and the OpenBao agent.
+      git_mirror_group:
+        type: str
+        default: git-mirror
+        description: Primary group of the system user.
+      git_mirror_http_group:
+        type: str
+        default: git-mirror-read
+        description: Group that lets Apache read the mirrored repositories.
+      git_mirror_root:
+        type: path
+        default: /srv/git-mirror
+        description: Directory that holds the public tree and the all tree.
+      git_mirror_config_dir:
+        type: path
+        default: /etc/git-mirror
+        description: Directory of the role's configuration files.
+      git_mirror_approle_dir:
+        type: path
+        default: /etc/git-mirror/approle
+        description: Directory of the AppRole credential files.
+      git_mirror_public_port:
+        type: int
+        default: 8080
+        description: Port of the public tree. It differs from O(git_mirror_all_port).
+      git_mirror_all_port:
+        type: int
+        default: 8081
+        description: Port of the all tree.
+      git_mirror_public_path:
+        type: str
+        default: /public
+        description: URL path of the public tree.
+      git_mirror_all_path:
+        type: str
+        default: /all
+        description: URL path of the all tree.
+      git_mirror_httpd_bind_address:
+        type: str
+        default: "*"
+        description: Address that both Apache virtual hosts bind to.
+      git_mirror_sync_interval:
+        type: str
+        default: 5m
+        description: Time between two syncs, as a systemd time span.
+      git_mirror_sync_on_boot:
+        type: str
+        default: 5m
+        description: Delay of the first sync after a boot, as a systemd time span.
+      git_mirror_metrics_dir:
+        type: path
+        default: /var/lib/git-mirror
+        description: Directory of the metrics file and the last-success file.
+      git_mirror_metrics_file:
+        type: path
+        default: /var/lib/git-mirror/git_mirror.prom
+        description: Metrics file that the sync writes.
+      git_mirror_last_success_file:
+        type: path
+        default: /var/lib/git-mirror/last-success
+        description: File that holds the time of the last successful sync.
+      git_mirror_node_exporter_dir:
+        type: path
+        default: /var/lib/node_exporter/textfile_collector
+        description: Existing node_exporter textfile directory that gets a link to the metrics file.
+      git_mirror_bao_bin:
+        type: path
+        default: /usr/bin/bao
+        description: Path of the OpenBao client on the host.
+      git_mirror_bao_addr:
+        type: str
+        required: true
+        description: URL of the OpenBao server, such as https://openbao.example.test.
+      git_mirror_bao_version:
+        type: str
+        required: true
+        description: OpenBao release to install, without the leading v.
+      git_mirror_bao_deb_url:
+        type: str
+        description: URL of the OpenBao client package. The default follows O(git_mirror_bao_version).
+      git_mirror_bao_token_file:
+        type: path
+        default: /run/git-mirror/openbao-token
+        description: File that the OpenBao agent writes its token to.
+      git_mirror_bao_role_id:
+        type: str
+        required: true
+        no_log: true
+        description: AppRole role ID of the OpenBao agent.
+      git_mirror_bao_secret_id:
+        type: str
+        required: true
+        no_log: true
+        description: AppRole secret ID of the OpenBao agent.
+      git_mirror_installations:
+        type: list
+        elements: dict
+        required: true
+        description: GitHub App installations to mirror. The list has at least one entry.
+        options:
+          owner:
+            type: str
+            required: true
+            description: GitHub account whose repositories the installation lists.
+          token_path:
+            type: str
+            required: true
+            no_log: false
+            description: OpenBao path that mints a read-only installation token.
+          private_for_all:
+            type: bool
+            required: true
+            description: Whether the all tree also holds the private repositories of this account.
+      git_mirror_probe_repository:
+        type: str
+        default: ""
+        description:
+          - Public repository, as owner/name, that the role fetches from both trees after the sync.
+          - Empty skips the two probes.
+      git_mirror_all_username:
+        type: str
+        default: mirror
+        description: User name of the all tree.
+      git_mirror_all_password:
+        type: str
+        required: true
+        no_log: true
+        description: Password of the all tree.
+      git_mirror_proxy_sources:
+        type: list
+        elements: str
+        required: true
+        description: Reverse proxy addresses that may reach both ports. The list has at least one entry.
+      git_mirror_firewall_enabled:
+        type: bool
+        default: true
+        description: Whether the role adds the UFW rules for the reverse proxy.
+      git_mirror_manage_services:
+        type: bool
+        default: true
+        description: Whether the role starts Apache, runs the first sync and enables the timer.

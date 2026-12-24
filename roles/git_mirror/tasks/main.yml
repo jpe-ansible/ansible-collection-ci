@@ -5,14 +5,18 @@
       - git_mirror_bao_role_id | length > 0
       - git_mirror_bao_secret_id | length > 0
       - git_mirror_all_password | length > 0
-      - git_mirror_installations | length == 3
+      - git_mirror_bao_addr | length > 0
+      - git_mirror_bao_version | length > 0
+      - git_mirror_installations | length > 0
       - git_mirror_proxy_sources | length > 0
       - git_mirror_public_port | int != git_mirror_all_port | int
-      - git_mirror_installations | map(attribute='owner') | list == ['dryvist', 'JacobPEvans', 'JacobPEvans-personal']
-      - git_mirror_installations | selectattr('token_path', 'match', '^[A-Za-z0-9_/-]+$') | list | length == 3
+      - git_mirror_installations | rejectattr('owner', 'match', '^[A-Za-z0-9-]+$') | list | length == 0
+      - git_mirror_installations | rejectattr('token_path', 'match', '^[A-Za-z0-9_/-]+$') | list | length == 0
+      - git_mirror_installations | rejectattr('private_for_all', 'defined') | list | length == 0
     fail_msg: >-
-      git_mirror requires its OpenBao AppRole pair, generated all-tree password,
-      three installation token paths, and inventory-derived proxy addresses.
+      git_mirror requires its OpenBao address, client release and AppRole pair, the all-tree
+      password, the reverse proxy addresses, and at least one installation with an owner,
+      a token path and private_for_all.
     quiet: true
   no_log: true
 
@@ -285,19 +289,21 @@
     url: >-
       {{ 'http://127.0.0.1:' ~ git_mirror_public_port
          ~ git_mirror_public_path
-         ~ '/dryvist/docs.git/info/refs?service=git-upload-pack' }}
+         ~ '/' ~ git_mirror_probe_repository ~ '.git/info/refs?service=git-upload-pack' }}
     method: GET
     status_code: 200
     return_content: false
   changed_when: false
-  when: git_mirror_manage_services | bool
+  when:
+    - git_mirror_manage_services | bool
+    - git_mirror_probe_repository | length > 0
 
 - name: Probe the all tree with HTTP basic authentication
   ansible.builtin.uri:
     url: >-
       {{ 'http://127.0.0.1:' ~ git_mirror_all_port
          ~ git_mirror_all_path
-         ~ '/dryvist/docs.git/info/refs?service=git-upload-pack' }}
+         ~ '/' ~ git_mirror_probe_repository ~ '.git/info/refs?service=git-upload-pack' }}
     method: GET
     url_username: "{{ git_mirror_all_username }}"
     url_password: "{{ git_mirror_all_password }}"
@@ -306,4 +312,6 @@
     return_content: false
   changed_when: false
   no_log: true
-  when: git_mirror_manage_services | bool
+  when:
+    - git_mirror_manage_services | bool
+    - git_mirror_probe_repository | length > 0
