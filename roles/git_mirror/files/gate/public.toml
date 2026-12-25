@@ -1,7 +1,6 @@
-# gitleaks' own rules. generic-api-key guesses from variable names and flags empty test assignments.
+# gitleaks' own rules.
 [extend]
 useDefault = true
-disabledRules = ["generic-api-key"]
 
 [[rules]]
 id = "git-gate-control"

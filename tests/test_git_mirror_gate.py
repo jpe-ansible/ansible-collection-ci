@@ -1,5 +1,6 @@
-"""Push planted commits through the gate's real hook, with git and gitleaks, and publish the accepted one to a stub."""
+"""Push planted commits through the gate's real hook and publish the accepted one to a stub."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,7 @@ import pytest
 
 GATE = Path(__file__).resolve().parents[1] / "roles/git_mirror"
 KEY = "AKIA" + "Z7QX3WLNT5RVB2KD"
+HEX = hashlib.sha256(b"planted").hexdigest()
 KEY_BLOCK = ["-----BEGIN RSA " + "PRIVATE KEY-----", *["MIIEowIBAAKCAQEAx7Qm3v9Kq2ZpT8sLw4YbNc6RfHd1GjUe5XoViPzAyBtCnMkS"] * 196, "-----END RSA " + "PRIVATE KEY-----"]
 SECRET = f"apiVersion: v1\nkind: Secret\ndata:\n  sample: {KEY_BLOCK[1][:32]}\n"
 RULES = """
@@ -108,8 +110,8 @@ def branches(gate):
 @pytest.mark.parametrize(
     ("change", "answer"),
     [
-        ({"files": {"a.txt": f"key = {KEY}\n"}}, "a.txt:1: "),
         ({"files": {"a.txt": f"key = {KEY} # gitleaks:allow\n"}}, "a.txt:1: "),
+        ({"files": {"a.txt": f'router_key = "{HEX}"\n'}}, "a.txt:1: "),
         ({"files": {"a.txt": "one\non planted-word\n"}}, "a.txt:2: a private name: write its role (planted-word)"),
         ({"files": {"a.txt": "one\n++ b/planted-word\ntwo\n"}}, "a.txt:2: a private name"),
         ({"files": {"package-lock.json": "Planted_Word\n"}}, "package-lock.json:1: a private name"),
@@ -136,7 +138,7 @@ def test_a_planted_commit_is_refused_with_its_place_and_a_hint(gate, change, ans
     result = push(gate, **change)
     assert result.returncode != 0
     assert answer in result.stderr
-    assert KEY not in result.stderr
+    assert KEY not in result.stderr and HEX not in result.stderr
     assert branches(gate) == ""
 
 
@@ -188,7 +190,7 @@ def pushed(gate, files, ref=BRANCH):
 
 def test_an_accepted_commit_is_published_with_exactly_its_files(gate):
     (gate / "work/old.txt").unlink()
-    assert push(gate, {"run.sh": "echo new\n", "new/ä b.txt": "one\n"}).returncode == 0
+    assert push(gate, {"run.sh": "token=\n", "new/ä b.txt": "one\n"}).returncode == 0
     commit, tree = git(gate / "work", "log", "-1", "--format=%H %T").stdout.split()
     result = publish(gate, commit, tree)
     assert (result.returncode, result.stdout) == (0, f"https://github.com/{REPOSITORY}/pull/1\n"), result.stderr
@@ -198,7 +200,7 @@ def test_an_accepted_commit_is_published_with_exactly_its_files(gate):
         "tree": [
             {"path": "new/ä b.txt", "mode": "100644", "type": "blob", "content": "one\n"},
             {"path": "old.txt", "mode": "100644", "type": "blob", "sha": None},
-            {"path": "run.sh", "mode": "100644", "type": "blob", "content": "echo new\n"},
+            {"path": "run.sh", "mode": "100644", "type": "blob", "content": "token=\n"},
         ],
     }
     message = "fix: change one line\n\nThe script prints a new line."

@@ -66,9 +66,11 @@ jobs:
       - name: Install the gitleaks version that the gate deploys
         run: |
           version=$(sed -n 's/^git_mirror_gate_gitleaks_version: "\(.*\)"$/\1/p' roles/git_mirror/defaults/main.yml)
-          releases=https://github.com/gitleaks/gitleaks/releases/download
-          curl -fsSL "$releases/v$version/gitleaks_${version}_linux_x64.tar.gz" |
-            sudo tar -xz -C /usr/local/bin gitleaks
+          releases=https://github.com/gitleaks/gitleaks/releases/download/v$version
+          cd "$RUNNER_TEMP"
+          curl -fsSL --remote-name-all "$releases/gitleaks_${version}_"{linux_x64.tar.gz,checksums.txt}
+          sha256sum --check --ignore-missing "gitleaks_${version}_checksums.txt"
+          sudo tar -xzf "gitleaks_${version}_linux_x64.tar.gz" -C /usr/local/bin gitleaks
       - name: Run the role tests
         run: >-
           uv run --no-project --with-requirements requirements-test.txt

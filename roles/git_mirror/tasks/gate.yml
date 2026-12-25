@@ -25,15 +25,29 @@
   check_mode: false
 
 - name: Install gitleaks
-  ansible.builtin.unarchive:
-    src: "{{ git_mirror_gate_gitleaks_url }}"
-    dest: /usr/local/bin
-    remote_src: true
-    include: [gitleaks]
-    owner: root
-    group: root
-    mode: "0755"
   when: git_mirror_gate_gitleaks.stdout | default('') != git_mirror_gate_gitleaks_version
+  block:
+    - name: Download the gitleaks archive
+      ansible.builtin.get_url:
+        url: "{{ git_mirror_gate_gitleaks_url }}"
+        dest: /usr/local/src/gitleaks.tar.gz
+        checksum: >-
+          sha256:{{ git_mirror_gate_gitleaks_url | dirname }}/gitleaks_{{ git_mirror_gate_gitleaks_version
+          }}_checksums.txt
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Extract gitleaks
+      ansible.builtin.unarchive:
+        src: /usr/local/src/gitleaks.tar.gz
+        dest: /usr/local/bin
+        remote_src: true
+        include: [gitleaks]
+        owner: root
+        group: root
+        mode: "0755"
+      when: not ansible_check_mode
 
 # The first user takes a push and holds no rules and no token. The second user scans and publishes.
 - name: Create the gate's groups
