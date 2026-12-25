@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.15.0...v0.16.0) (2026-12-25)
+
+
+### Features
+
+* **openhands:** take the coder model settings from one variable ([#89](https://github.com/jpe-ansible/ansible-collection-ci/issues/89)) ([73eb243](https://github.com/jpe-ansible/ansible-collection-ci/commit/73eb2433c213abc751e6cdd881227dd1ec289270))
+
 ## [0.15.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.14.0...v0.15.0) (2026-12-25)
 
 
