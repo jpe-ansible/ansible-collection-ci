@@ -108,7 +108,8 @@
            'prompt': _openhands_scheduled_prompts[openhands_vikunja_task_name] | trim ~ _newline
                      ~ 'This run works only on the repository `' ~ item.repo ~ '`. Its token is in the '
                      ~ 'environment variable `' ~ item.secret ~ '`: use that variable '
-                     ~ 'wherever these instructions say `GITHUB_TOKEN`.',
+                     ~ 'wherever these instructions say `GITHUB_TOKEN`.' ~ _newline
+                     ~ 'This run ends after ' ~ (openhands_vikunja_task_timeout | int // 60) ~ ' minutes.',
            'agent_profile_id': _openhands_ci_fix_profile_ids[openhands_vikunja_task_profile ~ '-' ~ item.slug],
            'trigger': {
              'type': 'event',

@@ -36,6 +36,7 @@
       - _openhands_ci_fix_bodies[0].prompt is match('Example prompt[.]\n\nThis run works only on')
       - "'`example-org/one`' in _openhands_ci_fix_bodies[0].prompt"
       - "'`GITHUB_TOKEN_EXAMPLE_ORG_ONE`' in _openhands_ci_fix_bodies[0].prompt"
+      - _openhands_ci_fix_bodies[0].prompt is search('This run ends after 60 minutes[.]$')
       - "'`GITHUB_TOKEN_EXAMPLE_ORG_ONE_TWO`' in _openhands_ci_fix_bodies[1].prompt"
       - _openhands_ci_fix_bodies[1].agent_profile_id == '00000000-0000-0000-0000-000000000004'
       - _openhands_ci_fix_bodies[0].agent_profile_id == '00000000-0000-0000-0000-000000000003'
