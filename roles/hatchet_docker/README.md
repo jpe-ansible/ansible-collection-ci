@@ -181,6 +181,8 @@ none; the workflow writes both into a comment and adds `dev-job:planned` and `op
 repeats them and the task's other comments, because OpenHands cannot read comments. OpenHands implements the plan, opens
 a pull request and adds one result comment, which the workflow reads. The loop never changes a task's description.
 The workflow then waits for every check on that pull request to pass, and the `dev_validate` judgment
-compares the diff with the plan. It ends the job with `dev-job:validated` or with `dev-job:blocked` and a comment that
-names the reason. After the merge the task stays open with the label `check:stale`, because a rollout or its proof can
-still be missing.
+compares the diff with the plan. A verdict that is not a pass writes the findings and the pull request into a comment
+and queues the task again with `openhands:ready`, so the next dispatch comment carries the findings to the coder; the
+third dispatch of a task blocks it instead, with `dev-job:blocked` and a comment that names the reason. A pass ends the
+job with `dev-job:validated`. After the merge the task stays open with the label `check:stale`, because a rollout or its
+proof can still be missing.
