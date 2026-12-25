@@ -86,6 +86,8 @@ def dispatch_steps(ctx: Context, run: str) -> dict:
     running = [job["id"] for job in map(job_state, find("done = false && labels in {openhands}")) if is_running(job)]
     ready = [task for task in find("done = false && labels in {openhands:ready}") if task["id"] not in running]
     ready = [task for task in ready if "dev-job:blocked" not in label_titles(task)]
+    # A step waits until every task that Vikunja shows as blocking it is done.
+    ready = [task for task in ready if all(other["done"] for other in (task.get("related_tasks") or {}).get("blocked") or [])]
     ready.sort(key=lambda task: (-task["priority"], task["created"]))
     in_review = len(find("done = false && labels in {review}"))
     free = current_limit() - len(running) if in_review < MAX_IN_REVIEW else 0
