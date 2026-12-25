@@ -23,6 +23,7 @@ def review(state="CHANGES_REQUESTED", head="abc"):
 
 
 VERDICT = check("openhands / openhands/verdict", workflow="Review")
+REVIEW = check("openhands / openhands/review", workflow="Review")
 
 
 @pytest.fixture
@@ -30,7 +31,7 @@ def pull_state(work_loop, monkeypatch):  # noqa: F811
     """Ask for the state of one pull request that GitHub describes with the given fields, 100 checks per answer."""
     audit = sys.modules["github_audit"]
 
-    def ask(checks=(check(), VERDICT), threads=(), reviews=(), rules=(), **fields):
+    def ask(checks=(check(), REVIEW, VERDICT), threads=(), reviews=(), rules=(), **fields):
         def graphql(url, key, body):
             start = int(body["variables"]["after"] or 0)
             page = {"hasNextPage": len(checks) > start + 100, "endCursor": str(start + 100)}
@@ -48,7 +49,9 @@ def pull_state(work_loop, monkeypatch):  # noqa: F811
         monkeypatch.setattr(audit, "read_token", lambda _half_hour: "t")
         monkeypatch.setattr(audit, "http_json", graphql)
         monkeypatch.setattr(audit, "github_json", lambda path: [required, *({"type": name} for name in rules)])
-        return audit.pull_state("o", "r", "3", "abc")
+        state, found, head = audit.pull_state("o", "r", "3")
+        assert head == "abc"
+        return state, found
 
     return ask
 
@@ -71,7 +74,8 @@ def test_outcomes_count_only_pull_requests_that_have_a_review(work_loop, monkeyp
     ({}, "success"),
     ({"mergeStateStatus": "BLOCKED", "rules": ["update"]}, "success"),
     ({"mergeStateStatus": "BLOCKED"}, "pending"),
-    ({"state": "MERGED"}, "merged"), ({"state": "CLOSED"}, "closed-unmerged"), ({"headRefOid": "new"}, "head-changed"),
+    ({"mergeStateStatus": "BEHIND"}, "pending"),  # the sweep that merges brings the base branch in
+    ({"state": "MERGED"}, "merged"), ({"state": "CLOSED"}, "closed-unmerged"),
     ({"mergeable": "UNKNOWN"}, "unknown"), ({"isDraft": True}, "pending"),
     ({"reviews": [review(head="old")]}, "pending"),
     ({"threads": [thread(resolved=True), thread(author="User")]}, "success"),
@@ -81,12 +85,13 @@ def test_ready_means_that_github_would_merge_this_head(pull_state, pull, state):
 
 
 @pytest.mark.parametrize(("checks", "state"), [
-    ([check()], "pending"),  # no verdict of the reviewer
-    ([VERDICT], "pending"),  # a required check has not started
-    ([check(conclusion="SKIPPED"), VERDICT], "pending"),
-    ([check(), check("lint", "FAILURE"), check("slow", None), VERDICT], "pending"),
-    ([check("ci", "FAILURE", id=9), check(id=1, run=2), VERDICT], "success"),  # a newer run replaced the red one
-    ([check(), check("Gate", "CANCELLED"), check("gate / Gate", run=2), check(run=2), VERDICT], "success"),
+    ([], "pending"),
+    ([check(), REVIEW], "pending"),  # no verdict of the reviewer yet
+    ([REVIEW, VERDICT], "pending"),  # a required check has not started
+    ([check(conclusion="SKIPPED"), REVIEW, VERDICT], "pending"),
+    ([check(), check("lint", "FAILURE"), check("slow", None), REVIEW, VERDICT], "pending"),
+    ([check("ci", "FAILURE", id=9), check(id=1, run=2), REVIEW, VERDICT], "success"),  # a newer run replaced the red one
+    ([check(), check("Gate", "CANCELLED"), check("gate / Gate", run=2), check(run=2), REVIEW, VERDICT], "success"),
 ])
 def test_a_missing_or_running_check_waits_and_a_replaced_one_does_not_count(pull_state, checks, state):
     assert pull_state(checks) == (state, [])
@@ -101,12 +106,16 @@ def test_a_repair_names_everything_the_coder_can_settle(pull_state):
         "open thread T1 at a.py:4: Add a test.", "open thread T1 at a.py:4: Add a test.",
         "changes requested: Wrong default.", "merge conflict with develop",
     ])
-    assert pull_state(mergeStateStatus="BEHIND") == ("repair", ["behind develop"])
+    assert pull_state([], mergeable="CONFLICTING") == ("repair", ["merge conflict with develop"])
 
 
-@pytest.mark.parametrize("stuck", [check("openhands / openhands/review", "FAILURE"), check("lint", "CANCELLED")])
-def test_a_check_that_only_a_new_run_can_turn_green_is_a_failure(pull_state, stuck):
-    assert pull_state([check(), stuck]) == ("failure", [f"no result from {stuck['name']}"])
+@pytest.mark.parametrize(("checks", "names"), [
+    ([check(), check("openhands / openhands/review", "FAILURE")], "openhands / openhands/review"),
+    ([check(), check("lint", "CANCELLED"), REVIEW], "lint"),
+    ([check()], "openhands / openhands/review"),  # the repository has no review workflow
+])
+def test_a_check_that_the_coder_cannot_turn_green_is_a_failure(pull_state, checks, names):
+    assert pull_state(checks) == ("failure", [f"no result from {names}"])
 
 
 def test_an_answer_with_errors_is_an_error(work_loop, monkeypatch):  # noqa: F811
@@ -114,7 +123,7 @@ def test_an_answer_with_errors_is_an_error(work_loop, monkeypatch):  # noqa: F81
     monkeypatch.setattr(audit, "read_token", lambda _half_hour: "t")
     monkeypatch.setattr(audit, "http_json", lambda *_args: {"errors": [{"message": "not accessible"}]})
     with pytest.raises(RuntimeError, match="not accessible"):
-        audit.pull_state("o", "r", "3", "abc")
+        audit.pull_state("o", "r", "3")
 
 
 @pytest.mark.parametrize(("code", "left", "raised"), [(403, "0", True), (401, "12", True), (403, "12", False)])
@@ -127,9 +136,9 @@ def test_only_a_refused_token_and_the_request_limit_are_errors(work_loop, monkey
     monkeypatch.setattr(audit, "http_json", refuse)
     if raised:
         with pytest.raises(HTTPError, match="refused"):
-            audit.pull_state("o", "r", "3", "abc")
+            audit.pull_state("o", "r", "3")
     else:
-        assert audit.pull_state("o", "r", "3", "abc") == ("unknown", [])
+        assert audit.pull_state("o", "r", "3") == ("unknown", [], "")
 
 
 def test_the_read_token_is_minted_once_and_a_failed_login_is_an_error(work_loop, monkeypatch):
@@ -155,4 +164,4 @@ def test_the_read_token_is_minted_once_and_a_failed_login_is_an_error(work_loop,
     monkeypatch.setattr(audit, "http_json", down)
     monkeypatch.setattr(audit.time, "time", lambda: 0)
     with pytest.raises(RuntimeError, match="no GitHub read token"):
-        audit.pull_state("o", "r", "3", "abc")
+        audit.pull_state("o", "r", "3")

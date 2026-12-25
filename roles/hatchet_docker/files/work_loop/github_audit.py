@@ -153,40 +153,41 @@ def findings(pull: dict) -> list[str]:
             found.append(f"changes requested: {review['body'][:600]}")
     if pull["mergeable"] == "CONFLICTING":
         found.append(f"merge conflict with {pull['baseRefName']}")
-    if pull["mergeStateStatus"] == "BEHIND":
-        found.append(f"behind {pull['baseRefName']}")
     return found
 
 
-def pull_state(owner: str, repo: str, number: str, head: str) -> tuple[str, list[str]]:
-    """Return `success` when this head can be merged and the reviewer accepted it, else what it waits for.
+def pull_state(owner: str, repo: str, number: str) -> tuple[str, list[str], str]:
+    """Return what the pull request waits for, the findings, and the head they belong to.
 
-    `repair` comes with the findings for the coder, `failure` with the checks that only a new run can turn green, and
-    `unknown` means that GitHub has no answer yet.
+    `success`: this head can be merged and the reviewer accepted it. `repair` comes with the findings for the coder,
+    `failure` with the checks that only a new run can turn green, and `unknown` means that GitHub has no answer yet.
     """
     try:
-        return _pull_state(owner, repo, number, head)
+        pull = read_pull(owner, repo, number)
+        rules = github_json(f"{owner}/{repo}/rules/branches/{quote(pull['baseRefName'], safe='')}")
     except (OSError, ValueError, KeyError) as error:
         if isinstance(error, HTTPError) and (error.code == 401 or error.headers.get("x-ratelimit-remaining") == "0"):
             raise  # the job log then names the refused token or GitHub's request limit
-        return "unknown", []
+        return "unknown", [], ""
+    return *merge_state(pull, rules), pull["headRefOid"]
 
 
-def _pull_state(owner: str, repo: str, number: str, head: str) -> tuple[str, list[str]]:
-    pull = read_pull(owner, repo, number)
+def merge_state(pull: dict, rules: list[dict]) -> tuple[str, list[str]]:
     if pull["state"] != "OPEN":
         return "merged" if pull["state"] == "MERGED" else "closed-unmerged", []
-    if pull["headRefOid"] != head:
-        return "head-changed", []
     if "UNKNOWN" in (pull["mergeable"], pull["mergeStateStatus"]):
         return "unknown", []
     if any(check["conclusion"] in (None, "PENDING", "EXPECTED") for check in pull["checks"]):
         return "pending", []  # one repair then carries the findings of every check
+    if not pull["checks"] and pull["mergeable"] != "CONFLICTING":  # GitHub starts no check on a conflict
+        return "pending", []
     if found := findings(pull):
         return "repair", found
-    if stuck := [check["name"] for check in pull["checks"] if check["conclusion"] not in PASSED]:
-        return "failure", ["no result from " + ", ".join(stuck)]
-    rules = github_json(f"{owner}/{repo}/rules/branches/{quote(pull['baseRefName'], safe='')}")
+    passed = {check["name"] for check in pull["checks"] if check["conclusion"] == "SUCCESS"}
+    stuck = {check["name"] for check in pull["checks"] if check["conclusion"] not in PASSED}
+    stuck |= {REVIEW_CHECK} - passed  # so a repository without the review workflow shows up, too
+    if stuck:
+        return "failure", ["no result from " + ", ".join(sorted(stuck))]
     required = {VERDICT_CHECK} | {
         check["context"] for rule in rules if rule["type"] == "required_status_checks"
         for check in rule["parameters"]["required_status_checks"]
@@ -194,7 +195,7 @@ def _pull_state(owner: str, repo: str, number: str, head: str) -> tuple[str, lis
     # GitHub shows every pull request as blocked to an account that the branch's `update` rule keeps from merging.
     kept_out = pull["mergeStateStatus"] == "BLOCKED" and any(rule["type"] == "update" for rule in rules)
     ready = (
-        required <= {check["name"] for check in pull["checks"] if check["conclusion"] == "SUCCESS"}
+        required <= passed
         and pull["mergeable"] == "MERGEABLE"
         and not pull["isDraft"]
         and (kept_out or pull["mergeStateStatus"] in ("CLEAN", "HAS_HOOKS"))

@@ -27,9 +27,9 @@ def github(work_loop, monkeypatch):  # noqa: F811
     module = sys.modules["dev_job"]
     monkeypatch.setattr(module, "pull_diff", lambda *args: "diff --git a/x b/x")
 
-    def answer(*states, found=()):
+    def answer(*states, found=(), head="abc"):
         left = list(states)
-        monkeypatch.setattr(module, "pull_state", lambda *args: (left.pop(0) if len(left) > 1 else left[0], list(found)))
+        monkeypatch.setattr(module, "pull_state", lambda *args: (left.pop(0) if len(left) > 1 else left[0], list(found), head))
 
     return answer
 
@@ -127,6 +127,24 @@ def test_what_keeps_a_ready_pull_request_from_a_merge_goes_back_to_the_coder(loo
     ]
 
 
+@pytest.mark.parametrize("written", ["pending", "retry", "blocked", "ready"])
+def test_a_head_that_others_moved_gets_its_own_answer(loop, github, written):
+    labels = ("dev-job", "openhands", "openhands:ready", "dev-job:blocked")
+    vikunja = LoopVikunja(job(DISPATCH, DONE, MARK + written, labels=labels))
+    github("success", head="def")
+    assert loop("dev_job_run", vikunja, dev_validate={"verdict": "pass"}) == {"jobs": {7: "ready"}}
+    assert vikunja.texts(7)[0] == MARK.replace("head=abc", "head=def") + "ready"
+    assert vikunja.titles(7) == {"dev-job", "openhands", "review", "dev-job:validated"}
+
+
+def test_a_diff_too_long_for_the_judge_goes_to_a_person(loop, github, monkeypatch):
+    vikunja = LoopVikunja(job(DISPATCH, DONE))
+    github("success")
+    monkeypatch.setattr(sys.modules["dev_job"], "pull_diff", lambda *args: "x" * 200_001)
+    assert loop("dev_job_run", vikunja) == {"jobs": {7: "blocked"}} and loop.model.asked == []
+    assert "200001 characters" in vikunja.texts(7)[0]
+
+
 @pytest.mark.parametrize("written", ["ready", "retry", "blocked"])
 def test_nothing_is_written_while_github_has_no_answer(loop, github, written):
     vikunja = LoopVikunja(job(DISPATCH, DONE, MARK + written))
@@ -196,7 +214,7 @@ def test_a_task_without_a_plan_is_ready_without_a_verdict_and_stays_open_after_t
     assert loop("dev_job_run", vikunja) == {"jobs": {7: "merged"}}
 
 
-@pytest.mark.parametrize("state", ["pending", "failure", "closed-unmerged", "head-changed"])
+@pytest.mark.parametrize("state", ["pending", "failure", "closed-unmerged"])
 def test_every_other_pull_request_state_takes_the_review_label_back(loop, github, state):
     vikunja = LoopVikunja(job(DISPATCH, DONE, MARK + "ready", labels=("dev-job", "openhands", "review", "dev-job:validated")))
     github(state)
@@ -256,7 +274,7 @@ def test_a_dispatch_during_the_check_stops_the_write(loop, monkeypatch):
 
     def state(*args):
         vikunja.comments[7].insert(0, {"comment": "openhands:dispatch task=7 attempt=b", "created": utc()})
-        return "failure", ["no result from the review"]
+        return "failure", ["no result from the review"], "abc"
 
     monkeypatch.setattr(sys.modules["dev_job"], "pull_state", state)
     assert loop("dev_job_run", vikunja) == {"jobs": {7: "implementing"}}

@@ -181,13 +181,15 @@ none; the workflow writes both into a comment and adds `dev-job:planned` and `op
 repeats them and the task's other comments, because OpenHands cannot read comments. OpenHands implements the plan, opens
 a pull request and adds one result comment, which the workflow reads. The loop never changes a task's description.
 The workflow then asks GitHub what keeps that pull request from a merge. A failed check, an open thread, a requested
-change, a conflict or a branch that is behind goes back to the coder: the workflow writes the findings and the pull
+change or a conflict goes back to the coder: the workflow writes the findings and the pull
 request into a comment and queues the task again with `openhands:ready`, so the next dispatch comment carries them. The
 third dispatch of a task blocks it instead, with `dev-job:blocked` and a comment that names the reason. A check that
-ended without a result blocks it too, until a new run turns the check green. Text from an account without rights in
-the repository never reaches the coder.
+ended without a result blocks it too, until a new run turns the check green, and so does a repository without the check
+`openhands / openhands/review`. A branch that is behind waits for the workflow that updates branches, and every new
+head gets its own answer. Text from an account without rights in the repository never reaches the coder.
 
 A pull request is ready when GitHub would merge its head and the check `openhands / openhands/verdict` passed there,
 which the coder cannot write. The `dev_validate` judgment then compares the diff with the plan. A verdict that is not a
-pass goes back to the coder the same way, and a pass ends the job with `dev-job:validated`. After the merge the task
+pass goes back to the coder the same way, and a pass ends the job with `dev-job:validated`. A diff of more than 200,000
+characters gets no judgment: the job is blocked, and a person compares it. After the merge the task
 stays open with the label `check:stale`, because a rollout or its proof can still be missing.
