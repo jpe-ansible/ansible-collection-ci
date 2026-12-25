@@ -75,7 +75,7 @@ def test_a_failed_model_call_fails_the_run_after_the_other_jobs_finish(loop):
 
 
 @pytest.mark.parametrize(("verdict", "outcome", "label"), [
-    ("pass", "ready", "dev-job:validated"), ("fail", "blocked", "dev-job:blocked"),
+    ("pass", "ready", "dev-job:validated"), ("fail", "retry", "openhands:ready"),
 ])
 def test_green_checks_lead_to_one_verdict_per_head(loop, github, verdict, outcome, label):
     vikunja = LoopVikunja(job(DISPATCH, DONE))
@@ -91,6 +91,64 @@ def test_green_checks_lead_to_one_verdict_per_head(loop, github, verdict, outcom
     vikunja.writes.clear()
     assert loop("dev_job_run", vikunja) == {"jobs": {7: outcome}}
     assert vikunja.writes == [] and loop.model.asked == []
+
+
+def test_a_failing_verdict_writes_the_findings_first_and_retries_the_head_once(loop, github):
+    vikunja = LoopVikunja(job(DISPATCH, DONE))
+    github("success")
+    answer = {"verdict": "fail", "reason": "no test for <pack> & no doc"}
+
+    assert loop("dev_job_run", vikunja, dev_validate=answer) == {"jobs": {7: "retry"}}
+
+    assert [path for _method, path, _body in vikunja.writes] == [
+        "v1/tasks/7/comments", "v1/tasks/7/labels", "v1/tasks/7/comments",
+    ]
+    assert vikunja.texts(7)[1] == (
+        "<pre>review findings: https://github.com/o/r/pull/3\nno test for &lt;pack&gt; &amp; no doc</pre>"
+    )
+    assert vikunja.texts(7)[0] == MARK + "retry reason=" + answer["reason"]
+    assert vikunja.titles(7) == {"dev-job", "dev-job:planned", "openhands", "openhands:ready"}
+    vikunja.writes.clear()
+    assert loop("dev_job_run", vikunja) == {"jobs": {7: "retry"}}
+    assert vikunja.writes == [] and loop.model.asked == []
+
+
+def test_the_next_dispatch_comment_carries_the_findings_to_the_coder(loop, github):
+    vikunja = LoopVikunja(job(DISPATCH, DONE))
+    github("success")
+    loop("dev_job_run", vikunja, dev_validate={"verdict": "fail", "reason": "no test"})
+
+    loop("dispatch", vikunja)
+
+    assert vikunja.texts(7)[0].startswith("<pre>openhands:dispatch task=7 attempt=")
+    assert vikunja.texts(7)[0].endswith(
+        "Earlier comments, newest first:\nreview findings: https://github.com/o/r/pull/3\nno test</pre>"
+    )
+
+
+def test_the_third_failing_verdict_blocks_the_job_with_its_reason(loop, github):
+    earlier = DISPATCH.replace("attempt=a", "attempt=old")
+    vikunja = LoopVikunja(job(earlier, earlier, DISPATCH, DONE))
+    github("success")
+
+    assert loop("dev_job_run", vikunja, dev_validate={"verdict": "fail", "reason": "no test"}) == {"jobs": {7: "blocked"}}
+
+    assert vikunja.texts(7)[0] == MARK + "blocked reason=no test"
+    assert "dev-job:blocked" in vikunja.titles(7) and "openhands:ready" not in vikunja.titles(7)
+    assert "review findings" not in "\n".join(vikunja.texts(7))
+
+
+def test_a_dispatch_during_the_verdict_stops_the_findings_and_the_retry(loop, github, monkeypatch):
+    vikunja = LoopVikunja(job(DISPATCH, DONE))
+    github("success")
+
+    def diff(*args):
+        vikunja.comments[7].insert(0, {"comment": "openhands:dispatch task=7 attempt=b", "created": utc()})
+        return "diff --git a/x b/x"
+
+    monkeypatch.setattr(sys.modules["dev_job"], "pull_diff", diff)
+    assert loop("dev_job_run", vikunja, dev_validate={"verdict": "fail", "reason": "no test"}) == {"jobs": {7: "implementing"}}
+    assert vikunja.writes == []
 
 
 def test_a_task_without_a_plan_is_ready_without_a_verdict_and_stays_open_after_the_merge(loop, github):

@@ -17,6 +17,8 @@ PROFILE_LINE = re.compile(r"profile:\s*([a-z0-9-]+)")
 PLAN_MARK = "dev-job plan:"
 EARLIER_MARK = "Earlier comments, newest first:"
 LOOP_MARKS = ("openhands:", "dev-job", "work-loop audit")
+REVIEW_MARK = "review findings:"  # no LOOP_MARK, so the next dispatch comment repeats the findings to the coder
+MAX_ATTEMPTS = 3
 RESULT = re.compile(
     r"openhands:(done|failed) (\S+) task=(\S+) attempt=(\S+) repo=(\S+) head=(\S+) reason=(.+)",
 )
@@ -122,7 +124,7 @@ class DevJobs:
             return self.block(job, "OpenHands sent no result for this run")
         marker = f"openhands:reconcile task={job['id']} attempt={result['attempt']} head={result['head']} status="
 
-        def reconcile(status: str, reason: str = "", validated: bool = False) -> str:
+        def reconcile(status: str, reason: str = "", validated: bool = False, findings: str = "") -> str:
             """Record the status once: labels first, then the comment that keeps the next run from repeating it."""
             if (job.get("reconcile") or "").startswith(marker + status):
                 return status
@@ -131,10 +133,14 @@ class DevJobs:
             add, remove = [], ["review", "dev-job:validated"]
             if status in ("blocked", "failure", "closed-unmerged"):
                 add = ["dev-job:blocked"]
+            elif status == "retry":
+                add = ["openhands:ready"]
             elif status == "ready":
                 add, remove = ["review", *(["dev-job:validated"] if validated else [])], ["dev-job:blocked"]
             elif status == "merged":  # the task stays open: only its reader knows whether a rollout or a proof is missing
                 add = ["check:stale"]
+            if findings:  # before the label, so a dispatch that follows the label carries the findings
+                change(job["id"], comment=f"<pre>{escape(findings, quote=False)}</pre>")
             change(
                 job["id"],
                 add=add,
@@ -151,10 +157,10 @@ class DevJobs:
         written = (job.get("reconcile") or "").removeprefix(marker).split(" ")[0]
         if written == "merged":
             return written
-        checks = pull_checks(owner, repo, result["pr"], result["head"], known=written in ("ready", "blocked"))
+        checks = pull_checks(owner, repo, result["pr"], result["head"], known=written in ("ready", "blocked", "retry"))
         if checks != "success":
             return reconcile(checks, checks if checks in ("failure", "closed-unmerged") else "")
-        if written in ("ready", "blocked"):  # this head already has its verdict
+        if written in ("ready", "blocked", "retry"):  # this head already has its verdict
             return written
         if "dev-job" not in label_titles(job):
             return reconcile("ready")
@@ -167,7 +173,11 @@ class DevJobs:
         }
         verdict = self.judge("dev_validate", data, ctx, run)
         if verdict["verdict"] != "pass":
-            return reconcile("blocked", verdict["reason"])
+            reason = verdict["reason"]
+            attempts = sum(note["text"].startswith("openhands:dispatch ") for note in notes(job["id"]))
+            if attempts >= MAX_ATTEMPTS:
+                return reconcile("blocked", reason)
+            return reconcile("retry", reason, findings=f"{REVIEW_MARK} {data['pull_request']}\n{reason}")
         if pull_checks(owner, repo, result["pr"], result["head"]) != "success":
             return reconcile("pending")
         return reconcile("ready", validated=True)
