@@ -121,15 +121,7 @@ class OpenHandsKeyAgentRender(unittest.TestCase):
         self.assertIn("/settings/secrets", commands[0])
         self.assertNotIn("systemctl", commands[0])
         # The token body is deleted after every store attempt.
-        self.assertIn("rm -f {{ openhands_vikunja_task_github_secret_file }}", commands[0])
-
-    def test_vikunja_task_profile_reads_the_github_token(self):
-        defaults = _load(ROLE / "defaults" / "main.yml")
-        self.assertIn("GITHUB_TOKEN", defaults["_openhands_vikunja_task_secret_names"])
-        self.assertEqual(
-            defaults["openhands_vikunja_task_github_token_path"],
-            "github-openhands/token/openhands-pilot",
-        )
+        self.assertIn("rm -f {{ openhands_vikunja_task_github_secret_file }}-{{ item.slug }}.json", commands[0])
 
     def test_agent_logs_in_from_files_and_keeps_the_secret_id_on_restart(self):
         text = AGENT_HCL.read_text(encoding="utf-8")

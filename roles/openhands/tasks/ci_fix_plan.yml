@@ -32,4 +32,8 @@
                                          'id': current.id | string, 'changes': changes.d}] -%}
       {%-   endif -%}
       {%- endfor -%}
+      {%- for current in _openhands_ci_fix_existing | selectattr('name', 'in', openhands_automations_absent) -%}
+      {%-   set ns.items = ns.items + [{'name': current.name, 'action': 'delete',
+                                       'id': current.id | string, 'changes': {}}] -%}
+      {%- endfor -%}
       {{ ns.items }}

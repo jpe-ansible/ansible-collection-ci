@@ -44,9 +44,14 @@ def test_the_report_hides_secret_fields_and_keeps_the_runs():
             {"id": "w2", "source": "github"},
         ]}},
         "_openhands_status_automations": {"json": {"automations": [
-            {"id": "a1", "name": "vikunja-task-to-pr", "enabled": True, "prompt": "long"},
+            {"id": "a1", "name": "vikunja-task-to-pr-org-one", "enabled": True, "prompt": "long"},
+            {"id": "a2", "name": "vikunja-task-to-pr-org-two", "enabled": True, "prompt": "long"},
+            {"id": "a3", "name": "ci-fix-public", "enabled": True, "prompt": "long"},
         ]}},
-        "_openhands_status_runs": {"json": {"runs": [{"id": "r1", "status": "COMPLETED", "env": "x"}]}},
+        "_openhands_status_runs": {"results": [
+            {"json": {"runs": [{"id": "r1", "status": "COMPLETED", "env": "x"}]}},
+            {"json": {"runs": [{"id": "r2", "status": "FAILED"}]}},
+        ]},
         "_openhands_status_events": {"json": {"items": [
             {"kind": "ObservationEvent", "content": "ghp_0123456789abcdefghijABCDEFGHIJ0123"},
         ]}},
@@ -57,8 +62,8 @@ def test_the_report_hides_secret_fields_and_keeps_the_runs():
     }
     msg = {k: templar.template(trust_as_template(v)) for k, v in task["ansible.builtin.debug"]["msg"].items()}
     assert msg["event_sources"] == [{"id": "w1", "source": "vikunja"}]
-    assert msg["automation"] == [{"id": "a1", "name": "vikunja-task-to-pr", "enabled": True}]
-    assert msg["runs"] == [{"id": "r1", "status": "COMPLETED"}]
+    assert [a["id"] for a in msg["automation"]] == ["a1", "a2"]
+    assert msg["runs"] == [{"id": "r1", "status": "COMPLETED"}, {"id": "r2", "status": "FAILED"}]
     assert msg["events_journal"] == ["POST /api/automation/v1/events/o/vikunja 202",
                                      "POST /api/conversations HTTP/1.1 422"]
     assert msg["stored_secret_names"] == ["GITHUB_TOKEN"]

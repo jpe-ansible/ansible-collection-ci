@@ -172,18 +172,23 @@ openhands_scheduled_automations:
     timeout: 1800
     prompt_file: automation/openhands-repo-fit-audit.md
 
-# Vikunja task to pull request: one event automation that runs prompt_file on a
-# signed Vikunja project webhook. Off unless the inventory turns it on. The
-# profile is created on its route like the CI-fix profiles, and its secret_refs
-# limit it to the four secrets below; every other configured profile gets none.
+# Vikunja task to pull request: one event automation per approved repository that
+# runs prompt_file on a signed Vikunja project webhook. Off unless the inventory
+# turns it on. openhands_vikunja_task_name and openhands_vikunja_task_profile are
+# prefixes: each repository gets its own automation and agent profile, and that
+# profile's secret_refs name only its repository's token. The LLM profile on the
+# route is shared; every other configured agent profile gets no secret.
 openhands_vikunja_task_enabled: false
 openhands_vikunja_task_name: vikunja-task-to-pr
 openhands_vikunja_task_profile: vikunja-task
 openhands_vikunja_task_route: medium
 # Agent and LLM profiles deleted from the agent server on each converge. The
-# forced-failure check names forced-failure-probe as its Vikunja task profile,
+# forced-failure check names failure-probe as its Vikunja task profile,
 # so the next plain converge removes it.
-openhands_profiles_absent: [forced-failure-probe]
+openhands_profiles_absent: [failure-probe, forced-failure-probe]
+# Automations and agent server secrets deleted by exact name on each converge.
+openhands_automations_absent: [vikunja-task-to-pr]
+openhands_secrets_absent: [GITHUB_TOKEN]
 # Set true for one run (-e) when the agent server cannot decrypt its stores with the
 # current secret key: the role sets them aside and stores every value again.
 openhands_secrets_store_reset: false
@@ -197,22 +202,31 @@ openhands_vikunja_task_timeout: 3600
 # openhands_kv_path, the signing secret this host shares with that webhook.
 openhands_vikunja_task_event_source: vikunja
 openhands_vikunja_task_webhook_secret_file: /etc/openhands/vikunja-task-webhook.secret
-# The pilot installation token from the OpenHands GitHub App mount lasts an hour. The key agent
-# mints a new one on each render and stores it in the agent server as GITHUB_TOKEN, so a run
-# always starts with a current token.
+# Each approved repository has its own token set on the OpenHands GitHub App mount, named by this
+# prefix and the repository. A token lasts an hour; the key agent mints a new one on each render and
+# stores it in the agent server under the repository's secret name, so a run starts with a current one.
 openhands_vikunja_task_github_token_path: github-openhands/token/openhands-pilot
-openhands_vikunja_task_github_secret_file: /etc/openhands/vikunja-task-github-secret.json
+openhands_vikunja_task_github_secret_file: /etc/openhands/vikunja-task-github-secret
 openhands_vikunja_task_project_id: 0
 # The dispatch comment holds the attempt ID the prompt needs, and only a comment event carries a comment.
 openhands_vikunja_task_event: task.comment.created
 # The tracker account whose dispatch comments start a run.
 openhands_vikunja_task_dispatcher: svc-agent-pepper
-# Repositories each run may change, handed to it as OPENHANDS_REPO_ALLOWLIST.
+# Approved repositories, comma-separated owner/name; the store must hold a token set for each.
+# Every run also gets the list as OPENHANDS_REPO_ALLOWLIST.
 openhands_vikunja_task_repo_allowlist: ""
-# The secret names the Vikunja task prompt reads; vikunja_task.yml stores one
-# value for each. A run reaches the tracker only through the clerk on the
-# router, with the router base URL and the OpenHands router key.
-_openhands_vikunja_task_secret_names: [LLM_ROUTER_URL, LLM_ROUTER_KEY, OPENHANDS_REPO_ALLOWLIST, GITHUB_TOKEN]
+_openhands_vikunja_task_repos: >-
+  {%- set _repos = [] -%}
+  {%- for _repo in openhands_vikunja_task_repo_allowlist.split(',') | map('trim') | reject('equalto', '') | unique -%}
+  {%- set _slug = _repo | lower | replace('/', '-') -%}
+  {%- set _ = _repos.append({'repo': _repo, 'slug': _slug,
+      'secret': 'GITHUB_TOKEN_' ~ (_slug | upper | regex_replace('[^A-Z0-9]', '_'))}) -%}
+  {%- endfor -%}
+  {{ _repos }}
+# The secret names every Vikunja task profile reads beside its own GitHub token;
+# vikunja_task.yml stores one value for each. A run reaches the tracker only through
+# the clerk on the router, with the router base URL and the OpenHands router key.
+_openhands_vikunja_task_secret_names: [LLM_ROUTER_URL, LLM_ROUTER_KEY, OPENHANDS_REPO_ALLOWLIST]
 # Credential files the key agent does not render; the converge removes them.
 _openhands_vikunja_task_unrendered_files:
   - /etc/openhands/vikunja-task-github.token

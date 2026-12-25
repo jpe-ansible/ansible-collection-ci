@@ -12,3 +12,27 @@
       router base URL and model.
     quiet: true
   when: openhands_service_enabled | bool
+
+- name: Require the Vikunja task inputs
+  ansible.builtin.assert:
+    that:
+      - _openhands_vikunja_task_repos | length > 0
+      - _openhands_vikunja_task_repos | map(attribute='repo') | reject('match', _repo_name) | list | length == 0
+      - _secret_names | unique | length == _secret_names | length
+      # The agent server refuses a longer name.
+      - (_secret_names + _profile_names) | map('length') | max <= 64
+      - openhands_vikunja_task_project_id | int > 0
+    fail_msg: >-
+      The Vikunja task automation needs openhands_vikunja_task_project_id and, in
+      openhands_vikunja_task_repo_allowlist, owner/name entries with distinct secret names. Each secret name and
+      each profile name, openhands_vikunja_task_profile with owner and name behind it, has at most 64 characters.
+    quiet: true
+  when:
+    - openhands_service_enabled | bool
+    - openhands_vikunja_task_enabled | bool
+  vars:
+    _repo_name: '^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$'
+    _secret_names: "{{ _openhands_vikunja_task_repos | map(attribute='secret') | list }}"
+    _profile_names: >-
+      {{ _openhands_vikunja_task_repos | map(attribute='slug')
+         | map('regex_replace', '^', openhands_vikunja_task_profile ~ '-') | list }}

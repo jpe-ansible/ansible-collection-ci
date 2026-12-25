@@ -37,19 +37,19 @@
   check_mode: false
   no_log: true
 
-- name: Read the Vikunja task automation's recent runs
+- name: Read each Vikunja task automation's recent runs
   ansible.builtin.uri:
-    url: "{{ _openhands_ci_fix_api }}/{{ _automation.id }}/runs?limit=20"
+    url: "{{ _openhands_ci_fix_api }}/{{ item.id }}/runs?limit=20"
     headers:
       X-Session-API-Key: "{{ _openhands_status_key.content | b64decode | trim }}"
     return_content: true
-  vars:
-    _automation: >-
-      {{ _openhands_status_automations.json.automations | default([])
-         | selectattr('name', 'equalto', openhands_vikunja_task_name) | first | default({}) }}
+  loop: >-
+    {{ _openhands_status_automations.json.automations | default([])
+       | selectattr('name', 'match', openhands_vikunja_task_name) | list }}
+  loop_control:
+    label: "{{ item.name }}"
   register: _openhands_status_runs
   check_mode: false
-  when: _automation.id is defined
   no_log: true
 
 - name: Read the newest run's conversation events
@@ -62,7 +62,7 @@
   vars:
     _newest_first: limit=100&sort_order=TIMESTAMP_DESC
     _run: >-
-      {{ (_openhands_status_runs.json | default({}, true)).runs | default([])
+      {{ _openhands_status_runs.results | map(attribute='json.runs', default=[]) | flatten
          | selectattr('conversation_id') | sort(attribute='started_at', reverse=true) | first | default({}) }}
   register: _openhands_status_events
   check_mode: false
@@ -107,13 +107,14 @@
            | map('dict2items') | map('rejectattr', 'key', 'search', 'secret|token') | map('items2dict') | list }}
       automation: >-
         {{ _openhands_status_automations.json.automations | default([])
-           | selectattr('name', 'equalto', openhands_vikunja_task_name)
+           | selectattr('name', 'match', openhands_vikunja_task_name)
            | map('dict2items') | map('selectattr', 'key', 'in', ['id', 'name', 'enabled', 'state', 'trigger'])
            | map('items2dict') | list }}
       runs: >-
-        {{ (_openhands_status_runs.json | default({}, true)).runs | default([])
-           | map('dict2items') | map('selectattr', 'key', 'in', ['id', 'status', 'status_detail', 'error_detail',
-                                                                 'started_at', 'completed_at', 'conversation_id'])
+        {{ _openhands_status_runs.results | map(attribute='json.runs', default=[]) | flatten
+           | map('dict2items') | map('selectattr', 'key', 'in', ['id', 'automation_id', 'status', 'status_detail',
+                                                                 'error_detail', 'started_at', 'completed_at',
+                                                                 'conversation_id'])
            | map('items2dict') | list }}
       events_journal: >-
         {{ (_openhands_status_journal.stdout_lines | default([])

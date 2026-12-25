@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.15.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.14.0...v0.15.0) (2026-12-25)
+
+
+### Features
+
+* **openhands:** give each approved repository its own automation, profile and token ([#71](https://github.com/jpe-ansible/ansible-collection-ci/issues/71)) ([43d55f1](https://github.com/jpe-ansible/ansible-collection-ci/commit/43d55f1491d4d8b8a305c178b4ae1b34a9451d65))
+* **openhands:** limit the thinking of one answer of the coder ([#86](https://github.com/jpe-ansible/ansible-collection-ci/issues/86)) ([276703b](https://github.com/jpe-ansible/ansible-collection-ci/commit/276703b5bc3b87085b18332a649e41ee1f0ccdb6))
+
+
+### Bug Fixes
+
+* **hatchet:** mint the work-loop read token from the OpenHands App ([#69](https://github.com/jpe-ansible/ansible-collection-ci/issues/69)) ([c161ad7](https://github.com/jpe-ansible/ansible-collection-ci/commit/c161ad77a01594a5e22c097153f948dbfdc6d60e))
+
 ## [0.14.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.13.0...v0.14.0) (2026-12-25)
 
 

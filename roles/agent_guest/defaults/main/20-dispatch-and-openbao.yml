@@ -79,4 +79,3 @@ agent_guest_github_token_path: github/token/agent-guest
 # Claude's long-lived headless token (KV v2 — note the data/ infix), from
 # `claude setup-token`. Subscription billing, 1-year life.
 agent_guest_claude_token_path: secret/data/ai/saas/claude
-agent_guest_runner_bin: "{{ agent_guest_worker_script }}"

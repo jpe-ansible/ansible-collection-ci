@@ -21,7 +21,9 @@
   changed_when: false
   no_log: true
 
-# A name this run uses is kept, so a run that names one of them still works.
+# A name this run uses is kept, so a run that names one of them still works. The server
+# refuses to delete an LLM profile that an agent profile names, so the profiles that the role
+# makes for each repository go first. One made by hand stays, and the refusal stops the run.
 - name: Delete each retired agent profile, then its LLM profile
   ansible.builtin.uri:
     url: "{{ _openhands_agent_api }}/{{ item.0 }}/{{ item.1 | urlencode }}"
@@ -29,7 +31,12 @@
     headers:
       X-Session-API-Key: "{{ _openhands_ci_fix_key.content | b64decode | trim }}"
     status_code: [200, 204, 404]
-  loop: "{{ ['agent-profiles', 'profiles'] | product(_retired) | list }}"
+  loop: >-
+    {{ (['agent-profiles'] | product((_retired + (_openhands_ci_fix_profile_list.json.profiles
+        | selectattr('llm_profile_ref', 'in', _retired)
+        | selectattr('name', 'match', '(' ~ (_retired | map('regex_escape') | join('|')) ~ ')-')
+        | map(attribute='name') | list)) | unique) | list)
+       + (['profiles'] | product(_retired) | list) }}
   loop_control:
     label: "{{ item.0 }}/{{ item.1 }}"
   vars:
@@ -87,6 +94,9 @@
             # Condense the history above this size. Keep it below the smallest context
             # window behind every profile's route, with room for the answer.
             max_input_tokens: 110000
+            # The coder's model ends its thinking here, so an answer fits into the router's time for one request.
+            litellm_extra_body: >-
+              {{ {'thinking_token_budget': 6000} if item == openhands_vikunja_task_profile else {} }}
           include_secrets: true
         status_code: 201
       loop: "{{ _openhands_ci_fix_profile_missing }}"
