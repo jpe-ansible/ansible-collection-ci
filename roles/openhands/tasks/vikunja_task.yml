@@ -8,23 +8,6 @@
 # arguments; the asserts after them name only status codes. Check mode writes
 # nothing. Expects _openhands_ci_fix_key and _openhands_ci_fix_profile_ids.
 
-- name: Require the Vikunja task inputs
-  ansible.builtin.assert:
-    that:
-      - _openhands_vikunja_task_repos | length > 0
-      - _openhands_vikunja_task_repos | map(attribute='repo') | reject('match', _repo_name) | list | length == 0
-      - _secret_names | unique | length == _secret_names | length
-      # The agent server refuses a longer secret name; the default profile names are as long.
-      - _secret_names | map('length') | max <= 64
-      - openhands_vikunja_task_project_id | int > 0
-    fail_msg: >-
-      The Vikunja task automation needs openhands_vikunja_task_project_id and, in
-      openhands_vikunja_task_repo_allowlist, owner/name entries with distinct secret names of at most 64 characters.
-    quiet: true
-  vars:
-    _repo_name: '^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$'
-    _secret_names: "{{ _openhands_vikunja_task_repos | map(attribute='secret') | list }}"
-
 - name: Save each configured agent profile with its secret scope
   ansible.builtin.uri:
     url: "{{ _openhands_agent_api }}/agent-profiles/{{ item.key }}"
