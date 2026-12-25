@@ -140,6 +140,8 @@ With `openhands_vikunja_task_enabled`, the same load adds one event automation,
 `vikunja` event source. Every dispatch comment starts its own run, so a task can run again, and
 the filter admits only comments that `openhands_vikunja_task_dispatcher` begins with the dispatch line, on tasks
 in `openhands_vikunja_task_project_id` that carry the `openhands` label.
+A run may take `openhands_vikunja_task_timeout` seconds, 60 minutes by default; every other automation
+declares 30.
 
 The key agent renders one more root-only file: the webhook signing secret
 (`openhands_webhook_secret`). Vikunja signs the project webhook with that same

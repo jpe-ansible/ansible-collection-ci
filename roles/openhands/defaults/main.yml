@@ -186,8 +186,10 @@ openhands_profiles_absent: [forced-failure-probe]
 # current secret key: the role sets them aside and stores every value again.
 openhands_secrets_store_reset: false
 openhands_vikunja_task_prompt_file: automation/openhands-vikunja-ticket-to-pr.md
-# Seconds; the automation API refuses a timeout above 1800.
-openhands_vikunja_task_timeout: 1800
+# Seconds. The operator's named exception to the 30-minute run limit, for this automation only:
+# the local model needs up to 50 minutes (measured) on a medium coding task. The launcher unit sets
+# the automation service's maximum to the same value; every other automation declares 1800.
+openhands_vikunja_task_timeout: 3600
 # Event source on the automation service. Vikunja signs each body with
 # HMAC-SHA256 (hex) in X-Vikunja-Signature, using openhands_webhook_secret from
 # openhands_kv_path, the signing secret this host shares with that webhook.

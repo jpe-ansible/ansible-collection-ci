@@ -130,6 +130,17 @@ class OpenHandsServiceUnit(unittest.TestCase):
             text,
         )
 
+    def test_only_the_vikunja_task_automation_may_run_longer_than_30_minutes(self):
+        defaults = _load(ROLE / "defaults" / "main.yml")
+        self.assertEqual(defaults["openhands_vikunja_task_timeout"], 3600)
+        self.assertIn(
+            "Environment=AUTOMATION_MAX_RUN_DURATION={{ openhands_vikunja_task_timeout }}",
+            UNIT.read_text(encoding="utf-8"),
+        )
+        ci_fix = _task(_load(ROLE / "tasks" / "ci_fix_bodies.yml"), "Build the CI-fix automation request bodies")
+        others = [ci_fix["vars"]["_common"]] + defaults["openhands_scheduled_automations"]
+        self.assertEqual({entry["timeout"] for entry in others}, {1800})
+
     def test_the_health_probe_hits_the_root_path_and_never_sends_the_key(self):
         defaults = _load(ROLE / "defaults" / "main.yml")
         self.assertEqual(defaults["openhands_canvas_health_statuses"], HEALTH_STATUSES)
