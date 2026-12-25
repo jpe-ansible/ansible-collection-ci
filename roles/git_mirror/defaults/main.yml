@@ -54,6 +54,8 @@ git_mirror_gate_sources: []
 git_mirror_gate_bao_role_id: ""
 git_mirror_gate_bao_secret_id: ""
 git_mirror_gate_rules_path: ""
+# Path of the GitHub token sets that publish, one per repository: the publisher appends "-owner-name" in lower case.
+git_mirror_gate_token_path: ""
 # renovate: datasource=github-releases depName=gitleaks/gitleaks
 git_mirror_gate_gitleaks_version: "8.30.1"
 git_mirror_gate_gitleaks_url: >-

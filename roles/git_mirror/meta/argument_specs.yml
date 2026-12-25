@@ -178,6 +178,10 @@ argument_specs:
         type: str
         default: ""
         description: KV v2 data path whose field C(rules) holds the private gitleaks rule set.
+      git_mirror_gate_token_path:
+        type: str
+        default: ""
+        description: Path of the GitHub token sets that publish, without the C(-owner-name) of the one repository.
       git_mirror_gate_gitleaks_version:
         type: str
         default: "8.30.1"

@@ -44,7 +44,9 @@ if [ -n "$head" ]; then
   fi
 fi
 
-GH_TOKEN=$(< "{{ git_mirror_gate_token_file }}")
+# The token reaches this one repository.
+GH_TOKEN=$(BAO_ADDR="{{ git_mirror_bao_addr }}" BAO_TOKEN=$(< "{{ git_mirror_gate_bao_token_file }}") \
+  "{{ git_mirror_bao_bin }}" write -field=token "{{ git_mirror_gate_token_path }}-$(tr '/[:upper:]' '-[:lower:]' <<< "$repository")")
 export GH_TOKEN
 while read -r -d '' _ mode _ blob status && IFS= read -r -d '' path; do
   if [ "$status" = D ]; then

@@ -5,4 +5,4 @@ git_mirror_gate_root: /srv/git-gate
 git_mirror_gate_bin_dir: /usr/local/libexec
 git_mirror_gate_hooks_dir: /usr/local/libexec/git-gate-hooks
 git_mirror_gate_config_dir: /etc/git-gate
-git_mirror_gate_token_file: /run/git-gate/github-token
+git_mirror_gate_bao_token_file: /run/git-gate/openbao-token

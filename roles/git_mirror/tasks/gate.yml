@@ -8,7 +8,8 @@
       - git_mirror_gate_bao_role_id | length > 0
       - git_mirror_gate_bao_secret_id | length > 0
       - git_mirror_gate_rules_path | length > 0
-    fail_msg: The gate needs repositories as owner/name, keys, their addresses, an AppRole pair and its rules' path.
+      - git_mirror_gate_token_path | length > 0
+    fail_msg: The gate needs owner/name repositories, keys, addresses, an AppRole pair and the rules' and tokens' paths.
     quiet: true
   no_log: true
 
@@ -159,7 +160,7 @@
     git_mirror_group: "{{ git_mirror_gate_check_user }}"
     git_mirror_config_dir: "{{ git_mirror_gate_config_dir }}"
     git_mirror_approle_dir: "{{ git_mirror_gate_config_dir }}"
-    git_mirror_bao_token_file: /run/git-gate/openbao-token
+    git_mirror_bao_token_file: "{{ git_mirror_gate_bao_token_file }}"
     git_mirror_agent_rules_file: "{{ git_mirror_gate_config_dir }}/private.toml"
   notify: Restart git-gate OpenBao Agent
 
