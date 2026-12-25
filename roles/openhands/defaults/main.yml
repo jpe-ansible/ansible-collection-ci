@@ -182,6 +182,11 @@ openhands_vikunja_task_enabled: false
 openhands_vikunja_task_name: vikunja-task-to-pr
 openhands_vikunja_task_profile: vikunja-task
 openhands_vikunja_task_route: medium
+# Settings of the coder's LLM profile beside its route, as the OpenHands SDK names them. The model
+# ends its thinking at the budget, so an answer fits into the router's time for one request.
+openhands_vikunja_task_llm:
+  litellm_extra_body:
+    thinking_token_budget: 6000
 # Agent and LLM profiles deleted from the agent server on each converge. The
 # forced-failure check names failure-probe as its Vikunja task profile,
 # so the next plain converge removes it.
