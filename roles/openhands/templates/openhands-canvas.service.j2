@@ -14,11 +14,8 @@ LoadCredential=openhands-automation-kv-secret:{{ openhands_secrets_dir }}/automa
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 Environment=OH_CONVERSATION_RUNTIME=docker
-# The launcher runs these through uvx; pin them to the releases the PyPI cache already holds.
-Environment=OH_AGENT_SERVER_VERSION={{ openhands_agent_server_version }}
-Environment=OH_AUTOMATION_VERSION={{ openhands_automation_version }}
+Environment=OH_CONVERSATION_IMAGE={{ openhands_conversation_image }}
 Environment=UV_HTTP_TIMEOUT={{ openhands_uv_http_timeout }}
-Environment=UV_CONSTRAINT={{ openhands_uv_constraints_file }}
 Environment=OH_CONVERSATION_CONTAINER_MEMORY={{ openhands_conversation_memory_limit }}
 Environment=OH_CONVERSATION_CONTAINER_CPUS={{ openhands_conversation_cpus }}
 Environment=OH_CONVERSATION_CONTAINER_PIDS_LIMIT={{ openhands_conversation_pids_limit }}

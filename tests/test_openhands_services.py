@@ -1,7 +1,6 @@
-"""OpenHands service contract: pinned installs that resolve through the
-site's PyPI cache, the Agent Canvas launcher unit and its credentials gated on
-openhands_service_enabled, retired units removed on every converge, the router
-settings, and no key value anywhere in the repository."""
+"""OpenHands service contract: the Agent Canvas launcher unit and its
+credentials gated on openhands_service_enabled, retired units removed on every
+converge, the router settings, and no key value anywhere in the repository."""
 
 from pathlib import Path
 import re
@@ -46,105 +45,6 @@ class OpenHandsServiceInstall(unittest.TestCase):
         header = (ROLE / "tasks" / "install.yml").read_text(encoding="utf-8").splitlines()[:5]
         self.assertIn("services.yml", " ".join(header))
         self.assertNotIn("later PR", " ".join(header))
-
-    def test_both_services_install_at_their_pins_through_the_pypi_cache(self):
-        defaults = _load(ROLE / "defaults" / "main.yml")
-        self.assertEqual(defaults["openhands_agent_server_version"], "1.64.1")
-        self.assertEqual(defaults["openhands_automation_version"], "1.36.0")
-        install = _task(_load(SERVICES), "Install the agent server and automation through the PyPI cache")
-        argv = install["ansible.builtin.command"]["argv"]
-        self.assertEqual(argv[0], "{{ openhands_uv_venv }}/bin/uv")
-        self.assertIn("--index-url={{ openhands_pypi_index_url }}", argv)
-        self.assertIn(
-            "openhands-agent-server=={{ openhands_agent_server_version }}", argv
-        )
-        self.assertIn(
-            "openhands-automation=={{ openhands_automation_version }}", argv
-        )
-        self.assertEqual(install["notify"], "Restart the OpenHands launcher")
-        self.assertEqual(
-            install["environment"]["UV_HTTP_TIMEOUT"], "{{ openhands_uv_http_timeout }}"
-        )
-        self.assertEqual(defaults["openhands_uv_http_timeout"], 300)
-
-    def test_uv_holds_cryptography_below_51_for_the_services(self):
-        defaults = _load(ROLE / "defaults" / "main.yml")
-        self.assertIn("cryptography<51", defaults["openhands_uv_constraints"])
-        tasks = _load(SERVICES)
-        names = [task.get("name") for task in tasks]
-        write = _task(tasks, "Write the uv constraints for the services' dependencies")
-        self.assertEqual(write["ansible.builtin.copy"]["dest"], "{{ openhands_uv_constraints_file }}")
-        self.assertEqual(write["notify"], "Restart the OpenHands launcher")
-        install_name = "Install the agent server and automation through the PyPI cache"
-        self.assertLess(names.index(write["name"]), names.index(install_name))
-        install = _task(tasks, install_name)
-        self.assertEqual(install["environment"]["UV_CONSTRAINT"], "{{ openhands_uv_constraints_file }}")
-        unit = UNIT.read_text(encoding="utf-8")
-        self.assertIn("Environment=UV_CONSTRAINT={{ openhands_uv_constraints_file }}", unit)
-
-    def test_install_reinstalls_only_when_a_pin_is_not_installed(self):
-        tasks = _load(SERVICES)
-        read = _task(tasks, "Read the installed service releases")
-        self.assertIs(read["changed_when"], False)
-        self.assertIs(read["failed_when"], False)
-        self.assertIs(read["check_mode"], False)
-        install = _task(tasks, "Install the agent server and automation through the PyPI cache")
-        self.assertIs(install["changed_when"], True)
-        condition = _condition(install)
-        self.assertIn("_openhands_installed_versions", condition)
-        self.assertIn("openhands_agent_server_version", condition)
-        self.assertIn("openhands_automation_version", condition)
-
-    def test_the_services_venv_is_separate_from_the_uv_toolchain(self):
-        defaults = _load(ROLE / "defaults" / "main.yml")
-        self.assertEqual(
-            defaults["openhands_services_venv"],
-            "{{ openhands_install_dir }}/services-py312",
-        )
-        self.assertEqual(
-            defaults["openhands_uv_venv"], "{{ openhands_install_dir }}/uv"
-        )
-        tasks = _load(SERVICES)
-        venv = _task(tasks, "Create the services virtualenv")
-        self.assertIn("--clear", venv["ansible.builtin.command"]["argv"])
-        creates = venv["args"]["creates"]
-        self.assertEqual(
-            creates,
-            "{{ openhands_services_venv }}/.python-{{ openhands_services_python_version }}",
-        )
-        self.assertNotIn("/bin/python", creates)
-        self.assertIn("{{ openhands_services_python_version }}", creates)
-        marker = _task(tasks, "Mark the services virtualenv's Python version")
-        self.assertEqual(marker["ansible.builtin.copy"]["dest"], creates)
-        self.assertEqual(
-            marker["ansible.builtin.copy"]["content"],
-            "{{ openhands_services_python_version }}\n",
-        )
-
-    def test_the_services_venv_uses_uv_managed_python_from_the_release_cache(self):
-        defaults = _load(ROLE / "defaults" / "main.yml")
-        # The deploying repository publishes this list in
-        # tests/inventory_load/tofu_inventory.json; the value is a fixture here.
-        inventory = {"cache_proxy_urls": {"raw_cache": ["http://raw-cache.example.invalid"]}}
-        self.assertEqual(defaults["openhands_services_python_version"], "3.12")
-        self.assertGreater(len(inventory["cache_proxy_urls"]["raw_cache"]), 0)
-        self.assertIn(".get('raw_cache', [])", defaults["openhands_raw_cache_url"])
-        self.assertIn(
-            "/github_releases/astral-sh/python-build-standalone/releases/download",
-            defaults["openhands_python_install_mirror"],
-        )
-        venv = _task(_load(SERVICES), "Create the services virtualenv")
-        argv = venv["ansible.builtin.command"]["argv"]
-        self.assertEqual(argv[0], "{{ openhands_uv_venv }}/bin/uv")
-        self.assertEqual(argv[1:4], ["venv", "--clear", "--python"])
-        self.assertEqual(argv[4], "{{ openhands_services_python_version }}")
-        self.assertEqual(
-            venv["environment"],
-            {
-                "UV_PYTHON_INSTALL_DIR": "{{ openhands_python_install_dir }}",
-                "UV_PYTHON_INSTALL_MIRROR": "{{ openhands_python_install_mirror }}",
-            },
-        )
 
 
 class OpenHandsServiceGate(unittest.TestCase):
@@ -212,13 +112,14 @@ class OpenHandsServiceGate(unittest.TestCase):
         systemd = stop["ansible.builtin.systemd_service"]
         self.assertEqual(systemd["state"], "stopped")
         self.assertIs(systemd["enabled"], False)
-        remove = _task(tasks, "Remove the retired OpenHands units, environment file and secrets")
+        remove = _task(tasks, "Remove the retired OpenHands units, environment file, venv and secrets")
         self.assertNotIn("when", remove)
         self.assertEqual(remove["ansible.builtin.file"]["state"], "absent")
         paths = " ".join(remove["loop"])
         for unit in RETIRED_UNITS:
             self.assertIn(f"/etc/systemd/system/{unit}.service", paths)
-        self.assertIn("{{ openhands_install_dir }}/openhands.env", paths)
+        for path in ("openhands.env", "services-py312", "python", "uv-constraints.txt"):
+            self.assertIn("{{ openhands_install_dir }}/" + path, remove["loop"])
         for secret in ("session-api-key", "automation-local-api-key"):
             self.assertIn(f"{{{{ openhands_secrets_dir }}}}/{secret}", paths)
 

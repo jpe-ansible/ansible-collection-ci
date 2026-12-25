@@ -96,10 +96,7 @@
         cmd: |
           set -uo pipefail
           echo "host resolv.conf:"; grep -v '^#' /etc/resolv.conf
-          image=$(docker image ls --filter 'reference=*/openhands/agent-server' \
-            --format '{% raw %}{{.Repository}}:{{.Tag}}{% endraw %}' | head -n 1)
-          echo "image: ${image}"
-          timeout 90 docker run --rm --entrypoint sh "${image}" -c \
+          timeout 90 docker run --rm --entrypoint sh "{{ openhands_conversation_image }}" -c \
             'echo "container resolv.conf:"; grep -v "^#" /etc/resolv.conf; s=$(date +%s);
              getent hosts github.com; echo "getent exit $? after $(( $(date +%s) - s ))s"'
       register: openhands_dns_probe

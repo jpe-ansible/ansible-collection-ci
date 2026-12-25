@@ -2,15 +2,13 @@
 # OpenHands role defaults: the Agent Canvas install and its launcher unit, and
 # the identities and limits it runs under.
 
-# Pinned upstream release versions. Agent Canvas, the agent server and the
-# automation server each release independently; both Python services install
-# through the site's PyPI cache and the services' own venv.
-openhands_canvas_version: "1.46.0"
+# Pins all three services: the Agent Canvas launcher runs the agent server and the automation
+# server at the versions and dependency constraints its own release declares.
+# renovate: datasource=npm depName=@openhands/agent-canvas
+openhands_canvas_version: "1.55.0"
 # The first Agent Canvas install pulls its whole package tree through the npm cache,
 # which can run past the repo-wide 240 s task_timeout; this task alone gets more.
 openhands_canvas_install_timeout: 900
-openhands_agent_server_version: "1.64.1"
-openhands_automation_version: "1.36.0"
 
 # Node.js runtime the Canvas install uses, pinned and checksum-verified per
 # architecture the same way verdaccio_cache pins its runtime. The major must
@@ -33,22 +31,13 @@ openhands_node_dir: >-
 # keeps this pin current.
 # renovate: datasource=pypi depName=uv
 openhands_uv_version: "0.13.16"
-# Seconds uv waits on one cache request during the services install.
+# Seconds uv waits on one cache request in the launcher's uvx calls.
 openhands_uv_http_timeout: 300
-# Requirements uv holds the services' dependencies to, in the install and the launcher's
-# uvx calls. shortcut: cryptography 51 rejects the Fernet key openhands-sdk 1.64.1
-# derives; drop the bound with the move to openhands-sdk 1.66.0, which derives it url-safe.
-openhands_uv_constraints: ["cryptography<51"]
-openhands_uv_constraints_file: "{{ openhands_install_dir }}/uv-constraints.txt"
 # OTLP/HTTP trace ingest for the launcher's services. The automation service
 # exports one callback span per finished run; empty turns tracing off.
 openhands_otel_traces_endpoint: >-
   {{ ('https://otel.' ~ ingress_domain ~ '/v1/traces')
      if (ingress_domain | default('', true) | length > 0) else '' }}
-
-# Agent server 1.64.1 requires Python 3.12 or newer.
-openhands_services_python_version: "3.12"
-openhands_python_install_dir: "{{ openhands_install_dir }}/python"
 
 # Program files for the install; state stays under openhands_state_dir.
 openhands_install_dir: /opt/openhands
@@ -57,9 +46,6 @@ openhands_uv_venv: "{{ openhands_install_dir }}/uv"
 # uv reads $HOME/.config/uv/uv.toml, and the service user's home is the state
 # directory.
 openhands_uv_config_dir: "{{ openhands_state_dir }}/.config/uv"
-# The agent server and automation install into their own venv, so a uv
-# toolchain upgrade never touches the services' dependency tree.
-openhands_services_venv: "{{ openhands_install_dir }}/services-py312"
 
 # Package and release caches from the published inventory; the first URL wins
 # as with the runner role. All three must be declared; OpenHands never fetches
@@ -125,7 +111,10 @@ openhands_user: openhands
 # State directory, also the service user's home.
 openhands_state_dir: /var/lib/docker/openhands
 
-# One container per conversation; these cap each conversation container.
+# One container per conversation, from this release image: the agent server's own default tag
+# follows the upstream main branch. The limits cap each conversation container.
+openhands_conversation_image: >-
+  ghcr.io/openhands/agent-server:1.73.1-python@sha256:b3cd97e8080844fa57492c3e4d4c6468514a5aabaa02d92cba5cb3fa661f6667
 openhands_conversation_memory_limit: 4g
 openhands_conversation_cpus: "2.0"
 openhands_conversation_pids_limit: 512
