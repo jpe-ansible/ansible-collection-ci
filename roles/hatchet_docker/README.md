@@ -113,7 +113,8 @@ OpenHands while fewer runs than the limit are open; a run without a result count
 the limit: it starts at 2, rises by one while 7 of the last 10 reviewed pull requests passed, falls to 1 below 5 of 10,
 and never exceeds `hatchet_docker_work_loop_max_runs`. It also asks once on every stale task: a run without a result
 after 75 minutes, a pull request that has waited for more than a day, or a ready task without a change for seven days. Its
-report names the reason for each: `a draft`, `no success from <check>`. Nothing is dispatched while five open tasks carry
+report names the reason for each: `a draft`, `no success from <check>`. It also lists every open task with the label
+`dev-job:blocked`, with the reason and the day it was blocked. Nothing is dispatched while five open tasks carry
 the label `review`, so finished pull requests are read before new ones start.
 
 `hatchet_docker_work_loop_dispatch_paused` pauses all three loop workflows. Fan-outs run on.
