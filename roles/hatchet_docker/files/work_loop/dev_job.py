@@ -7,7 +7,7 @@ from pathlib import Path
 
 from hatchet_sdk import Context
 
-from github_audit import PR_URL, pull_checks, pull_diff
+from github_audit import PR_URL, pull_diff, pull_state
 from router_io import emit
 from task_item import change, find, label_titles, notes
 
@@ -23,7 +23,9 @@ RESULT = re.compile(
     r"openhands:(done|failed) (\S+) task=(\S+) attempt=(\S+) repo=(\S+) head=(\S+) reason=(.+)",
 )
 DISPATCH = re.compile(r"openhands:dispatch task=(\S+) attempt=(\S+)")
-RUN_LIMIT = timedelta(minutes=45)  # OpenHands ends a run after 30 minutes
+RECONCILE = re.compile(r"openhands:reconcile .*head=(\S+) status=(\S+)")
+MAX_DIFF = 200_000  # characters, about 60,000 tokens; the judge never sees a cut diff
+RUN_LIMIT = timedelta(minutes=75)  # OpenHands ends a run after 60 minutes
 
 
 def job_state(task: dict) -> dict:
@@ -116,17 +118,18 @@ class DevJobs:
         return "planned"
 
     def check(self, job: dict, ctx: Context, run: str) -> str:
-        """Test and validate sessions: wait for green checks on the OpenHands pull request, then ask the model for a verdict."""
+        """Test and validate sessions: send the coder what keeps its pull request from a merge, then ask for a verdict."""
         result = task_result(job)
         if not result:
             if not job.get("dispatch") or is_running(job) or "dev-job:blocked" in label_titles(job):
                 return "implementing"
             return self.block(job, "OpenHands sent no result for this run")
-        marker = f"openhands:reconcile task={job['id']} attempt={result['attempt']} head={result['head']} status="
+        head = result["head"]
 
         def reconcile(status: str, reason: str = "", validated: bool = False, findings: str = "") -> str:
             """Record the status once: labels first, then the comment that keeps the next run from repeating it."""
-            if (job.get("reconcile") or "").startswith(marker + status):
+            line = f"openhands:reconcile task={job['id']} attempt={result['attempt']} head={head} status={status}"
+            if (job.get("reconcile") or "").startswith(line):
                 return status
             if job_state(job).get("dispatch") != job["dispatch"]:
                 return "implementing"
@@ -134,9 +137,10 @@ class DevJobs:
             if status in ("blocked", "failure", "closed-unmerged"):
                 add = ["dev-job:blocked"]
             elif status == "retry":
-                add = ["openhands:ready"]
+                add, remove = ["openhands:ready"], [*remove, "dev-job:blocked"]
             elif status == "ready":
-                add, remove = ["review", *(["dev-job:validated"] if validated else [])], ["dev-job:blocked"]
+                add = ["review", *(["dev-job:validated"] if validated else [])]
+                remove = ["dev-job:blocked", "openhands:ready"]
             elif status == "merged":  # the task stays open: only its reader knows whether a rollout or a proof is missing
                 add, remove = ["check:stale"], [*remove, "openhands:ready"]
             if findings:  # before the label, so a dispatch that follows the label carries the findings
@@ -145,40 +149,54 @@ class DevJobs:
                 job["id"],
                 add=add,
                 remove=remove,
-                comment=marker + status + (f" reason={reason}" if reason else ""),
+                comment=line + (f" reason={reason}" if reason else ""),
             )
             return status
+
+        def send_back(found: list[str]) -> str:
+            """Queue the task again with the findings, or block it when its attempts are used up."""
+            reason = found[0].splitlines()[0]
+            if sum(note["text"].startswith("openhands:dispatch ") for note in notes(job["id"])) >= MAX_ATTEMPTS:
+                return reconcile("blocked", reason)
+            return reconcile("retry", reason, findings="\n".join([f"{REVIEW_MARK} {url}", *found]))
 
         if result["status"] == "failed":
             return reconcile("blocked", result["reason"])
         if result["pr"] == "none":
             return reconcile("blocked", "the result names no pull request")
+        if result["repo"] not in self.repos:
+            return reconcile("blocked", "the result names a repository that is not on the allowlist")
         owner, repo = result["repo"].split("/")
-        written = (job.get("reconcile") or "").removeprefix(marker).split(" ")[0]
+        url = f"https://github.com/{owner}/{repo}/pull/{result['pr']}"
+        last = RECONCILE.match(job.get("reconcile") or "")
+        judged, written = last.groups() if last else ("", "")
         if written == "merged":
             return written
-        checks = pull_checks(owner, repo, result["pr"], result["head"], known=written in ("ready", "blocked", "retry"))
-        if checks != "success":
-            return reconcile(checks, checks if checks in ("failure", "closed-unmerged") else "")
-        if written in ("ready", "blocked", "retry"):  # this head already has its verdict
+        state, found, head = pull_state(owner, repo, result["pr"])
+        if state == "unknown":
+            return written or "pending"
+        if state in ("merged", "closed-unmerged"):
+            return reconcile(state)
+        if judged != head:  # others bring the base branch in: every head gets its own answer
+            written = ""
+        if written in ("blocked", "retry"):
+            return written
+        if state == "repair":
+            return send_back(found)
+        if state != "success":
+            return reconcile(state, *found)
+        if written == "ready":
             return written
         if "dev-job" not in label_titles(job):
             return reconcile("ready")
-        data = {
-            "id": job["id"],
-            "plan": job["plan"],
-            "pull_request": f"https://github.com/{owner}/{repo}/pull/{result['pr']}",
-            "checks": checks,
-            "diff": pull_diff(owner, repo, result["pr"])[:60000],
-        }
+        diff = pull_diff(owner, repo, result["pr"])
+        if len(diff) > MAX_DIFF:
+            return reconcile("blocked", f"a person compares the diff with the plan, it has {len(diff)} characters")
+        data = {"id": job["id"], "plan": job["plan"], "pull_request": url, "checks": state, "diff": diff}
         verdict = self.judge("dev_validate", data, ctx, run)
         if verdict["verdict"] != "pass":
-            reason = verdict["reason"]
-            attempts = sum(note["text"].startswith("openhands:dispatch ") for note in notes(job["id"]))
-            if attempts >= MAX_ATTEMPTS:
-                return reconcile("blocked", reason)
-            return reconcile("retry", reason, findings=f"{REVIEW_MARK} {data['pull_request']}\n{reason}")
-        if pull_checks(owner, repo, result["pr"], result["head"]) != "success":
+            return send_back([verdict["reason"]])
+        if pull_state(owner, repo, result["pr"])[::2] != ("success", head):
             return reconcile("pending")
         return reconcile("ready", validated=True)
 

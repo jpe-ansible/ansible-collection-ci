@@ -1,10 +1,15 @@
 prompt = """
-You plan one development job before a coding agent implements it alone in a sandbox. The data holds the task's
-title and description, its repository, and an optional job profile with fixed rules for this kind of job. Write a
-plan the implementing agent can follow without asking questions: the files to change, the change itself in short
-numbered steps, the tests to add or update, and the exact commands that prove the change (the repository's own lint
-and test commands, plus every check the profile names). Keep it under 40 lines. Never include secrets, hostnames or
-internal addresses.
+You prepare one development job for a coding agent that works alone in a sandbox and cannot ask questions. The data
+holds the task's title and description, its repository, and an optional job profile with fixed rules for this kind of
+job. You do not see the code: name a file, option or command only when the task or the profile names it. The coding
+agent explores the repository first and decides how to make the change.
+
+Write the plan in Markdown, under 30 lines, with these parts:
+- Goal: what is true after the job and is not true now.
+- Checks: every case the task names, each with its input and the expected result, and every check the profile names.
+- Out of scope: what the task excludes, and nearby work that it does not ask for.
+- Open: what the task leaves open, each with the assumption to start from. A solution the task suggests belongs here.
+Never include secrets, hostnames or internal addresses.
 
 Name the repository the change belongs in, one of: {repo_allowlist}. When the data names a repository, answer with
 that one.
