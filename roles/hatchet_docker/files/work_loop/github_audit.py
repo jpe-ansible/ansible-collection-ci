@@ -95,7 +95,7 @@ query ($owner: String!, $repo: String!, $number: Int!, $after: String) {
       pageInfo { hasNextPage endCursor }
       nodes {
         ... on CheckRun { databaseId name conclusion url: detailsUrl
-          checkSuite { workflowRun { databaseId event workflow { name } } } }
+          checkSuite { status workflowRun { databaseId event workflow { name } } } }
         ... on StatusContext { name: context conclusion: state url: targetUrl }
       }
     } } } } }
@@ -137,8 +137,12 @@ def current_checks(checks: list[dict]) -> list[dict]:
 
 
 def findings(pull: dict) -> list[str]:
-    """Name everything on the pull request that the coder can repair, one entry each."""
-    found = [
+    """Name everything on the pull request that the coder can repair, one entry each.
+
+    The conflict comes first: the dispatch comment cuts a long list at its end.
+    """
+    found = [f"merge conflict with {pull['baseRefName']}"] if pull["mergeable"] == "CONFLICTING" else []
+    found += [
         f"check failed: {check['name']} {check['url']}"
         for check in pull["checks"] if check["conclusion"] in REPAIRABLE and check["name"] != REVIEW_CHECK
     ]
@@ -151,8 +155,6 @@ def findings(pull: dict) -> list[str]:
     for review in pull["latestOpinionatedReviews"]["nodes"]:
         if review["state"] == "CHANGES_REQUESTED" and (review["commit"] or {}).get("oid") == pull["headRefOid"]:
             found.append(f"changes requested: {review['body'][:600]}")
-    if pull["mergeable"] == "CONFLICTING":
-        found.append(f"merge conflict with {pull['baseRefName']}")
     return found
 
 
@@ -177,12 +179,18 @@ def merge_state(pull: dict, rules: list[dict]) -> tuple[str, list[str]]:
         return "merged" if pull["state"] == "MERGED" else "closed-unmerged", []
     if "UNKNOWN" in (pull["mergeable"], pull["mergeStateStatus"]):
         return "unknown", []
-    if any(check["conclusion"] in (None, "PENDING", "EXPECTED") for check in pull["checks"]):
+    if any(
+        check["conclusion"] in (None, "PENDING", "EXPECTED")
+        or (check.get("checkSuite") or {}).get("status", "COMPLETED") != "COMPLETED"  # more jobs of this run can follow
+        for check in pull["checks"]
+    ):
         return "pending", []  # one repair then carries the findings of every check
     if not pull["checks"] and pull["mergeable"] != "CONFLICTING":  # GitHub starts no check on a conflict
         return "pending", []
     if found := findings(pull):
         return "repair", found
+    if not all(thread["isResolved"] for thread in pull["reviewThreads"]["nodes"]):
+        return "failure", ["an open thread by an account without rights here, a person decides"]
     passed = {check["name"] for check in pull["checks"] if check["conclusion"] == "SUCCESS"}
     stuck = {check["name"] for check in pull["checks"] if check["conclusion"] not in PASSED}
     stuck |= {REVIEW_CHECK} - passed  # so a repository without the review workflow shows up, too

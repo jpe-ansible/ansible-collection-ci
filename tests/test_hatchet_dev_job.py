@@ -256,6 +256,12 @@ def test_a_result_that_does_not_match_the_dispatch_is_ignored(loop, result):
     assert vikunja.writes == []
 
 
+def test_a_foreign_repository_blocks_the_job_before_github_is_asked(loop):
+    vikunja = LoopVikunja(job(DISPATCH, DONE.replace("o/r", "evil/r")))
+    assert loop("dev_job_run", vikunja) == {"jobs": {7: "blocked"}}
+    assert "not on the allowlist" in vikunja.texts(7)[0]
+
+
 def test_a_run_without_a_result_blocks_the_job_once_after_the_run_limit(loop):
     vikunja = LoopVikunja(job((DISPATCH, utc(hours=2))))
     assert loop("dev_job_run", vikunja) == {"jobs": {7: "blocked"}}

@@ -186,7 +186,8 @@ request into a comment and queues the task again with `openhands:ready`, so the 
 third dispatch of a task blocks it instead, with `dev-job:blocked` and a comment that names the reason. A check that
 ended without a result blocks it too, until a new run turns the check green, and so does a repository without the check
 `openhands / openhands/review`. A branch that is behind waits for the workflow that updates branches, and every new
-head gets its own answer. Text from an account without rights in the repository never reaches the coder.
+head gets its own answer. Text from an account without rights in the repository never reaches the coder, and an open
+thread by one blocks the task until a person closes it. So does a result that names a repository off the allowlist.
 
 A pull request is ready when GitHub would merge its head and the check `openhands / openhands/verdict` passed there,
 which the coder cannot write. The `dev_validate` judgment then compares the diff with the plan. A verdict that is not a

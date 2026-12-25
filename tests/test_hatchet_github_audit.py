@@ -8,9 +8,10 @@ import pytest
 from hatchet_work_loop_support import FakeContext, work_loop  # noqa: F401
 
 
-def check(name="ci", conclusion="SUCCESS", id=1, run=1, workflow="CI", **fields):
-    suite = {"workflowRun": {"databaseId": run, "event": "pull_request", "workflow": {"name": workflow}}}
-    return {"databaseId": id, "name": name, "conclusion": conclusion, "url": "https://log", "checkSuite": suite, **fields}
+def check(name="ci", conclusion="SUCCESS", id=1, run=1, workflow="CI", suite="COMPLETED"):
+    workflow_run = {"databaseId": run, "event": "pull_request", "workflow": {"name": workflow}}
+    suite = {"status": suite, "workflowRun": workflow_run}
+    return {"databaseId": id, "name": name, "conclusion": conclusion, "url": "https://log", "checkSuite": suite}
 
 
 def thread(author="Bot", association="NONE", resolved=False):
@@ -78,7 +79,7 @@ def test_outcomes_count_only_pull_requests_that_have_a_review(work_loop, monkeyp
     ({"state": "MERGED"}, "merged"), ({"state": "CLOSED"}, "closed-unmerged"),
     ({"mergeable": "UNKNOWN"}, "unknown"), ({"isDraft": True}, "pending"),
     ({"reviews": [review(head="old")]}, "pending"),
-    ({"threads": [thread(resolved=True), thread(author="User")]}, "success"),
+    ({"threads": [thread(resolved=True)]}, "success"),
 ])
 def test_ready_means_that_github_would_merge_this_head(pull_state, pull, state):
     assert pull_state(**pull) == (state, [])
@@ -90,6 +91,7 @@ def test_ready_means_that_github_would_merge_this_head(pull_state, pull, state):
     ([REVIEW, VERDICT], "pending"),  # a required check has not started
     ([check(conclusion="SKIPPED"), REVIEW, VERDICT], "pending"),
     ([check(), check("lint", "FAILURE"), check("slow", None), REVIEW, VERDICT], "pending"),
+    ([check(suite="IN_PROGRESS"), REVIEW, VERDICT], "pending"),  # the run has not started all its jobs
     ([check("ci", "FAILURE", id=9), check(id=1, run=2), REVIEW, VERDICT], "success"),  # a newer run replaced the red one
     ([check(), check("Gate", "CANCELLED"), check("gate / Gate", run=2), check(run=2), REVIEW, VERDICT], "success"),
 ])
@@ -102,11 +104,16 @@ def test_a_repair_names_everything_the_coder_can_settle(pull_state):
     red = [*passed, check("ci", "FAILURE"), {"name": "legacy", "conclusion": "ERROR", "url": "https://status"}, VERDICT]
     threads = [thread(), thread("User", "MEMBER"), thread("User", "NONE")]
     assert pull_state(red, threads, [review()], mergeable="CONFLICTING") == ("repair", [
-        "check failed: ci https://log", "check failed: legacy https://status",
+        "merge conflict with develop", "check failed: ci https://log", "check failed: legacy https://status",
         "open thread T1 at a.py:4: Add a test.", "open thread T1 at a.py:4: Add a test.",
-        "changes requested: Wrong default.", "merge conflict with develop",
+        "changes requested: Wrong default.",
     ])
     assert pull_state([], mergeable="CONFLICTING") == ("repair", ["merge conflict with develop"])
+
+
+def test_an_open_thread_by_an_outsider_waits_for_a_person(pull_state):
+    state, found = pull_state(threads=[thread("User", "CONTRIBUTOR")])
+    assert state == "failure" and "a person decides" in found[0] and "Add a test." not in found[0]
 
 
 @pytest.mark.parametrize(("checks", "names"), [

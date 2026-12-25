@@ -164,6 +164,8 @@ class DevJobs:
             return reconcile("blocked", result["reason"])
         if result["pr"] == "none":
             return reconcile("blocked", "the result names no pull request")
+        if result["repo"] not in self.repos:
+            return reconcile("blocked", "the result names a repository that is not on the allowlist")
         owner, repo = result["repo"].split("/")
         url = f"https://github.com/{owner}/{repo}/pull/{result['pr']}"
         last = RECONCILE.match(job.get("reconcile") or "")
