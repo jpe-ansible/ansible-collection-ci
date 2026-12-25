@@ -1,48 +1,90 @@
 #!/usr/bin/env bash
-# git-gate-scan: reads text on stdin. Exit 0 only when both rule sets read it to the end and found nothing.
-# gitleaks reads 100,000 bytes at a time and misses a secret across the cut, so it gets pieces that are smaller and
-# overlap by 20,000 bytes. Each rule set holds the rule git-gate-control, which must find the last line of every piece:
-# a rule set that is missing, empty or broken refuses.
+# git-gate-scan: reads places and text from git-gate-text. Exit 0 only when both rule sets read all of it and found nothing.
+# gitleaks reads 100,000 bytes at a time and misses a secret across the cut, so each file goes into pieces that are
+# smaller and overlap by 35,000 bytes. Some of its rules need a file's name and it skips other names, so it gets each
+# piece without and with the name. Each rule set holds the rule git-gate-control, which must find the last line of every
+# piece without a name: a rule set that is missing, empty or broken refuses.
 set -euo pipefail
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
-mkdir pieces
+mkdir -p places pieces/text pieces/named
 LC_ALL=C awk '
-  length($0) > 10000 {
-    split($0, place, ":")
-    print "refused: " place[1] ":" place[2] ": longer than 10000 characters, wrap the line" > "/dev/stderr"
+  function put(piece, place, text) {
+    print place > ("places/" piece)
+    print text > ("pieces/text/" piece)
+    print text > ("pieces/named/" piece "-" name)
+  }
+  function finish(piece) {
+    put(piece, "", "git-gate-control")
+    close("places/" piece)
+    close("pieces/text/" piece)
+    close("pieces/named/" piece "-" name)
+  }
+  # The first line keeps gitleaks from taking a piece for a binary file by its first bytes.
+  function start() { at = 0; put(piece, "", "text") }
+  function end() {
+    if (piece > first) finish(piece - 1)
+    finish(piece++)
+  }
+  BEGIN { piece = 0 }
+  {
+    tab = index($0, "\t")
+    place = substr($0, 1, tab - 1)
+    text = substr($0, tab + 1)
+    file = place
+    sub(/:[0-9]+$/, "", file)
+  }
+  length(text) > 10000 {
+    print "refused: " place ": longer than 10000 characters, wrap the line" > "/dev/stderr"
+    failed = 1
     exit 1
   }
+  NR == 1 || file != last {
+    if (NR > 1) end()
+    last = name = file
+    sub(/.*\//, "", name)
+    gsub(/[^A-Za-z0-9._-]/, "_", name)
+    first = piece
+    start()
+  }
+  at >= 35000 {
+    if (piece > first) finish(piece - 1)
+    piece++
+    start()
+  }
   {
-    piece = int(at / 60000)
-    print > ("pieces/" piece)
-    if (piece && at % 60000 < 20000) print > ("pieces/" (piece - 1))
-    at += length($0) + 1
-  }'
-[ -s pieces/0 ] || {
+    put(piece, place, text)
+    if (piece > first) put(piece - 1, place, text)
+    at += length(text) + 1
+  }
+  END { if (NR && !failed) end() }'
+[ -s places/0 ] || {
   echo "refused: there is no text" >&2
   exit 1
 }
-for piece in pieces/*; do
-  echo git-gate-control >> "$piece"
-done
+grep -Hc '' pieces/text/* | tr : ' ' | sort > last-lines
 
 result=0
 for rules in public private; do
+  config="{{ git_mirror_gate_config_dir }}/$rules.toml"
   redact=()
   [ "$rules" = private ] || redact=(--redact)
   code=0
-  gitleaks dir pieces --config "{{ git_mirror_gate_config_dir }}/$rules.toml" --ignore-gitleaks-allow --exit-code 3 "${redact[@]}" \
+  gitleaks dir pieces --config "$config" --ignore-gitleaks-allow --exit-code 3 "${redact[@]}" \
     --no-banner --no-color --log-level error --report-format template \
     --report-template "{{ git_mirror_gate_config_dir }}/finding.tmpl" --report-path - > found 2> /dev/null || code=$?
-  for piece in pieces/*; do
-    [ "$code" = 3 ] && grep -q "^git-gate-control $piece $(grep -c '' "$piece") " found && continue
+  sed -n 's/^git-gate-control \([^ ]* [0-9]*\) .*/\1/p' found | sort > read
+  # A private rule set with nothing but the control rule would pass everything.
+  if [ "$code" != 3 ] || [ -n "$(comm -23 last-lines read)" ] ||
+    { [ "$rules" = private ] && [ "$(grep -c '^\[\[rules\]\]' "$config")" -lt 2 ]; }; then
     echo "refused: the $rules rule set did not run" >&2
     exit 1
-  done
+  fi
   while read -r _ piece line finding; do
-    echo "refused: $(sed -n "${line}p" "$piece" | cut -d: -f1-2 | cut -c1-200): $finding"
+    piece=${piece##*/}
+    # A rule for a name alone reports line 0: the text starts at line 2.
+    echo "refused: $(sed -n "$((line > 1 ? line : 2))p" "places/${piece%%-*}" | cut -c1-200): ${finding:0:300}"
   done < <(grep -v '^git-gate-control ' found) | sort -u > refused
   [ ! -s refused ] || result=1
   cat refused >&2

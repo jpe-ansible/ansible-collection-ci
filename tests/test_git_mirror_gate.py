@@ -11,7 +11,8 @@ import pytest
 
 GATE = Path(__file__).resolve().parents[1] / "roles/git_mirror"
 KEY = "AKIA" + "Z7QX3WLNT5RVB2KD"
-KEY_BLOCK = ["-----BEGIN RSA " + "PRIVATE KEY-----", *["MIIEowIBAAKCAQEAx7Qm3v9Kq2ZpT8sLw4YbNc6R"] * 40, "-----END RSA " + "PRIVATE KEY-----"]
+KEY_BLOCK = ["-----BEGIN RSA " + "PRIVATE KEY-----", *["MIIEowIBAAKCAQEAx7Qm3v9Kq2ZpT8sLw4YbNc6RfHd1GjUe5XoViPzAyBtCnMkS"] * 196, "-----END RSA " + "PRIVATE KEY-----"]
+SECRET = f"apiVersion: v1\nkind: Secret\ndata:\n  sample: {KEY_BLOCK[1][:32]}\n"
 RULES = """
 [[rules]]
 id = "git-gate-control"
@@ -21,6 +22,10 @@ regex = '''git-gate-control'''
 id = "name"
 description = "a private name: write its role"
 regex = '''(?i)planted[-_]?word'''
+[[rules]]
+id = "person"
+description = "a person"
+regex = '''Planted Person'''
 """
 REPOSITORY = "example-org/example"
 BRANCH = "openhands/vikunja-7-a1"
@@ -70,7 +75,7 @@ def gate(tmp_path, monkeypatch):
         (tools / name).chmod(0o755)
     (tmp_path / "gitconfig").write_text(
         "[user]\nname = Example\nemail = name@example.com\n[init]\ndefaultBranch = main\n"
-        f'[url "{tmp_path}/github/"]\ninsteadOf = https://github.com/\n[safe]\ndirectory = {upstream}/.git\n[uploadpack]\nallowAnySHA1InWant = true\n'
+        f'[url "{tmp_path}/github/"]\ninsteadOf = https://github.com/\n[safe]\ndirectory = {upstream}/.git\n[uploadpack]\nallowAnySHA1InWant = true\n[core]\nexcludesFile = /dev/null\n'
     )
     monkeypatch.setenv("GIT_CONFIG_SYSTEM", str(tmp_path / "gitconfig"))
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
@@ -109,8 +114,14 @@ def branches(gate):
         ({"files": {"a.txt": "one\n++ b/planted-word\ntwo\n"}}, "a.txt:2: a private name"),
         ({"files": {"package-lock.json": "Planted_Word\n"}}, "package-lock.json:1: a private name"),
         ({"files": {"plantedword.txt": "one\n"}}, "path:1: a private name"),
+        ({"files": {"sub/k8s.yaml": SECRET}}, "sub/k8s.yaml:2: "),
+        ({"files": {"a b.yaml": SECRET}}, "a b.yaml:2: "),
+        ({"files": {'a"b.yaml': SECRET}}, "b.yaml:2: "),
+        ({"files": {"a.yaml": "MZ: 1\n" + SECRET}}, "a.yaml:3: "),
+        ({"files": {"sub/x.p12": "one\n"}}, "sub/x.p12:1: "),
         ({"files": {"a.txt": "one\n"}, "message": "fix: planted-word"}, "message:1: a private name"),
         ({"files": {"a.txt": "one\n"}, "message": "fix: one\n\nOn plantedword."}, "message:3: a private name"),
+        ({"files": {"a.txt": "one\n"}, "message": "fix: ask Planted\nPerson"}, "title:1: a person"),
         ({"files": {"a.txt": "one\n"}, "message": f"fix: one\n\n{KEY}"}, "message:3: "),
         ({"files": {"a.png": b"\x89PNG\0\1"}}, "no binary files: a.png"),
         ({"files": {"a.txt": b"one line\n" * 1000 + b"\0 planted-word\n"}}, "no NUL bytes"),
@@ -129,17 +140,21 @@ def test_a_planted_commit_is_refused_with_its_place_and_a_hint(gate, change, ans
     assert branches(gate) == ""
 
 
-@pytest.mark.parametrize("offset", [59_000, 79_000, 99_000, 124_000])
-def test_a_key_block_is_found_wherever_it_stands_in_a_long_text(gate, offset):
-    lines = [f"roles/a/tasks/main.yml:{number}: some plain text of a line here" for number in range(4000)]
-    at = offset // len(lines[1000])
-    lines[at:at] = [f"key.txt:{number}: {line}" for number, line in enumerate(KEY_BLOCK, 1)]
-    result = subprocess.run([gate / "bin/git-gate-scan"], input="\n".join(lines), capture_output=True, text=True, check=False)
+@pytest.mark.parametrize("offset", [30_000, 59_000, 69_000, 99_000, 124_000])
+def test_a_key_block_is_found_wherever_it_stands_in_a_long_file(gate, offset):
+    lines = ["some plain text of a line here"] * 5000
+    at = offset // len(lines[0] + "\n")
+    lines[at:at] = KEY_BLOCK
+    text = "\n".join(f"{'d' * 400}/key.txt:{number}\t{line}" for number, line in enumerate(lines, 1))
+    result = subprocess.run([gate / "bin/git-gate-scan"], input=text, capture_output=True, text=True, check=False)
     assert result.returncode != 0
-    assert result.stderr.count("refused: key.txt:1: ") == 1, result.stderr
+    assert result.stderr.count("refused: ") == 1, result.stderr
 
 
-@pytest.mark.parametrize("rules", ["", "[[rules]\n", None, RULES.replace("git-gate-control'''", "git-gate-control'''\npath = '''none'''")])
+CONTROL = RULES[: RULES.index("[[rules]]", 5)]
+
+
+@pytest.mark.parametrize("rules", ["", "[[rules]\n", None, CONTROL, RULES.replace("git-gate-control'''", "git-gate-control'''\npath = '''none'''")])
 def test_a_rule_set_that_is_empty_broken_missing_or_blind_refuses(gate, rules):
     path = gate / "config/private.toml"
     path.unlink() if rules is None else path.write_text(rules)
@@ -189,6 +204,7 @@ def test_an_accepted_commit_is_published_with_exactly_its_files(gate):
     message = "fix: change one line\n\nThe script prints a new line."
     assert json.loads((gate / "gh.log.commit").read_text()) == {"message": message, "tree": tree, "parents": [base]}
     assert "git/refs -f ref=refs/heads/agent/vikunja-7 -f sha=new-commit" in (gate / "gh.log").read_text()
+    assert (gate / "config/published").read_text() == "new-commit\n"
 
 
 @pytest.mark.parametrize("moved", [False, True])
@@ -196,6 +212,7 @@ def test_a_second_attempt_follows_the_first_one_and_takes_the_newest_base_in(gat
     upstream = gate / "github" / REPOSITORY
     first, _ = pushed(gate, {"a.txt": "one\n"})
     git(upstream, "fetch", "-q", gate / "work", f"{first}:refs/heads/agent/vikunja-7")
+    (gate / "config/published").write_text(f"{first}\n")
     if moved:
         git(upstream, "commit", "-qm", "fix: other", "--allow-empty")
     second, tree = pushed(gate, {"a.txt": "two\n"}, ref="openhands/vikunja-7-a2")

@@ -48,15 +48,16 @@ repositories only for the configured accounts.
 2. A push hands over one new branch `openhands/vikunja-<task>-<attempt>` with one commit on the default branch. The
    commit's message is the title and the text of the pull request.
 3. The hook refuses binary files, NUL bytes, lines over 10,000 characters, links, mode changes, `.github/` and scanner
-   settings. It passes the message, the paths and the added lines to gitleaks with a public and a private rule set. A
-   refusal names the place and the rule's description.
+   settings. It passes the title, the message, the paths and the added lines to gitleaks with a public and a private rule
+   set, each file with and without its name. A refusal names the place and the rule's description.
 4. `git-gate-publish <owner/name> <task> <commit>` takes only a commit that was accepted for this task and scans it again.
    It hands the files to GitHub, compares them, lets GitHub make and sign the commit and opens the pull request.
 5. A later attempt continues the task's branch `agent/vikunja-<task>` and takes a newer default branch in as a merge. The
-   publisher stops when that branch holds files that no attempt of this task handed over, such as a person's commit.
+   publisher stops when the branch's last commit is not its own. It keeps its commits in `published` beside the rules.
 
 The user that takes the push holds neither the rules nor a token. Each rule set must contain a rule `git-gate-control`
-that finds this name: the scan refuses everything when a rule set does not find it.
+that finds this name: the scan refuses everything when a rule set does not find it. The private one needs at least one more
+rule.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |

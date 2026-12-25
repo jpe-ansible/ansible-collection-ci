@@ -14,6 +14,8 @@ stop() {
 github=https://github.com/$repository
 gate={{ git_mirror_gate_root }}/$repository.git
 branch=agent/vikunja-$task
+# Every commit this gate had GitHub make, one per line.
+made={{ git_mirror_gate_config_dir }}/published
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -36,8 +38,7 @@ head=$(git ls-remote "$github" "refs/heads/$branch" | cut -f1)
 if [ -n "$head" ]; then
   git fetch -q "$github" "$head"
   if ! git merge-base --is-ancestor "$head" "$base"; then
-    accepted=$(git for-each-ref --format='%(tree)' refs/heads/openhands)
-    grep -qx "$(git rev-parse "$head^{tree}")" <<< "$accepted" || stop "$branch holds files that no attempt of this task handed over"
+    grep -qsx "$head" "$made" || stop "the last commit of $branch is not from this gate"
     parents=("$head")
     git merge-base --is-ancestor "$base" "$head" || parents+=("$base")
   fi
@@ -59,6 +60,7 @@ tree=$(jq -n --arg base "$(git rev-parse "$base^{tree}")" --slurpfile files "$wo
 published=$(jq -n --arg message "$(git log -1 --format=%B "$commit")" --arg tree "$tree" \
   '{message: $message, tree: $tree, parents: $ARGS.positional}' --args "${parents[@]}" |
   gh api "repos/$repository/git/commits" --input - --jq .sha)
+echo "$published" >> "$made"
 if [ -n "$head" ]; then
   gh api -X PATCH "repos/$repository/git/refs/heads/$branch" -f sha="$published" --silent
 else
