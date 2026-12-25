@@ -95,7 +95,7 @@ query ($owner: String!, $repo: String!, $number: Int!, $after: String) {
       pageInfo { hasNextPage endCursor }
       nodes {
         ... on CheckRun { databaseId name conclusion url: detailsUrl
-          checkSuite { status workflowRun { databaseId event workflow { name } } } }
+          checkSuite { status workflowRun { databaseId event file { path } workflow { name } } } }
         ... on StatusContext { name: context conclusion: state url: targetUrl }
       }
     } } } } }
@@ -122,12 +122,13 @@ def read_pull(owner: str, repo: str, number: str) -> dict:
         variables["after"] = rollup["contexts"]["pageInfo"]["endCursor"]
 
 
+def run(check: dict) -> dict:
+    """Return the workflow run a check belongs to."""
+    return (check.get("checkSuite") or {}).get("workflowRun") or {"databaseId": 0}
+
+
 def current_checks(checks: list[dict]) -> list[dict]:
     """Leave out what a newer run of the same workflow, or a newer check of the same name, replaced."""
-
-    def run(check: dict) -> dict:
-        return (check.get("checkSuite") or {}).get("workflowRun") or {"databaseId": 0}
-
     newest, latest = {}, {}
     for check in sorted(checks, key=lambda item: (run(item)["databaseId"], item.get("databaseId") or 0), reverse=True):
         workflow = (run(check).get("event"), (run(check).get("workflow") or {}).get("name"))
@@ -159,10 +160,11 @@ def findings(pull: dict) -> list[str]:
 
 
 def pull_state(owner: str, repo: str, number: str) -> tuple[str, list[str], str]:
-    """Return what the pull request waits for, the findings, and the head they belong to.
+    """Return the state of the pull request, the reasons for it, and the head they belong to.
 
     `success`: this head can be merged and the reviewer accepted it. `repair` comes with the findings for the coder,
-    `failure` with the checks that only a new run can turn green, and `unknown` means that GitHub has no answer yet.
+    `failure` with the checks that only a new run can turn green, `pending` with what is still missing, and `unknown`
+    means that GitHub has no answer yet.
     """
     try:
         pull = read_pull(owner, repo, number)
@@ -184,9 +186,9 @@ def merge_state(pull: dict, rules: list[dict]) -> tuple[str, list[str]]:
         or (check.get("checkSuite") or {}).get("status", "COMPLETED") != "COMPLETED"  # more jobs of this run can follow
         for check in pull["checks"]
     ):
-        return "pending", []  # one repair then carries the findings of every check
+        return "pending", ["checks run"]  # one repair then carries the findings of every check
     if not pull["checks"] and pull["mergeable"] != "CONFLICTING":  # GitHub starts no check on a conflict
-        return "pending", []
+        return "pending", ["no check has started"]
     if found := findings(pull):
         return "repair", found
     if not all(thread["isResolved"] for thread in pull["reviewThreads"]["nodes"]):
@@ -200,16 +202,21 @@ def merge_state(pull: dict, rules: list[dict]) -> tuple[str, list[str]]:
         check["context"] for rule in rules if rule["type"] == "required_status_checks"
         for check in rule["parameters"]["required_status_checks"]
     }
+    workflows = {
+        workflow["path"] for rule in rules if rule["type"] == "workflows" for workflow in rule["parameters"]["workflows"]
+    }
+    ran = {(run(check).get("file") or {}).get("path") for check in pull["checks"]}
+    missing = sorted(required - passed) + sorted(workflows - ran)
+    waits = [f"no success from {name}" for name in missing]
+    if any(review["state"] == "CHANGES_REQUESTED" for review in pull["latestOpinionatedReviews"]["nodes"]):
+        waits.append("changes requested at an earlier head")
+    if pull["isDraft"]:
+        waits.append("a draft")
     # GitHub shows every pull request as blocked to an account that the branch's `update` rule keeps from merging.
     kept_out = pull["mergeStateStatus"] == "BLOCKED" and any(rule["type"] == "update" for rule in rules)
-    ready = (
-        required <= passed
-        and pull["mergeable"] == "MERGEABLE"
-        and not pull["isDraft"]
-        and (kept_out or pull["mergeStateStatus"] in ("CLEAN", "HAS_HOOKS"))
-        and not any(review["state"] == "CHANGES_REQUESTED" for review in pull["latestOpinionatedReviews"]["nodes"])
-    )
-    return "success" if ready else "pending", []
+    if not kept_out and pull["mergeStateStatus"] not in ("CLEAN", "HAS_HOOKS"):
+        waits.append(f"GitHub says {pull['mergeStateStatus']}")
+    return ("pending", waits) if waits else ("success", [])
 
 
 def pull_diff(owner: str, repo: str, number: str) -> str:

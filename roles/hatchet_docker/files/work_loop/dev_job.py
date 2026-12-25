@@ -23,7 +23,7 @@ RESULT = re.compile(
     r"openhands:(done|failed) (\S+) task=(\S+) attempt=(\S+) repo=(\S+) head=(\S+) reason=(.+)",
 )
 DISPATCH = re.compile(r"openhands:dispatch task=(\S+) attempt=(\S+)")
-RECONCILE = re.compile(r"openhands:reconcile .*head=(\S+) status=(\S+)")
+RECONCILE = re.compile(r"openhands:reconcile task=\S+ attempt=\S+ head=(\S+) status=(\S+)")
 MAX_DIFF = 200_000  # characters, about 60,000 tokens; the judge never sees a cut diff
 RUN_LIMIT = timedelta(minutes=75)  # OpenHands ends a run after 60 minutes
 
@@ -36,6 +36,8 @@ def job_state(task: dict) -> dict:
         if text.startswith("openhands:dispatch "):
             line, _, plan = text.partition(EARLIER_MARK)[0].partition("\n")
             return {**task, **after, "dispatch": line, "plan": plan.strip(), "dispatched_at": note["created"]}
+        if text.startswith(("openhands:done", "openhands:failed", "openhands:reconcile ")):
+            after.setdefault("changed_at", note["created"])
         if text.startswith(("openhands:done", "openhands:failed")):
             after.setdefault("result", text)
         elif text.startswith("openhands:reconcile "):
@@ -184,7 +186,7 @@ class DevJobs:
         if state == "repair":
             return send_back(found)
         if state != "success":
-            return reconcile(state, *found)
+            return reconcile(state, "; ".join(found))
         if written == "ready":
             return written
         if "dev-job" not in label_titles(job):

@@ -9,7 +9,8 @@ from hatchet_work_loop_support import FakeContext, work_loop  # noqa: F401
 
 
 def check(name="ci", conclusion="SUCCESS", id=1, run=1, workflow="CI", suite="COMPLETED"):
-    workflow_run = {"databaseId": run, "event": "pull_request", "workflow": {"name": workflow}}
+    file = {"path": f"{workflow.lower()}.yml"}
+    workflow_run = {"databaseId": run, "event": "pull_request", "file": file, "workflow": {"name": workflow}}
     suite = {"status": suite, "workflowRun": workflow_run}
     return {"databaseId": id, "name": name, "conclusion": conclusion, "url": "https://log", "checkSuite": suite}
 
@@ -25,6 +26,7 @@ def review(state="CHANGES_REQUESTED", head="abc"):
 
 VERDICT = check("openhands / openhands/verdict", workflow="Review")
 REVIEW = check("openhands / openhands/review", workflow="Review")
+GATE = {"type": "workflows", "parameters": {"workflows": [{"path": "ci.yml"}, {"path": "gate.yml"}]}}
 
 
 @pytest.fixture
@@ -49,7 +51,7 @@ def pull_state(work_loop, monkeypatch):  # noqa: F811
         required = {"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": "ci"}]}}
         monkeypatch.setattr(audit, "read_token", lambda _half_hour: "t")
         monkeypatch.setattr(audit, "http_json", graphql)
-        monkeypatch.setattr(audit, "github_json", lambda path: [required, *({"type": name} for name in rules)])
+        monkeypatch.setattr(audit, "github_json", lambda path: [required, *rules])
         state, found, head = audit.pull_state("o", "r", "3")
         assert head == "abc"
         return state, found
@@ -71,32 +73,39 @@ def test_outcomes_count_only_pull_requests_that_have_a_review(work_loop, monkeyp
     assert audit.count_outcomes([("o", "r", number) for number in conclusions], FakeContext()) == (1, 2)
 
 
-@pytest.mark.parametrize(("pull", "state"), [
-    ({}, "success"),
-    ({"mergeStateStatus": "BLOCKED", "rules": ["update"]}, "success"),
-    ({"mergeStateStatus": "BLOCKED"}, "pending"),
-    ({"mergeStateStatus": "BEHIND"}, "pending"),  # the sweep that merges brings the base branch in
-    ({"state": "MERGED"}, "merged"), ({"state": "CLOSED"}, "closed-unmerged"),
-    ({"mergeable": "UNKNOWN"}, "unknown"), ({"isDraft": True}, "pending"),
-    ({"reviews": [review(head="old")]}, "pending"),
-    ({"threads": [thread(resolved=True)]}, "success"),
+@pytest.mark.parametrize(("pull", "state", "reasons"), [
+    ({}, "success", []),
+    ({"mergeStateStatus": "BLOCKED", "rules": [{"type": "update"}]}, "success", []),
+    ({"mergeStateStatus": "BLOCKED", "rules": [{"type": "update"}, GATE]}, "pending", ["no success from gate.yml"]),
+    ({"mergeStateStatus": "BLOCKED"}, "pending", ["GitHub says BLOCKED"]),
+    ({"mergeStateStatus": "BEHIND"}, "pending", ["GitHub says BEHIND"]),  # the sweep that merges brings the base in
+    ({"state": "MERGED"}, "merged", []), ({"state": "CLOSED"}, "closed-unmerged", []),
+    ({"mergeable": "UNKNOWN"}, "unknown", []), ({"isDraft": True}, "pending", ["a draft"]),
+    ({"reviews": [review(head="old")]}, "pending", ["changes requested at an earlier head"]),
+    ({"threads": [thread(resolved=True)]}, "success", []),
 ])
-def test_ready_means_that_github_would_merge_this_head(pull_state, pull, state):
-    assert pull_state(**pull) == (state, [])
+def test_ready_means_that_github_would_merge_this_head(pull_state, pull, state, reasons):
+    assert pull_state(**pull) == (state, reasons)
 
 
-@pytest.mark.parametrize(("checks", "state"), [
-    ([], "pending"),
-    ([check(), REVIEW], "pending"),  # no verdict of the reviewer yet
-    ([REVIEW, VERDICT], "pending"),  # a required check has not started
-    ([check(conclusion="SKIPPED"), REVIEW, VERDICT], "pending"),
-    ([check(), check("lint", "FAILURE"), check("slow", None), REVIEW, VERDICT], "pending"),
-    ([check(suite="IN_PROGRESS"), REVIEW, VERDICT], "pending"),  # the run has not started all its jobs
-    ([check("ci", "FAILURE", id=9), check(id=1, run=2), REVIEW, VERDICT], "success"),  # a newer run replaced the red one
-    ([check(), check("Gate", "CANCELLED"), check("gate / Gate", run=2), check(run=2), REVIEW, VERDICT], "success"),
+@pytest.mark.parametrize(("checks", "reasons"), [
+    ([], ["no check has started"]),
+    ([check(), REVIEW], ["no success from openhands / openhands/verdict"]),
+    ([REVIEW, VERDICT], ["no success from ci"]),
+    ([check(conclusion="SKIPPED"), REVIEW, VERDICT], ["no success from ci"]),
+    ([check(), check("lint", "FAILURE"), check("slow", None), REVIEW, VERDICT], ["checks run"]),
+    ([check(suite="IN_PROGRESS"), REVIEW, VERDICT], ["checks run"]),  # the run has not started all its jobs
 ])
-def test_a_missing_or_running_check_waits_and_a_replaced_one_does_not_count(pull_state, checks, state):
-    assert pull_state(checks) == (state, [])
+def test_a_missing_or_running_check_waits(pull_state, checks, reasons):
+    assert pull_state(checks) == ("pending", reasons)
+
+
+@pytest.mark.parametrize("checks", [
+    [check("ci", "FAILURE", id=9), check(id=1, run=2)],
+    [check(), check("Gate", "CANCELLED"), check("gate / Gate", run=2), check(run=2)],
+])
+def test_a_check_that_a_newer_run_replaced_does_not_count(pull_state, checks):
+    assert pull_state([*checks, REVIEW, VERDICT]) == ("success", [])
 
 
 def test_a_repair_names_everything_the_coder_can_settle(pull_state):
