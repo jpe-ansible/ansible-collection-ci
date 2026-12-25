@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.13.0...v0.14.0) (2026-12-25)
+
+
+### Features
+
+* **openhands:** condense the coder's history by tokens ([#82](https://github.com/jpe-ansible/ansible-collection-ci/issues/82)) ([176513e](https://github.com/jpe-ansible/ansible-collection-ci/commit/176513e85272ff75ae03823fa7d9a503c4eaac2c))
+
 ## [0.13.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.12.0...v0.13.0) (2026-12-25)
 
 
