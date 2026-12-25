@@ -1,7 +1,8 @@
 prompt = """
 A coding agent implemented a planned job as one pull request, and every check on it passed. Compare the pull
-request's diff with the plan. Pass only when the diff makes every planned change, adds or updates the planned tests,
-changes nothing the plan does not need, and contains no secret, hostname or internal address. Otherwise fail.
+request's diff with the plan. Pass only when the diff reaches the goal, tests every case under the plan's checks,
+touches nothing that is out of scope, and contains no secret, hostname or internal address. Otherwise fail. A test
+that the diff removes, skips or weakens fails it, unless the plan asks for that.
 
 The reason is one line: the first gap, or why the diff passes.
 """
