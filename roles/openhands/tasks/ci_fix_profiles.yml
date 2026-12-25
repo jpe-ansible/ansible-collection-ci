@@ -22,7 +22,8 @@
   no_log: true
 
 # A name this run uses is kept, so a run that names one of them still works. The server
-# refuses to delete an LLM profile that an agent profile names, so all of those go first.
+# refuses to delete an LLM profile that an agent profile names, so the profiles that the role
+# makes for each repository go first. One made by hand stays, and the refusal stops the run.
 - name: Delete each retired agent profile, then its LLM profile
   ansible.builtin.uri:
     url: "{{ _openhands_agent_api }}/{{ item.0 }}/{{ item.1 | urlencode }}"
@@ -32,7 +33,9 @@
     status_code: [200, 204, 404]
   loop: >-
     {{ (['agent-profiles'] | product((_retired + (_openhands_ci_fix_profile_list.json.profiles
-        | selectattr('llm_profile_ref', 'in', _retired) | map(attribute='name') | list)) | unique) | list)
+        | selectattr('llm_profile_ref', 'in', _retired)
+        | selectattr('name', 'match', '(' ~ (_retired | map('regex_escape') | join('|')) ~ ')-')
+        | map(attribute='name') | list)) | unique) | list)
        + (['profiles'] | product(_retired) | list) }}
   loop_control:
     label: "{{ item.0 }}/{{ item.1 }}"

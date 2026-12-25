@@ -183,9 +183,9 @@ openhands_vikunja_task_name: vikunja-task-to-pr
 openhands_vikunja_task_profile: vikunja-task
 openhands_vikunja_task_route: medium
 # Agent and LLM profiles deleted from the agent server on each converge. The
-# forced-failure check names forced-failure-probe as its Vikunja task profile,
+# forced-failure check names failure-probe as its Vikunja task profile,
 # so the next plain converge removes it.
-openhands_profiles_absent: [forced-failure-probe]
+openhands_profiles_absent: [failure-probe, forced-failure-probe]
 # Automations and agent server secrets deleted by exact name on each converge.
 openhands_automations_absent: [vikunja-task-to-pr]
 openhands_secrets_absent: [GITHUB_TOKEN]
