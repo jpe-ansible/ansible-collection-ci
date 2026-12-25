@@ -34,8 +34,8 @@ server and the automation server through `uvx` at the versions and dependency
 constraints its own release declares. Agent conversations use Docker with the
 image `openhands_conversation_image` and the configured memory, CPU and process
 limits. The converge adds one layer to that image: the system configuration of
-uv and pip, so neither takes a release younger than seven days. The launcher
-unit sets all of them.
+uv and pip, and a variable for uv, so neither takes a release younger than seven
+days. The launcher unit sets all of them.
 The role reads the PyPI cache addresses from two names its caller must provide:
 `package_cache_pypi_url` and `package_cache_pypi_index_url`.
 
