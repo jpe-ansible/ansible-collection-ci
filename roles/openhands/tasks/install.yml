@@ -17,12 +17,14 @@
 
 - name: Build the conversation image with the package age rule
   # The agent server passes a fixed list of variables to a container, so the rule is part of the image:
-  # uv and pip take no release younger than seven days, whichever command a conversation runs.
+  # uv and pip take no release younger than seven days. uv has the rule twice: a repository's own setting beats the
+  # file but not the variable, and sudo drops the variable but not the file.
   # First, so a build that fails leaves the installed launcher as it is.
   ansible.builtin.command:
     argv: [docker, build, --progress, plain, --tag, "{{ _openhands_conversation_image_built }}", "-"]
     stdin: |
       FROM {{ openhands_conversation_image }}
+      ENV UV_EXCLUDE_NEWER="7 days"
       USER root
       RUN mkdir -p /etc/uv && echo 'exclude-newer = "7 days"' > /etc/uv/uv.toml \
         && printf '[global]\nuploaded-prior-to = P7D\n' > /etc/pip.conf

@@ -138,7 +138,8 @@ class OpenHandsServiceUnit(unittest.TestCase):
         # A failed build must stop the run before anything of the installed launcher changes.
         self.assertEqual([task["name"] for task in tasks[:tasks.index(build)]], ["Require the package caches be declared"])
         dockerfile = build["ansible.builtin.command"]["stdin"]
-        self.assertTrue(dockerfile.startswith("FROM {{ openhands_conversation_image }}\n"))
+        # Before RUN, so a new age rule also builds that step again and the task reports a change.
+        self.assertTrue(dockerfile.startswith('FROM {{ openhands_conversation_image }}\nENV UV_EXCLUDE_NEWER="7 days"\n'))
         self.assertIn("""echo 'exclude-newer = "7 days"' > /etc/uv/uv.toml""", dockerfile)
         self.assertIn(r"printf '[global]\nuploaded-prior-to = P7D\n' > /etc/pip.conf", dockerfile)
         self.assertEqual(dockerfile.splitlines()[-1], "USER openhands")
