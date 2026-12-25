@@ -145,7 +145,9 @@ select read credentials, commit local changes, and export a `git bundle`
 to each run's `branch.bundle` alongside its redacted `log`. Status JSON
 and the Vikunja result include both paths. The bundle contains `base..branch`,
 including merge commits and their resolutions. Runs without changes produce a
-full branch bundle. The GitHub connector imports the bundle to publish changes.
+full branch bundle. The result of a job with changes is its patch against the
+default branch: `untrusted-job result <job-id> --output FILE` writes it, and the
+caller publishes it.
 Setting `agent_sandbox_job_github_write: true` enables the existing direct
 publish path. `agent_sandbox_job_entrypoint` selects the installed job entrypoint
 path; the role derives its read-only container mount target from the pinned image.
