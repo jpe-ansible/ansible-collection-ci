@@ -10,26 +10,21 @@ ROOT = Path(__file__).resolve().parents[1]
 ROLE_TASKS = ROOT / "roles" / "agent_sandbox" / "tasks" / "main"
 STAGING_TASKS = {
     "dispatcher_install.yml": (
-        "Fetch the pinned dispatcher sources on the controller",
         "Stage the OpenBao release checksum manifest on controller",
         "Stage the OpenBao release checksum manifest signature on controller",
         "Fetch the pinned OpenBao client to controller",
         "Extract the OpenBao client on controller",
         "Remove the OpenBao client staging files from controller",
-        "Remove the dispatcher staging files from the controller",
     ),
     "deploy.yml": (
         "Fetch session-log pack .crbl to controller",
         "Remove pack staging files from controller",
     ),
-    "ci_resolver.yml": (
-        "Fetch the pinned CI resolver source on the controller",
-        "Remove the CI resolver source staging file from the controller",
-    ),
 }
 CHECK_MODE_GUARD_FILES = ("dispatcher_install.yml", "deploy.yml")
 CHECK_MODE_ALLOWLIST = (
     "Read the task profiles baked into the pinned job image",
+    "Read the dispatcher sources from the pinned job image",
 )
 # These mirror downloads can omit a checksum, so check mode must not fetch them.
 CHECK_MODE_STAGING_EXCLUSIONS = {

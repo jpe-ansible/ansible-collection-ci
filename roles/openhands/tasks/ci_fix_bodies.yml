@@ -33,7 +33,7 @@
         join('#', [repository.full_name, to_string(workflow_run.pull_requests[0].number), workflow_run.name])
     _common:
       enabled: false
-      timeout: 3600
+      timeout: 1800
       tags: [ci-fix]
       prompt: "{{ _openhands_ci_fix_prompt }}"
   ansible.builtin.set_fact:

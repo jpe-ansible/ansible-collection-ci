@@ -15,6 +15,12 @@ from router_io import http_json
 
 GITHUB_API = "https://api.github.com/repos/"
 PR_URL = re.compile(r"https://github\.com/([^/\s]+)/([^/\s]+)/pull/(\d+)")
+# The checks of the review workflow. The coder has no right to write a check, so it cannot accept its own work.
+REVIEW_CHECK = "openhands / openhands/review"
+VERDICT_CHECK = "openhands / openhands/verdict"
+PASSED = ("SUCCESS", "NEUTRAL", "SKIPPED")
+REPAIRABLE = ("FAILURE", "ERROR", "TIMED_OUT")
+COLLEAGUES = ("OWNER", "MEMBER", "COLLABORATOR")
 
 
 @lru_cache(maxsize=1)
@@ -45,10 +51,10 @@ def github_json(path: str) -> dict | list:
 
 
 def review_outcome(owner: str, repo: str, number: str) -> str | None:
-    """Return pass, fail, or None when the pull request has no PR Agent review check yet."""
+    """Return pass, fail, or None when the reviewer gave no verdict on the head."""
     pull = github_json(f"{owner}/{repo}/pulls/{number}")
     runs = github_json(
-        f"{owner}/{repo}/commits/{pull['head']['sha']}/check-runs?check_name=PR%20Agent%20-%20Review"
+        f"{owner}/{repo}/commits/{pull['head']['sha']}/check-runs?check_name={quote(VERDICT_CHECK, safe='')}"
     ).get("check_runs", [])
     if not runs:
         return None
@@ -77,87 +83,133 @@ def count_outcomes(pulls: list[tuple[str, str, str]], ctx: Context) -> tuple[int
     return passed, reviewed
 
 
-def pull_checks(owner: str, repo: str, number: str, expected_head: str = "", known: bool = False) -> str:
-    """Read readiness on one head; a changed head invalidates the result. A head known to be ready needs one request."""
+PULL = """
+query ($owner: String!, $repo: String!, $number: Int!, $after: String) {
+  repository(owner: $owner, name: $repo) { pullRequest(number: $number) {
+    state isDraft headRefOid baseRefName mergeable mergeStateStatus
+    latestOpinionatedReviews(first: 50, writersOnly: true) { nodes { state body commit { oid } } }
+    reviewThreads(first: 100) { nodes {
+      id isResolved path line comments(first: 1) { nodes { body authorAssociation author { __typename } } }
+    } }
+    commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100, after: $after) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        ... on CheckRun { databaseId name conclusion url: detailsUrl
+          checkSuite { status workflowRun { databaseId event workflow { name } } } }
+        ... on StatusContext { name: context conclusion: state url: targetUrl }
+      }
+    } } } } }
+  } }
+}
+"""
+
+
+def read_pull(owner: str, repo: str, number: str) -> dict:
+    """Read a pull request with its reviews, its threads and, as `checks`, every check on its head."""
+    variables = {"owner": owner, "repo": repo, "number": int(number), "after": None}
+    checks: list[dict] = []
+    while True:
+        token = read_token(int(time.time() // 1800))
+        reply = http_json("https://api.github.com/graphql", token, {"query": PULL, "variables": variables})
+        if reply.get("errors"):
+            raise RuntimeError(f"GitHub did not answer the pull request query: {reply['errors'][0]['message']}")
+        pull = reply["data"]["repository"]["pullRequest"]
+        rollup = pull["commits"]["nodes"][0]["commit"]["statusCheckRollup"]
+        if rollup:
+            checks += rollup["contexts"]["nodes"]
+        if not rollup or not rollup["contexts"]["pageInfo"]["hasNextPage"]:
+            return {**pull, "checks": current_checks(checks)}
+        variables["after"] = rollup["contexts"]["pageInfo"]["endCursor"]
+
+
+def current_checks(checks: list[dict]) -> list[dict]:
+    """Leave out what a newer run of the same workflow, or a newer check of the same name, replaced."""
+
+    def run(check: dict) -> dict:
+        return (check.get("checkSuite") or {}).get("workflowRun") or {"databaseId": 0}
+
+    newest, latest = {}, {}
+    for check in sorted(checks, key=lambda item: (run(item)["databaseId"], item.get("databaseId") or 0), reverse=True):
+        workflow = (run(check).get("event"), (run(check).get("workflow") or {}).get("name"))
+        if newest.setdefault(workflow, run(check)["databaseId"]) == run(check)["databaseId"]:
+            latest.setdefault((workflow, check["name"]), check)
+    return list(latest.values())
+
+
+def findings(pull: dict) -> list[str]:
+    """Name everything on the pull request that the coder can repair, one entry each.
+
+    The conflict comes first: the dispatch comment cuts a long list at its end.
+    """
+    found = [f"merge conflict with {pull['baseRefName']}"] if pull["mergeable"] == "CONFLICTING" else []
+    found += [
+        f"check failed: {check['name']} {check['url']}"
+        for check in pull["checks"] if check["conclusion"] in REPAIRABLE and check["name"] != REVIEW_CHECK
+    ]
+    for thread in pull["reviewThreads"]["nodes"]:
+        first = thread["comments"]["nodes"][0]
+        # Anyone may write on a public pull request: only an App or a person with rights here gives the coder work.
+        known = (first["author"] or {}).get("__typename") == "Bot" or first["authorAssociation"] in COLLEAGUES
+        if known and not thread["isResolved"]:
+            found.append(f"open thread {thread['id']} at {thread['path']}:{thread['line'] or ''}: {first['body'][:600]}")
+    for review in pull["latestOpinionatedReviews"]["nodes"]:
+        if review["state"] == "CHANGES_REQUESTED" and (review["commit"] or {}).get("oid") == pull["headRefOid"]:
+            found.append(f"changes requested: {review['body'][:600]}")
+    return found
+
+
+def pull_state(owner: str, repo: str, number: str) -> tuple[str, list[str], str]:
+    """Return what the pull request waits for, the findings, and the head they belong to.
+
+    `success`: this head can be merged and the reviewer accepted it. `repair` comes with the findings for the coder,
+    `failure` with the checks that only a new run can turn green, and `unknown` means that GitHub has no answer yet.
+    """
     try:
-        return _pull_checks(owner, repo, number, expected_head, known)
+        pull = read_pull(owner, repo, number)
+        rules = github_json(f"{owner}/{repo}/rules/branches/{quote(pull['baseRefName'], safe='')}")
     except (OSError, ValueError, KeyError) as error:
         if isinstance(error, HTTPError) and (error.code == 401 or error.headers.get("x-ratelimit-remaining") == "0"):
             raise  # the job log then names the refused token or GitHub's request limit
-        return "pending"
+        return "unknown", [], ""
+    return *merge_state(pull, rules), pull["headRefOid"]
 
 
-def _pull_checks(owner: str, repo: str, number: str, expected_head: str, known: bool) -> str:
-    pull = github_json(f"{owner}/{repo}/pulls/{number}")
-    if pull.get("merged"):
-        return "merged"
-    if pull.get("state") == "closed":
-        return "closed-unmerged"
-    head = pull["head"]["sha"]
-    if expected_head and head != expected_head:
-        return "head-changed"
-    if (
-        pull.get("state") != "open"
-        or pull.get("draft")
-        or pull.get("mergeable") is not True
-        or pull.get("mergeable_state") != "clean"
+def merge_state(pull: dict, rules: list[dict]) -> tuple[str, list[str]]:
+    if pull["state"] != "OPEN":
+        return "merged" if pull["state"] == "MERGED" else "closed-unmerged", []
+    if "UNKNOWN" in (pull["mergeable"], pull["mergeStateStatus"]):
+        return "unknown", []
+    if any(
+        check["conclusion"] in (None, "PENDING", "EXPECTED")
+        or (check.get("checkSuite") or {}).get("status", "COMPLETED") != "COMPLETED"  # more jobs of this run can follow
+        for check in pull["checks"]
     ):
-        return "pending"
-    if known:
-        return "success"
-    rules = github_json(f"{owner}/{repo}/rules/branches/{quote(pull['base']['ref'], safe='')}")
-    required = {
-        (check["context"], check.get("integration_id"))
-        for rule in rules if rule.get("type") == "required_status_checks"
-        for check in rule.get("parameters", {}).get("required_status_checks", [])
+        return "pending", []  # one repair then carries the findings of every check
+    if not pull["checks"] and pull["mergeable"] != "CONFLICTING":  # GitHub starts no check on a conflict
+        return "pending", []
+    if found := findings(pull):
+        return "repair", found
+    if not all(thread["isResolved"] for thread in pull["reviewThreads"]["nodes"]):
+        return "failure", ["an open thread by an account without rights here, a person decides"]
+    passed = {check["name"] for check in pull["checks"] if check["conclusion"] == "SUCCESS"}
+    stuck = {check["name"] for check in pull["checks"] if check["conclusion"] not in PASSED}
+    stuck |= {REVIEW_CHECK} - passed  # so a repository without the review workflow shows up, too
+    if stuck:
+        return "failure", ["no result from " + ", ".join(sorted(stuck))]
+    required = {VERDICT_CHECK} | {
+        check["context"] for rule in rules if rule["type"] == "required_status_checks"
+        for check in rule["parameters"]["required_status_checks"]
     }
-    # The branch itself shows its classic required checks to every reader; the protection endpoint needs admin rights.
-    branch = github_json(f"{owner}/{repo}/branches/{quote(pull['base']['ref'], safe='')}")
-    classic = (branch.get("protection") or {}).get("required_status_checks") or {}
-    required.update((check["context"], check.get("app_id")) for check in classic.get("checks", []))
-    names = {name for name, _ in required}
-    required.update((name, None) for name in classic.get("contexts", []) if name not in names)
-    runs = []
-    page = 1
-    while True:
-        batch = github_json(f"{owner}/{repo}/commits/{head}/check-runs?per_page=100&page={page}").get("check_runs", [])
-        runs.extend(batch)
-        if len(batch) < 100:
-            break
-        page += 1
-    latest = {}
-    for check in sorted(runs, key=lambda item: item.get("id", 0)):
-        latest[(check["name"], (check.get("app") or {}).get("id"))] = check
-    page = 1
-    statuses = {}
-    while True:
-        batch = github_json(f"{owner}/{repo}/commits/{head}/statuses?per_page=100&page={page}")
-        for status in batch:
-            statuses.setdefault(status["context"], status)
-        if len(batch) < 100:
-            break
-        page += 1
-    for name, status in statuses.items():
-        latest.setdefault((name, None), {"status": "completed" if status["state"] != "pending" else "pending", "conclusion": status["state"]})
-    checks = []
-    for name, app in required:
-        matches = [check for (context, source), check in latest.items() if context == name and (app in (None, -1) or app == source)]
-        if not matches:
-            return "pending"
-        checks.extend(matches)
-    if any(check.get("conclusion") in ("failure", "error", "cancelled", "timed_out", "action_required") for check in checks):
-        return "failure"
-    if any(check.get("status") != "completed" or check.get("conclusion") != "success" for check in checks):
-        return "pending"
-    current = github_json(f"{owner}/{repo}/pulls/{number}")
-    if current["head"]["sha"] != head:
-        return "head-changed"
-    return "success" if (
-        current.get("state") == "open"
-        and not current.get("draft")
-        and current.get("mergeable") is True
-        and current.get("mergeable_state") == "clean"
-    ) else "pending"
+    # GitHub shows every pull request as blocked to an account that the branch's `update` rule keeps from merging.
+    kept_out = pull["mergeStateStatus"] == "BLOCKED" and any(rule["type"] == "update" for rule in rules)
+    ready = (
+        required <= passed
+        and pull["mergeable"] == "MERGEABLE"
+        and not pull["isDraft"]
+        and (kept_out or pull["mergeStateStatus"] in ("CLEAN", "HAS_HOOKS"))
+        and not any(review["state"] == "CHANGES_REQUESTED" for review in pull["latestOpinionatedReviews"]["nodes"])
+    )
+    return "success" if ready else "pending", []
 
 
 def pull_diff(owner: str, repo: str, number: str) -> str:

@@ -29,14 +29,15 @@ restarts on failure and starts at boot. When enabled, the role waits for the
 port and checks that the root path answers with a 2xx, a 3xx or a 401. The
 probe never sends the key.
 
-The role also installs the agent server and automation packages into their own
-venv through the site's PyPI cache (`uv pip install`, pinned in
-`defaults/main.yml`; the automation package pins the matching `openhands-sdk`
-release). The venv uses a uv-managed CPython 3.12 downloaded through the
-published raw release cache. No unit runs that venv. Agent conversations use
-Docker with the configured memory, CPU and process limits, which the launcher
-unit sets. The role reads the PyPI cache addresses from two names its caller
-must provide: `package_cache_pypi_url` and `package_cache_pypi_index_url`.
+`openhands_canvas_version` pins all three services. The launcher runs the agent
+server and the automation server through `uvx` at the versions and dependency
+constraints its own release declares. Agent conversations use Docker with the
+image `openhands_conversation_image` and the configured memory, CPU and process
+limits. The converge adds one layer to that image: the system configuration of
+uv and pip, and a variable for uv, so neither takes a release younger than seven
+days. The launcher unit sets all of them.
+The role reads the PyPI cache addresses from two names its caller must provide:
+`package_cache_pypi_url` and `package_cache_pypi_index_url`.
 
 ## Keys
 
@@ -141,6 +142,8 @@ With `openhands_vikunja_task_enabled`, the same load adds one event automation,
 `vikunja` event source. Every dispatch comment starts its own run, so a task can run again, and
 the filter admits only comments that `openhands_vikunja_task_dispatcher` begins with the dispatch line, on tasks
 in `openhands_vikunja_task_project_id` that carry the `openhands` label.
+A run may take `openhands_vikunja_task_timeout` seconds, 60 minutes by default; every other automation
+declares 30.
 
 The key agent renders one more root-only file: the webhook signing secret
 (`openhands_webhook_secret`). Vikunja signs the project webhook with that same
@@ -163,8 +166,8 @@ The role generates each generated secret only when its file is absent and
 preserves existing values.
 
 On every converge the role stops, disables and removes the retired
-`openhands-agent-server` and `openhands-automation` units, the shared
-environment file from earlier revisions, and the `session-api-key` and
+`openhands-agent-server` and `openhands-automation` units, their venv, the
+shared environment file from earlier revisions, and the `session-api-key` and
 `automation-local-api-key` secret files.
 
 The install writes the uv configuration the service user reads into
@@ -175,8 +178,8 @@ the cache too.
 ## Installation
 
 Program files live under `openhands_install_dir`: the Node.js runtime, the
-Canvas npm tree, the uv venv and the services' venv. `uv` and `uvx` are
-exposed on the default PATH for the service user.
+Canvas npm tree and the uv venv. `uv` and `uvx` are exposed on the default PATH
+for the service user.
 
 Included via the `Deploy OpenHands` play in `playbooks/site.yml`, in the
 site's isolated-failure shape. Converge just this role:
