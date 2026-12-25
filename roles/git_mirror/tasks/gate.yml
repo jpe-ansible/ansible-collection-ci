@@ -1,0 +1,248 @@
+---
+- name: Require the gate's inputs
+  ansible.builtin.assert:
+    that:
+      - git_mirror_gate_repositories | reject('match', '^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$') | list | length == 0
+      - git_mirror_gate_authorized_keys | length > 0
+      - git_mirror_gate_sources | length > 0
+      - git_mirror_gate_bao_role_id | length > 0
+      - git_mirror_gate_bao_secret_id | length > 0
+      - git_mirror_gate_rules_path | length > 0
+      - git_mirror_gate_token_path | length > 0
+    fail_msg: The gate needs owner/name repositories, keys, addresses, an AppRole pair and the rules' and tokens' paths.
+    quiet: true
+  no_log: true
+
+- name: Install the gate's packages
+  ansible.builtin.apt:
+    name: [jq, sudo]
+    state: present
+
+- name: Read the installed gitleaks version
+  ansible.builtin.command: gitleaks version
+  register: git_mirror_gate_gitleaks
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Install gitleaks
+  when: git_mirror_gate_gitleaks.stdout | default('') != git_mirror_gate_gitleaks_version
+  block:
+    - name: Download the gitleaks archive
+      ansible.builtin.get_url:
+        url: "{{ git_mirror_gate_gitleaks_url }}"
+        dest: /usr/local/src/gitleaks.tar.gz
+        checksum: >-
+          sha256:{{ git_mirror_gate_gitleaks_url | dirname }}/gitleaks_{{ git_mirror_gate_gitleaks_version
+          }}_checksums.txt
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Extract gitleaks
+      ansible.builtin.unarchive:
+        src: /usr/local/src/gitleaks.tar.gz
+        dest: /usr/local/bin
+        remote_src: true
+        include: [gitleaks]
+        owner: root
+        group: root
+        mode: "0755"
+      when: not ansible_check_mode
+
+# The first user takes a push and holds no rules and no token. The second user scans and publishes.
+- name: Create the gate's groups
+  ansible.builtin.group:
+    name: "{{ item }}"
+    system: true
+  loop: ["{{ git_mirror_gate_user }}", "{{ git_mirror_gate_check_user }}"]
+
+- name: Create the gate's users
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    group: "{{ item.name }}"
+    groups: "{{ item.groups }}"
+    append: false
+    system: true
+    shell: "{{ item.shell }}"
+    home: "{{ item.directory }}"
+    create_home: false
+  loop:
+    - {name: "{{ git_mirror_gate_user }}", groups: [], shell: /bin/bash, directory: "{{ git_mirror_gate_root }}"}
+    - name: "{{ git_mirror_gate_check_user }}"
+      groups: ["{{ git_mirror_gate_user }}"]
+      shell: /usr/sbin/nologin
+      directory: "{{ git_mirror_gate_config_dir }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Create the gate's directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner | default('root') }}"
+    group: "{{ item.group | default('root') }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: "{{ git_mirror_gate_root }}", mode: "0755"}
+    - {path: "{{ git_mirror_gate_root }}/.ssh", mode: "0755"}
+    - {path: "{{ git_mirror_gate_hooks_dir }}", mode: "0755"}
+    - path: "{{ git_mirror_gate_config_dir }}"
+      owner: "{{ git_mirror_gate_check_user }}"
+      group: "{{ git_mirror_gate_check_user }}"
+      mode: "0700"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Deploy the gate's commands
+  ansible.builtin.template:
+    src: "gate/{{ item | basename }}.j2"
+    dest: "{{ item }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ git_mirror_gate_bin_dir }}/git-gate-shell"
+    - "{{ git_mirror_gate_bin_dir }}/git-gate-text"
+    - "{{ git_mirror_gate_bin_dir }}/git-gate-scan"
+    - "{{ git_mirror_gate_bin_dir }}/git-gate-publish"
+    - "{{ git_mirror_gate_hooks_dir }}/pre-receive"
+
+- name: Deploy the public rule set and the form of a finding
+  ansible.builtin.copy:
+    src: "gate/{{ item }}"
+    dest: "{{ git_mirror_gate_config_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [public.toml, finding.tmpl]
+
+- name: Let the first user start the scan as the second user
+  ansible.builtin.copy:
+    content: >
+      {{ git_mirror_gate_user }} ALL=({{ git_mirror_gate_check_user }})
+      NOPASSWD: {{ git_mirror_gate_bin_dir }}/git-gate-scan ""
+    dest: /etc/sudoers.d/git-gate
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+
+- name: Deploy the gate's OpenBao AppRole secret-zero
+  ansible.builtin.copy:
+    content: "{{ item.value }}"
+    dest: "{{ git_mirror_gate_config_dir }}/{{ item.name }}"
+    owner: root
+    group: "{{ git_mirror_gate_check_user }}"
+    mode: "0640"
+  loop:
+    - {name: role_id, value: "{{ git_mirror_gate_bao_role_id }}"}
+    - {name: secret_id, value: "{{ git_mirror_gate_bao_secret_id }}"}
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+  notify: Restart git-gate OpenBao Agent
+
+- name: Deploy the gate's OpenBao Agent
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: root
+    group: "{{ git_mirror_gate_check_user }}"
+    mode: "0644"
+  loop:
+    - {src: openbao-agent.hcl.j2, dest: "{{ git_mirror_gate_config_dir }}/openbao-agent.hcl"}
+    - {src: openbao-git-mirror-agent.service.j2, dest: /etc/systemd/system/openbao-git-gate-agent.service}
+  loop_control:
+    label: "{{ item.dest }}"
+  vars:
+    git_mirror_user: "{{ git_mirror_gate_check_user }}"
+    git_mirror_group: "{{ git_mirror_gate_check_user }}"
+    git_mirror_config_dir: "{{ git_mirror_gate_config_dir }}"
+    git_mirror_approle_dir: "{{ git_mirror_gate_config_dir }}"
+    git_mirror_bao_token_file: "{{ git_mirror_gate_bao_token_file }}"
+    git_mirror_agent_rules_file: "{{ git_mirror_gate_config_dir }}/private.toml"
+  notify: Restart git-gate OpenBao Agent
+
+- name: Enable the gate's OpenBao Agent
+  ansible.builtin.systemd:
+    name: openbao-git-gate-agent
+    state: started
+    enabled: true
+    daemon_reload: true
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Create the owners' directories
+  ansible.builtin.file:
+    path: "{{ git_mirror_gate_root }}/{{ item }}"
+    state: directory
+    owner: "{{ git_mirror_gate_user }}"
+    group: "{{ git_mirror_gate_user }}"
+    mode: "2750"
+  loop: "{{ git_mirror_gate_repositories | map('dirname') | unique }}"
+
+- name: Clone the repositories that accept a push
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - --user={{ git_mirror_gate_user }}
+      - --
+      - git
+      - clone
+      - --quiet
+      - --bare
+      - --single-branch
+      - --no-tags
+      - --config=core.hooksPath={{ git_mirror_gate_hooks_dir }}
+      - --config=core.sharedRepository=0640
+      - --config=receive.fsckObjects=true
+      - --config=receive.maxInputSize=20m
+      - https://github.com/{{ item }}
+      - "{{ git_mirror_gate_root }}/{{ item }}.git"
+    creates: "{{ git_mirror_gate_root }}/{{ item }}.git"
+  loop: "{{ git_mirror_gate_repositories }}"
+
+- name: Apply a changed agent configuration before the proof
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for the private rule set
+  ansible.builtin.wait_for:
+    path: "{{ git_mirror_gate_config_dir }}/private.toml"
+    timeout: 60
+  when: not ansible_check_mode
+
+- name: Prove that the first user's scan runs with both rule sets
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - --user={{ git_mirror_gate_user }}
+      - --
+      - sudo
+      - -n
+      - -u
+      - "{{ git_mirror_gate_check_user }}"
+      - "{{ git_mirror_gate_bin_dir }}/git-gate-scan"
+    stdin: one line
+  changed_when: false
+
+# Last, so no key opens the gate before the scan has run.
+- name: Allow the keys that may push
+  ansible.builtin.copy:
+    content: |
+      {% for key in git_mirror_gate_authorized_keys %}
+      restrict,command="{{ git_mirror_gate_bin_dir }}/git-gate-shell" {{ key }}
+      {% endfor %}
+    dest: "{{ git_mirror_gate_root }}/.ssh/authorized_keys"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Allow the coder's addresses to reach SSH
+  community.general.ufw:
+    rule: allow
+    port: "22"
+    proto: tcp
+    from_ip: "{{ item }}"
+    comment: Git gate
+  loop: "{{ git_mirror_gate_sources }}"
+  when: git_mirror_firewall_enabled | bool

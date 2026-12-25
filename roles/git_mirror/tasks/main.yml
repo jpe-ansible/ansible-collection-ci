@@ -315,3 +315,7 @@
   when:
     - git_mirror_manage_services | bool
     - git_mirror_probe_repository | length > 0
+
+- name: Set up the gate that checks a push before it becomes a pull request
+  ansible.builtin.include_tasks: gate.yml
+  when: git_mirror_gate_repositories | length > 0

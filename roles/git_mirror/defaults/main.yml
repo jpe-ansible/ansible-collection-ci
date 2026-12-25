@@ -44,3 +44,20 @@ git_mirror_all_password: ""
 git_mirror_proxy_sources: []
 git_mirror_firewall_enabled: true
 git_mirror_manage_services: true
+
+# Public repositories, as owner/name, that accept a push for a check and a pull request. Empty leaves the gate out.
+git_mirror_gate_repositories: []
+# SSH public keys that may push, and the addresses they come from.
+git_mirror_gate_authorized_keys: []
+git_mirror_gate_sources: []
+# AppRole of the user that scans, and the KV v2 data path whose field `rules` holds the private gitleaks rule set.
+git_mirror_gate_bao_role_id: ""
+git_mirror_gate_bao_secret_id: ""
+git_mirror_gate_rules_path: ""
+# Path of the GitHub token sets that publish, one per repository: the publisher appends "-owner-name" in lower case.
+git_mirror_gate_token_path: ""
+# renovate: datasource=github-releases depName=gitleaks/gitleaks
+git_mirror_gate_gitleaks_version: "8.30.1"
+git_mirror_gate_gitleaks_url: >-
+  https://github.com/gitleaks/gitleaks/releases/download/v{{ git_mirror_gate_gitleaks_version
+  }}/gitleaks_{{ git_mirror_gate_gitleaks_version }}_linux_x64.tar.gz
