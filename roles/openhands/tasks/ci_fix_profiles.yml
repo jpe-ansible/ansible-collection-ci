@@ -87,6 +87,9 @@
             # Condense the history above this size. Keep it below the smallest context
             # window behind every profile's route, with room for the answer.
             max_input_tokens: 110000
+            # The coder's model ends its thinking here, so an answer fits into the router's time for one request.
+            litellm_extra_body: >-
+              {{ {'thinking_token_budget': 6000} if item == openhands_vikunja_task_profile else {} }}
           include_secrets: true
         status_code: 201
       loop: "{{ _openhands_ci_fix_profile_missing }}"
