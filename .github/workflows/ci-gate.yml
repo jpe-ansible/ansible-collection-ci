@@ -22,6 +22,26 @@ jobs:
     with:
       molecule: false
 
+  changes:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: JacobPEvans/.github/.github/workflows/_ansible-changes.yml@v1
+    with:
+      molecule_scenarios: '[]'
+      molecule_discover_scenarios: true
+
+  # Not the Molecule job of `ci`: agent_guest evaluates its policy with Nix on the runner.
+  molecule:
+    needs: changes
+    if: ${{ needs.changes.outputs.molecule == 'true' }}
+    permissions:
+      contents: read
+    uses: JacobPEvans/.github/.github/workflows/_molecule.yml@v1
+    with:
+      scenarios: ${{ needs.changes.outputs.molecule_scenarios || needs.changes.outputs.molecule_discovered_scenarios }}
+      nix_scenarios: '["agent_guest"]'
+
   role-tests:
     name: Role Tests
     runs-on: ubuntu-latest
@@ -54,7 +74,7 @@ jobs:
           tests/agent_guest/test_residual_deny_contract.yml
 
   gate:
-    needs: [ci, role-tests]
+    needs: [ci, changes, molecule, role-tests]
     # Always runs, even on cancellation, so a failed or cancelled job fails `gate / Merge Gate`.
     if: ${{ always() }}
     permissions:
@@ -66,3 +86,4 @@ jobs:
     with:
       profile: docs
       caller_jobs: ${{ toJSON(needs) }}
+      caller_allowed_skips: molecule
