@@ -1,0 +1,94 @@
+---
+argument_specs:
+  main:
+    short_description: MCP gateway (IBM mcp-context-forge) backed by SQLite
+    description:
+      - Installs mcp-contextforge-gateway into a dedicated Python virtual environment.
+      - Renders the environment file and systemd unit, then waits for the health endpoint.
+      - >-
+        Not checked at the start, because the value comes from the inventory or the run: mcp_gateway_port.
+    options:
+      mcp_gateway_version:
+        type: str
+        default: "1.1.3"
+        description: Exact mcp-contextforge-gateway package version to install from PyPI.
+      mcp_gateway_package:
+        type: str
+        description: >-
+          Package requirement passed to pip. The default pins mcp-contextforge-gateway to
+          O(mcp_gateway_version).
+      mcp_gateway_user:
+        type: str
+        default: mcp-gateway
+        description: System user that owns the data directory and runs the gateway service.
+      mcp_gateway_group:
+        type: str
+        default: mcp-gateway
+        description: System group created for the gateway user and config/data directories.
+      mcp_gateway_install_dir:
+        type: path
+        default: /opt/mcp-gateway
+        description: Base installation directory and home path for the gateway user.
+      mcp_gateway_venv:
+        type: path
+        description: >-
+          Path to the Python virtual environment where the package is installed. The default
+          is C(venv) under O(mcp_gateway_install_dir).
+      mcp_gateway_env_file:
+        type: path
+        default: /etc/mcp-gateway/mcp-gateway.env
+        description: Destination path for the rendered environment file with mode 0640.
+      mcp_gateway_data_dir:
+        type: path
+        default: /var/lib/mcp-gateway
+        description: Persistent directory created for the gateway database.
+      mcp_gateway_db_path:
+        type: path
+        description: >-
+          Path to the SQLite database rendered into C(DATABASE_URL). The default is C(mcp.db)
+          under O(mcp_gateway_data_dir).
+      mcp_gateway_admin_user:
+        type: str
+        default: admin
+        description: Username rendered into C(BASIC_AUTH_USER) in the environment file.
+      mcp_gateway_admin_password:
+        type: str
+        no_log: true
+        description: >-
+          Password rendered into C(BASIC_AUTH_PASSWORD) and asserted non-empty before install.
+          Defaults to the C(MCP_GATEWAY_ADMIN_PASSWORD) environment variable.
+      mcp_gateway_jwt_secret:
+        type: str
+        no_log: true
+        description: >-
+          Signing secret rendered into C(JWT_SECRET_KEY) and asserted non-empty before install.
+          Defaults to the C(MCP_GATEWAY_JWT_SECRET) environment variable.
+      mcp_gateway_encryption_secret:
+        type: str
+        no_log: true
+        description: >-
+          Encryption key rendered into C(AUTH_ENCRYPTION_SECRET) and asserted non-empty before
+          install. Defaults to the C(MCP_GATEWAY_ENCRYPTION_SECRET) environment variable.
+      mcp_gateway_upstream_servers:
+        type: list
+        elements: dict
+        default: []
+        description: >-
+          Upstream MCP servers rendered as C(<NAME>_API_KEY) entries in the environment file
+          using each item's C(api_key_env) environment variable lookup.
+        options:
+          name:
+            type: str
+            required: true
+            description: Upstream server identifier uppercased for the API key variable prefix.
+          url:
+            type: str
+            description: Upstream server endpoint URL.
+          api_key_env:
+            type: str
+            required: true
+            description: Name of the environment variable holding the upstream server API key.
+      mcp_gateway_api_timeout:
+        type: int
+        default: 30
+        description: Request timeout in seconds for the localhost health endpoint check.

@@ -29,7 +29,7 @@ See `defaults/main.yml` for all variables.
 
 | Variable | Default | Description |
 | -------- | ------- | ----------- |
-| `zot_registry_version` | `v2.1.17` | Pinned project-zot/zot release tag |
+| `zot_registry_version` | `v2.1.24` | Pinned project-zot/zot release tag |
 | `zot_registry_port` | `5000` | HTTP listen port |
 | `zot_registry_bind_address` | `0.0.0.0` | HTTP bind address |
 | `zot_registry_storage_dir` | `/opt/zot/storage` | Image/blob storage (100G mount) |

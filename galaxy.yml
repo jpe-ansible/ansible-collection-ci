@@ -18,6 +18,8 @@ tags:
   - ansible
   - infrastructure
 repository: https://github.com/jpe-ansible/ansible-collection-ci
+documentation: https://github.com/jpe-ansible/ansible-collection-ci
+homepage: https://github.com/jpe-ansible/ansible-collection-ci
 issues: https://github.com/jpe-ansible/ansible-collection-ci/issues
 build_ignore:
   - "*.tar.gz"

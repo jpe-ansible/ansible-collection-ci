@@ -1,0 +1,366 @@
+---
+argument_specs:
+  main:
+    short_description: OpenHands AI agent platform (Agent Canvas launcher and services)
+    description:
+      - Installs pinned Node.js, Agent Canvas, and uv through the configured package caches.
+      - Configures the OpenHands launcher, optional key agent, CI-fix, scheduled, and Vikunja task automations.
+      - >-
+        Not checked at the start, because the value comes from the inventory or the run: openhands_router_base_url.
+    options:
+      # Agent Canvas and Node.js runtime
+      openhands_canvas_version:
+        type: str
+        default: "1.55.0"
+        description: Exact C(@openhands/agent-canvas) npm package version installed under O(openhands_canvas_dir).
+      openhands_canvas_install_timeout:
+        type: int
+        default: 900
+        description: Timeout in seconds for building the conversation image and installing Agent Canvas.
+      openhands_node_major:
+        type: int
+        default: 24
+        description: Major Node.js version paired with O(openhands_node_version).
+      openhands_node_version:
+        type: str
+        default: "24.18.0"
+        description: Exact Node.js version used to construct the archive URL and installation directory.
+      openhands_node_arch:
+        type: str
+        description: Node.js archive architecture mapped from C(ansible_architecture) (C(x64) or C(arm64)).
+      openhands_node_sha256:
+        type: str
+        description: Expected SHA-256 checksum for the Node.js archive matching O(openhands_node_arch).
+      openhands_node_archive_url:
+        type: str
+        description: Raw-cache download URL for the pinned Node.js tarball.
+      openhands_node_dir:
+        type: path
+        description: Installation directory for the extracted Node.js runtime.
+
+      # uv and tracing
+      openhands_uv_version:
+        type: str
+        default: "0.13.16"
+        description: Exact C(uv) version installed into O(openhands_uv_venv).
+      openhands_uv_http_timeout:
+        type: int
+        default: 300
+        description: Value rendered as C(UV_HTTP_TIMEOUT) in the Agent Canvas systemd unit.
+      openhands_otel_traces_endpoint:
+        type: str
+        description: OTLP HTTP/protobuf trace endpoint URL; empty omits OTEL environment variables.
+
+      # Directories and package caches
+      openhands_install_dir:
+        type: path
+        default: /opt/openhands
+        description: Base directory holding the Node.js runtime, Agent Canvas, and uv virtual environment.
+      openhands_canvas_dir:
+        type: path
+        description: Global npm prefix where C(@openhands/agent-canvas) is installed.
+      openhands_uv_venv:
+        type: path
+        description: Virtual environment path where C(uv) is installed and symlinked onto C(/usr/local/bin).
+      openhands_uv_config_dir:
+        type: path
+        description: Directory where C(uv.toml) is written for the service user.
+      openhands_npm_cache_url:
+        type: str
+        description: NPM registry cache URL asserted non-empty and passed as C(--registry) to npm install.
+      openhands_pypi_cache_url:
+        type: str
+        description: PyPI cache base URL asserted non-empty; its hostname is passed to C(--trusted-host).
+      openhands_pypi_index_url:
+        type: str
+        description: PyPI simple index URL passed to pip and written into C(uv.toml).
+      openhands_raw_cache_url:
+        type: str
+        description: Raw-cache base URL asserted non-empty and used for Node.js, Python, and prompt fetches.
+      openhands_python_install_mirror:
+        type: str
+        description: Python download mirror written as C(python-install-mirror) in C(uv.toml).
+
+      # Ports and startup health checks
+      openhands_port:
+        type: int
+        default: 443
+        description: Default web port feeding O(openhands_canvas_port).
+      openhands_canvas_port:
+        type: int
+        description: Port passed to C(agent-canvas --port) and probed on loopback after start.
+      openhands_canvas_start_timeout:
+        type: int
+        default: 300
+        description: Seconds waited for the Agent Canvas port to accept TCP connections.
+      openhands_agent_server_start_timeout:
+        type: int
+        default: 480
+        description: Seconds waited per attempt for the agent server C(/health) endpoint to return 200.
+      openhands_canvas_health_statuses:
+        type: list
+        elements: int
+        default: [200, 204, 301, 302, 303, 307, 308, 401]
+        description: HTTP status codes accepted as healthy from the launcher root loopback probe.
+      openhands_service_enabled:
+        type: bool
+        default: false
+        description: Enables the launcher unit, key agent, conversation image build, and secret setup.
+
+      # Router and key files
+      openhands_router_model:
+        type: str
+        default: medium
+        description: Router model alias asserted non-empty when enabled.
+      openhands_router_key_file:
+        type: str
+        default: ""
+        description: Root-only file rendered by the key agent with the router key; asserted non-empty when enabled.
+      openhands_backend_key_file:
+        type: str
+        default: ""
+        description: Root-only file rendered by the key agent with the backend key; asserted non-empty when enabled.
+
+      # Key agent and service identities
+      openhands_store_bin:
+        type: path
+        default: /usr/bin/bao
+        description: Path to the OpenBao binary used by the key agent systemd unit.
+      openhands_store_config:
+        type: path
+        default: /etc/openhands/openhands-secrets-agent.hcl
+        description: Destination path for the rendered OpenBao Agent HCL configuration.
+      openhands_approle_dir:
+        type: path
+        default: /etc/openhands/approle
+        description: Directory holding C(role_id) and C(secret_id) for the key agent (removed when disabled).
+      openhands_kv_path:
+        type: str
+        default: secret/data/apps/openhands
+        description: OpenBao KV path read by the key agent templates.
+      openhands_secrets_dir:
+        type: path
+        description: Directory holding generate-once C(secret-key) and C(automation-kv-secret) files.
+      openhands_user:
+        type: str
+        default: openhands
+        description: System user (added to C(docker) group) running the OpenHands launcher.
+      openhands_state_dir:
+        type: path
+        default: /var/lib/docker/openhands
+        description: Home and persistent state directory for O(openhands_user).
+
+      # Conversation containers
+      openhands_conversation_image:
+        type: str
+        description: Base container image used in the local Docker build adding package-age settings.
+      openhands_conversation_memory_limit:
+        type: str
+        default: 4g
+        description: Value rendered as C(OH_CONVERSATION_CONTAINER_MEMORY) in the launcher unit.
+      openhands_conversation_cpus:
+        type: str
+        default: "2.0"
+        description: Value rendered as C(OH_CONVERSATION_CONTAINER_CPUS) in the launcher unit.
+      openhands_conversation_pids_limit:
+        type: int
+        default: 512
+        description: Value rendered as C(OH_CONVERSATION_CONTAINER_PIDS_LIMIT) in the launcher unit.
+      openhands_conversation_proxy_url:
+        type: str
+        default: ""
+        description: Proxy URL written to the conversation Docker CLI C(config.json); empty disables it.
+      openhands_conversation_no_proxy:
+        type: str
+        default: "localhost,127.0.0.1,host.docker.internal"
+        description: Value written as C(noProxy) in the conversation Docker CLI C(config.json).
+      openhands_conversation_docker_config_dir:
+        type: path
+        description: Directory holding the conversation Docker CLI config, passed as C(DOCKER_CONFIG).
+
+      # CI-fix and scheduled automations
+      openhands_ci_fix_enabled:
+        type: bool
+        default: false
+        description: Enables parsing O(openhands_ci_fix_config) and loading CI-fix and scheduled automations.
+      openhands_ci_fix_profiles_create:
+        type: bool
+        default: false
+        description: Creates missing agent and LLM profiles when applying CI-fix configuration.
+      openhands_ci_fix_config:
+        type: str
+        no_log: true
+        description: JSON object configuring owners and profiles; defaults to C(OPENHANDS_CI_FIX_CONFIG).
+      openhands_ci_fix_gate_workflows:
+        type: list
+        elements: str
+        default: ["CI Gate"]
+        description: Workflow names monitored by the CI-fix event automations.
+      openhands_ci_fix_event_automations_enabled:
+        type: bool
+        default: true
+        description: Controls whether C(ci-fix-public) and C(ci-fix-private) event automations are loaded.
+      openhands_automation_dispatch:
+        type: list
+        elements: str
+        default: []
+        description: Automation names to dispatch once and wait on during converge.
+      openhands_automation_dispatch_timeout:
+        type: int
+        default: 2100
+        description: Timeout in seconds when waiting on dispatched automations.
+      openhands_automation_status_since:
+        type: str
+        default: "-3h"
+        description: Lookback expression passed to C(journalctl --since) by C(automation_status.yml).
+      openhands_ci_fix_event_source:
+        type: str
+        default: github
+        description: Event source name used by the CI-fix event automations.
+      openhands_ci_fix_prompt_file:
+        type: str
+        default: automation/openhands-ci-fix.md
+        description: Catalog-relative prompt path fetched for CI-fix automations.
+      openhands_prompt_catalog_ref:
+        type: str
+        default: v1
+        description: Git ref used in O(openhands_prompt_catalog_base).
+      openhands_prompt_catalog_base:
+        type: str
+        description: Raw-cache base URL used to fetch automation prompt files.
+      openhands_scheduled_automations:
+        type: list
+        elements: dict
+        default:
+          - name: repo-fit-audit
+            schedule: "23 5 * * 1"
+            profile: profile_public
+            enabled: true
+            timeout: 1800
+            prompt_file: automation/openhands-repo-fit-audit.md
+        description: Scheduled automation definitions loaded alongside CI-fix automations.
+        options:
+          name:
+            type: str
+            required: true
+            description: Automation name.
+          schedule:
+            type: str
+            required: true
+            description: UTC cron expression for the scheduled run.
+          profile:
+            type: str
+            required: true
+            description: Config key naming the agent profile that runs the automation.
+          prompt_file:
+            type: str
+            required: true
+            description: Path relative to O(openhands_prompt_catalog_base).
+          enabled:
+            type: bool
+            description: Enabled flag applied when creating the automation.
+          timeout:
+            type: int
+            description: Run timeout in seconds.
+
+      # Vikunja task automation and cleanup
+      openhands_vikunja_task_enabled:
+        type: bool
+        default: false
+        description: Enables per-repository Vikunja task profiles, secrets, webhook source, and automations.
+      openhands_vikunja_task_name:
+        type: str
+        default: vikunja-task-to-pr
+        description: Prefix for Vikunja task automation names and secret descriptions.
+      openhands_vikunja_task_profile:
+        type: str
+        default: vikunja-task
+        description: Prefix for per-repository agent profile names and shared LLM profile reference.
+      openhands_vikunja_task_route:
+        type: str
+        default: medium
+        description: LLM router alias used by the Vikunja task LLM profile.
+      openhands_vikunja_task_llm:
+        type: dict
+        default:
+          litellm_extra_body:
+            thinking_token_budget: 6000
+        description: Extra settings passed to the Vikunja task LLM profile.
+      openhands_profiles_absent:
+        type: list
+        elements: str
+        default: [failure-probe, forced-failure-probe]
+        description: Agent and LLM profile names deleted from the agent server on each converge.
+      openhands_automations_absent:
+        type: list
+        elements: str
+        default: [vikunja-task-to-pr]
+        description: Automation names deleted on each converge.
+      openhands_secrets_absent:
+        type: list
+        elements: str
+        default: [GITHUB_TOKEN]
+        description: Secret names deleted from the agent server on each converge.
+      openhands_secrets_store_reset:
+        type: bool
+        default: false
+        description: When true outside check mode, renames existing agent server stores so values are rewritten.
+      openhands_vikunja_task_prompt_file:
+        type: str
+        default: automation/openhands-vikunja-ticket-to-pr.md
+        description: Catalog-relative prompt path fetched for Vikunja task automations.
+      openhands_vikunja_task_timeout:
+        type: int
+        default: 3600
+        description: Timeout in seconds rendered as C(AUTOMATION_MAX_RUN_DURATION) and applied to Vikunja task runs.
+      openhands_vikunja_task_event_source:
+        type: str
+        default: vikunja
+        description: Event source name registered in the automation webhook API for Vikunja.
+      openhands_vikunja_task_webhook_secret_file:
+        type: path
+        default: /etc/openhands/vikunja-task-webhook.secret
+        description: Secret file rendered by the key agent and sent when creating the Vikunja event source.
+      openhands_vikunja_task_github_token_path:
+        type: str
+        default: github-openhands/token/openhands-pilot
+        description: OpenBao path prefix from which the key agent mints per-repository GitHub tokens.
+      openhands_vikunja_task_github_secret_file:
+        type: path
+        default: /etc/openhands/vikunja-task-github-secret
+        description: Temporary file path prefix used by the key agent when pushing per-repository tokens.
+      openhands_vikunja_task_project_id:
+        type: int
+        default: 0
+        description: Vikunja project id asserted positive when the Vikunja task automation is enabled.
+      openhands_vikunja_task_event:
+        type: str
+        default: task.comment.created
+        description: Webhook event name that triggers the Vikunja task automation.
+      openhands_vikunja_task_dispatcher:
+        type: str
+        default: svc-agent-pepper
+        description: Tracker account expected in dispatch comments.
+      openhands_vikunja_task_repo_allowlist:
+        type: str
+        default: ""
+        description: Comma-separated C(owner/name) allowlist stored as C(OPENHANDS_REPO_ALLOWLIST).
+
+      # External inputs required when openhands_service_enabled is true
+      openhands_approle_role_id:
+        type: str
+        no_log: true
+        description: AppRole role_id written to O(openhands_approle_dir); required when enabled.
+      openhands_approle_secret_id:
+        type: str
+        no_log: true
+        description: AppRole secret_id written to O(openhands_approle_dir); required when enabled.
+      openhands_store_addr:
+        type: str
+        description: OpenBao server address rendered into O(openhands_store_config); required when enabled.
+      openhands_store_deb_url:
+        type: str
+        description: Download URL for the OpenBao Debian package installed by C(key_agent.yml); required when enabled.
+      openhands_store_subdomain:
+        type: str
+        description: Subdomain asserted non-empty by C(key_agent.yml); required when enabled.
