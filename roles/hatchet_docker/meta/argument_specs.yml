@@ -7,7 +7,10 @@ argument_specs:
       - Optionally runs the Python work-loop worker container when O(hatchet_docker_work_loop_enabled) is true.
       - >-
         Not checked at the start, because the value comes from the inventory or the run:
-        hatchet_docker_database_url, hatchet_docker_work_loop_router_base_url, hatchet_docker_work_loop_vikunja_url.
+        hatchet_docker_database_url, hatchet_docker_db_port, hatchet_docker_engine_broadcast_address,
+        hatchet_docker_engine_fqdn, hatchet_docker_fqdn, hatchet_docker_grpc_port, hatchet_docker_health_port,
+        hatchet_docker_server_url, hatchet_docker_subdomain, hatchet_docker_web_port,
+        hatchet_docker_work_loop_router_base_url, hatchet_docker_work_loop_vikunja_url.
     options:
       # Required inputs without defaults
       hatchet_docker_db_host:
@@ -68,15 +71,6 @@ argument_specs:
         description: Docker restart policy applied to all Compose services.
 
       # Ports
-      hatchet_docker_web_port:
-        type: int
-        description: Host TCP port mapped to the dashboard container and polled at C(/api/ready).
-      hatchet_docker_grpc_port:
-        type: int
-        description: Host TCP port mapped to the engine gRPC container port and checked with C(wait_for).
-      hatchet_docker_health_port:
-        type: int
-        description: Host TCP port mapped to the engine health container port and polled at C(/ready).
       hatchet_docker_ui_container_port:
         type: int
         default: 80
@@ -103,29 +97,11 @@ argument_specs:
         type: str
         default: hatchet
         description: PostgreSQL username used in C(DATABASE_URL) and Compose settings.
-      hatchet_docker_db_port:
-        type: int
-        description: PostgreSQL TCP port used in C(DATABASE_URL) and Compose settings.
       hatchet_docker_db_ssl_mode:
         type: str
         default: disable
         description: SSL mode query parameter for C(DATABASE_URL) and C(DATABASE_POSTGRES_SSL_MODE).
       # URLs and admin identity
-      hatchet_docker_subdomain:
-        type: str
-        description: Base domain used to construct C(hatchet_docker_fqdn) and C(hatchet_docker_engine_fqdn).
-      hatchet_docker_fqdn:
-        type: str
-        description: FQDN used for C(SERVER_AUTH_COOKIE_DOMAIN) and O(hatchet_docker_server_url).
-      hatchet_docker_engine_fqdn:
-        type: str
-        description: FQDN used to construct O(hatchet_docker_engine_broadcast_address).
-      hatchet_docker_server_url:
-        type: str
-        description: Public server URL passed as C(SERVER_URL).
-      hatchet_docker_engine_broadcast_address:
-        type: str
-        description: Engine gRPC address passed as C(SERVER_GRPC_BROADCAST_ADDRESS) and C(HATCHET_CLIENT_HOST_PORT).
       hatchet_docker_admin_email:
         type: str
         description: Admin email passed as C(ADMIN_EMAIL) during seeding and to Compose.

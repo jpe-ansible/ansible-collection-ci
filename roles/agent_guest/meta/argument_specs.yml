@@ -7,9 +7,10 @@ argument_specs:
         installs agent CLIs and OpenBao Agent, and runs a Vikunja-backed job runner.
       - Deploys standalone Cribl Edge to tail CLI transcripts to Cribl Stream.
       - >-
-        Not checked at the start, because the value comes from the inventory or the run:
-        agent_guest_claude_settings, agent_guest_no_proxy, agent_guest_no_proxy_default, agent_guest_proxy_env,
-        agent_guest_proxy_port, agent_guest_proxy_url.
+        Not checked at the start, because the value comes from the inventory or the run: agent_guest_bao_addr,
+        agent_guest_claude_settings, agent_guest_cribl_stream_host, agent_guest_no_proxy,
+        agent_guest_no_proxy_default, agent_guest_otel_endpoint, agent_guest_proxy_env, agent_guest_proxy_host,
+        agent_guest_proxy_port, agent_guest_proxy_url, agent_guest_task_env.
     options:
       # Identity
       agent_guest_user:
@@ -29,10 +30,6 @@ argument_specs:
         description: Directory holding OpenBao Agent config and rendered environment files.
 
       # Egress proxy
-      agent_guest_proxy_host:
-        type: str
-        description: >-
-          Squid proxy host or IP derived from the first member of C(squid_group) with C(container_ip).
       agent_guest_loopback_no_proxy:
         type: str
         default: localhost,127.0.0.1,::1
@@ -192,9 +189,6 @@ argument_specs:
       agent_guest_approle_dir:
         type: path
         description: Directory holding out-of-band AppRole credentials, defaulting under O(agent_guest_config_dir).
-      agent_guest_bao_addr:
-        type: str
-        description: OpenBao server URL rendered into C(openbao-agent.hcl).
       agent_guest_github_token_path:
         type: str
         default: github/token/agent-guest
@@ -205,12 +199,6 @@ argument_specs:
         description: OpenBao KV v2 path read by OpenBao Agent for Claude headless tokens.
 
       # Telemetry and queue credential
-      agent_guest_otel_endpoint:
-        type: str
-        description: OTLP HTTP/protobuf endpoint URL placed in O(agent_guest_task_env).
-      agent_guest_task_env:
-        type: dict
-        description: Telemetry and CLI environment variables rendered for agent job processes.
       agent_guest_codex_otel_enabled:
         type: bool
         default: false
@@ -249,9 +237,6 @@ argument_specs:
         type: str
         default: cribl-edge
         description: Systemd unit name enabled and started for Cribl Edge.
-      agent_guest_cribl_stream_host:
-        type: str
-        description: Cribl Stream destination hostname rendered into Edge outputs config.
       agent_guest_log_routing:
         type: dict
         description: Log routing table read from C(hostvars['localhost']['tofu_data']['constants']['ai_log_routing']).
