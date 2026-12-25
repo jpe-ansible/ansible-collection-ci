@@ -46,6 +46,15 @@
         "ghcr.io/jpe-nix/nix-agent-sandbox/agent"
       ],
       "automerge": false
+    },
+    {
+      "description": "Agent Canvas names the agent server release it runs, and the conversation image must be the same release: a reviewed merge moves both together.",
+      "matchDepNames": [
+        "@openhands/agent-canvas",
+        "ghcr.io/openhands/agent-server"
+      ],
+      "groupName": "OpenHands",
+      "automerge": false
     }
   ]
 }

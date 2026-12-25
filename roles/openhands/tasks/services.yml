@@ -1,95 +1,10 @@
 ---
-# The Agent Canvas launcher: the agent server and automation venv install, the
-# generate-once secrets the launcher loads, its systemd unit, and the unit's
-# enable state. Units and files from earlier revisions are removed on every
-# converge.
+# The Agent Canvas launcher: the generate-once secrets it loads, its systemd
+# unit, and the unit's enable state. Units and files from earlier revisions are
+# removed on every converge.
 
 - name: Require the service inputs when enabled
   ansible.builtin.include_tasks: assert_service_inputs.yml
-
-- name: Create the services virtualenv
-  # Guarded by a versioned marker, not bin/python, so a bump of
-  # openhands_services_python_version rebuilds the venv.
-  ansible.builtin.command:
-    argv:
-      - "{{ openhands_uv_venv }}/bin/uv"
-      - venv
-      - --clear
-      - --python
-      - "{{ openhands_services_python_version }}"
-      - "{{ openhands_services_venv }}"
-  args:
-    creates: "{{ openhands_services_venv }}/.python-{{ openhands_services_python_version }}"
-  environment:
-    UV_PYTHON_INSTALL_DIR: "{{ openhands_python_install_dir }}"
-    UV_PYTHON_INSTALL_MIRROR: "{{ openhands_python_install_mirror }}"
-  when: not (ansible_check_mode and openhands_install_packages is changed)
-
-- name: Mark the services virtualenv's Python version
-  ansible.builtin.copy:
-    content: "{{ openhands_services_python_version }}\n"
-    dest: "{{ openhands_services_venv }}/.python-{{ openhands_services_python_version }}"
-    owner: root
-    group: root
-    mode: "0644"
-  when: not (ansible_check_mode and openhands_install_packages is changed)
-
-- name: Read the installed service releases
-  ansible.builtin.command:
-    argv:
-      - "{{ openhands_services_venv }}/bin/python"
-      - -c
-      - "from importlib.metadata import version; print(version('{{ item }}'))"
-  loop:
-    - openhands-agent-server
-    - openhands-automation
-  loop_control:
-    label: "{{ item }}"
-  register: openhands_services_installed
-  changed_when: false
-  failed_when: false
-  check_mode: false
-
-- name: Write the uv constraints for the services' dependencies
-  ansible.builtin.copy:
-    content: "{{ (openhands_uv_constraints + ['']) | join('\n') }}"
-    dest: "{{ openhands_uv_constraints_file }}"
-    owner: root
-    group: root
-    mode: "0644"
-  notify: Restart the OpenHands launcher
-
-- name: Install the agent server and automation through the PyPI cache
-  ansible.builtin.command:
-    argv:
-      - "{{ openhands_uv_venv }}/bin/uv"
-      - pip
-      - install
-      - --python
-      - "{{ openhands_services_venv }}/bin/python"
-      - "--index-url={{ openhands_pypi_index_url }}"
-      - "openhands-agent-server=={{ openhands_agent_server_version }}"
-      - "openhands-automation=={{ openhands_automation_version }}"
-  environment:
-    # The cache fetches a project from upstream on its first request, which can
-    # outlast uv's 30-second default.
-    UV_HTTP_TIMEOUT: "{{ openhands_uv_http_timeout }}"
-    UV_CONSTRAINT: "{{ openhands_uv_constraints_file }}"
-  vars:
-    _openhands_installed_versions: >-
-      {{ dict(
-           openhands_services_installed.results | map(attribute='item')
-           | zip(openhands_services_installed.results
-                 | map(attribute='stdout', default=''))) }}
-  # Reinstalled only when an installed release is not exactly the pin; the
-  # automation package itself pins the matching openhands-sdk release.
-  when: >-
-    _openhands_installed_versions['openhands-agent-server']
-    != openhands_agent_server_version
-    or _openhands_installed_versions['openhands-automation']
-    != openhands_automation_version
-  changed_when: true
-  notify: Restart the OpenHands launcher
 
 - name: Create the service secrets directory
   ansible.builtin.file:
@@ -207,21 +122,6 @@
   loop: "{{ openhands_retired_units.results | selectattr('stat.exists') | list }}"
   loop_control:
     label: "{{ item.item }}"
-
-- name: Remove the retired OpenHands units, environment file and secrets
-  # The shared environment file held every service secret in one place. The
-  # two secrets below were read only by the retired units.
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: absent
-  loop:
-    - /etc/systemd/system/openhands-agent-server.service
-    - /etc/systemd/system/openhands-automation.service
-    - "{{ openhands_install_dir }}/openhands.env"
-    - "{{ openhands_secrets_dir }}/session-api-key"
-    - "{{ openhands_secrets_dir }}/automation-local-api-key"
-  loop_control:
-    label: "{{ item }}"
 
 - name: Set aside the agent server stores a lost secret key left unreadable, when asked
   # Every value in them is stored again on this run: the launcher seeds its automation
@@ -404,3 +304,22 @@
         msg: "{{ ['The agent server never reported healthy after a launcher restart. Journal:']
                  + (openhands_agent_server_journal.stdout_lines | default([])
                     | reject('search', '\\[ingress\\]') | list)[-150:] }}"
+
+- name: Remove the retired OpenHands units, environment file, venv and secrets
+  # The shared environment file held every service secret in one place. The
+  # two secrets below were read only by the retired units. Last, because a launcher from an
+  # earlier revision needs uv-constraints.txt for as long as it can still restart.
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/systemd/system/openhands-agent-server.service
+    - /etc/systemd/system/openhands-automation.service
+    - "{{ openhands_install_dir }}/openhands.env"
+    - "{{ openhands_install_dir }}/services-py312"
+    - "{{ openhands_install_dir }}/python"
+    - "{{ openhands_install_dir }}/uv-constraints.txt"
+    - "{{ openhands_secrets_dir }}/session-api-key"
+    - "{{ openhands_secrets_dir }}/automation-local-api-key"
+  loop_control:
+    label: "{{ item }}"

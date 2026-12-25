@@ -5,6 +5,8 @@ from pathlib import Path
 import re
 import unittest
 
+from ansible.parsing.dataloader import DataLoader
+from ansible.template import Templar, trust_as_template
 import yaml
 
 
@@ -112,8 +114,10 @@ class OpenHandsServiceUnit(unittest.TestCase):
         self.assertEqual(defaults["openhands_conversation_cpus"], "2.0")
         self.assertEqual(defaults["openhands_conversation_pids_limit"], 512)
         self.assertIn("Environment=OH_CONVERSATION_RUNTIME=docker", text)
-        self.assertIn("Environment=OH_AGENT_SERVER_VERSION={{ openhands_agent_server_version }}", text)
-        self.assertIn("Environment=OH_AUTOMATION_VERSION={{ openhands_automation_version }}", text)
+        self.assertIn("Environment=OH_CONVERSATION_IMAGE={{ _openhands_conversation_image_built }}", text)
+        # Any of these would switch off the launcher's own versions and constraints.
+        for name in ("OH_AGENT_SERVER_VERSION", "OH_AUTOMATION_VERSION", "UV_CONSTRAINT"):
+            self.assertNotIn(name, text)
         self.assertIn("Environment=UV_HTTP_TIMEOUT={{ openhands_uv_http_timeout }}", text)
         self.assertIn(
             "Environment=OH_CONVERSATION_CONTAINER_MEMORY={{ openhands_conversation_memory_limit }}",
@@ -127,6 +131,33 @@ class OpenHandsServiceUnit(unittest.TestCase):
             "Environment=OH_CONVERSATION_CONTAINER_PIDS_LIMIT={{ openhands_conversation_pids_limit }}",
             text,
         )
+
+    def test_the_conversation_image_holds_the_package_age_rule_and_drops_root(self):
+        tasks = _load(ROLE / "tasks" / "install.yml")
+        build = _task(tasks, "Build the conversation image with the package age rule")
+        # A failed build must stop the run before anything of the installed launcher changes.
+        self.assertEqual([task["name"] for task in tasks[:tasks.index(build)]], ["Require the package caches be declared"])
+        dockerfile = build["ansible.builtin.command"]["stdin"]
+        self.assertTrue(dockerfile.startswith("FROM {{ openhands_conversation_image }}\n"))
+        self.assertIn("""echo 'exclude-newer = "7 days"' > /etc/uv/uv.toml""", dockerfile)
+        self.assertIn(r"printf '[global]\nuploaded-prior-to = P7D\n' > /etc/pip.conf", dockerfile)
+        self.assertEqual(dockerfile.splitlines()[-1], "USER openhands")
+        templar = Templar(loader=DataLoader())
+        for result, changed in (("CACHED", False), ("DONE 0.3s", True)):
+            stderr = f"#4 [1/2] FROM x\n#4 CACHED\n\n#5 [2/2] RUN mkdir -p /etc/uv\n#5 {result}\n"
+            templar.available_variables = {"openhands_conversation_image_build": {"stderr": stderr}}
+            self.assertIs(templar.template(trust_as_template("{{ " + build["changed_when"] + " }}")), changed)
+
+    def test_only_the_vikunja_task_automation_may_run_longer_than_30_minutes(self):
+        defaults = _load(ROLE / "defaults" / "main.yml")
+        self.assertEqual(defaults["openhands_vikunja_task_timeout"], 3600)
+        self.assertIn(
+            "Environment=AUTOMATION_MAX_RUN_DURATION={{ openhands_vikunja_task_timeout }}",
+            UNIT.read_text(encoding="utf-8"),
+        )
+        ci_fix = _task(_load(ROLE / "tasks" / "ci_fix_bodies.yml"), "Build the CI-fix automation request bodies")
+        others = [ci_fix["vars"]["_common"]] + defaults["openhands_scheduled_automations"]
+        self.assertEqual({entry["timeout"] for entry in others}, {1800})
 
     def test_the_health_probe_hits_the_root_path_and_never_sends_the_key(self):
         defaults = _load(ROLE / "defaults" / "main.yml")
