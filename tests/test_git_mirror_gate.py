@@ -178,3 +178,18 @@ def test_the_publisher_stops_by_itself(gate, case):
     calls = log.read_text() if log.exists() else ""
     assert ("-X DELETE" in calls) if case == "other files" else calls == ""
     assert "/pulls" not in calls
+
+
+@pytest.mark.parametrize(
+    ("command", "served"),
+    [(f"git-upload-pack '{REPOSITORY}.git'", True), ("git-upload-pack '../secret.git'", False), ("bash", False), ("", False)],
+)
+def test_a_key_only_fetches_and_pushes_and_gets_the_newest_default_branch(gate, monkeypatch, command, served):
+    git(gate / "github" / REPOSITORY, "commit", "-qm", "fix: other", "--allow-empty")
+    (gate / "bin/git-shell").write_text('#!/usr/bin/env bash\necho "$2"\n')
+    (gate / "bin/git-shell").chmod(0o755)
+    monkeypatch.setenv("SSH_ORIGINAL_COMMAND", command)
+    result = subprocess.run([gate / "bin/git-gate-shell"], capture_output=True, text=True, check=False)
+    assert (result.returncode == 0, command in result.stdout and command != "") == (served, served), result.stderr
+    newest = git(gate / "github" / REPOSITORY, "rev-parse", "HEAD").stdout
+    assert (git(gate / "gate" / f"{REPOSITORY}.git", "rev-parse", "HEAD").stdout == newest) == served

@@ -16,3 +16,10 @@
 - name: Reload git-mirror systemd units
   ansible.builtin.systemd:
     daemon_reload: true
+
+- name: Restart git-gate OpenBao Agent
+  ansible.builtin.systemd:
+    name: openbao-git-gate-agent
+    state: restarted
+    daemon_reload: true
+  ignore_errors: "{{ ansible_check_mode }}"
