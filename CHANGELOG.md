@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.13.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.12.0...v0.13.0) (2026-12-25)
+
+
+### Features
+
+* **hatchet_docker:** accept coding tasks whose rollout follows the merge ([#76](https://github.com/jpe-ansible/ansible-collection-ci/issues/76)) ([4c5e0c6](https://github.com/jpe-ansible/ansible-collection-ci/commit/4c5e0c651ddbce733b6ef23cd3ea6ff52d031dae))
+* **hatchet_docker:** list the blocked tasks in the audit ([#80](https://github.com/jpe-ansible/ansible-collection-ci/issues/80)) ([ae79b52](https://github.com/jpe-ansible/ansible-collection-ci/commit/ae79b528f93039358143e869a206e58d9d637c1d))
+* **hatchet_docker:** name what a waiting pull request waits for ([#78](https://github.com/jpe-ansible/ansible-collection-ci/issues/78)) ([74d8c02](https://github.com/jpe-ansible/ansible-collection-ci/commit/74d8c02839e5edd9b8f295a821c8cfc8b3b049af))
+
 ## [0.12.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.11.0...v0.12.0) (2026-12-25)
 
 

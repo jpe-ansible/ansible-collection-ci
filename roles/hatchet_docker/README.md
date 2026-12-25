@@ -112,7 +112,9 @@ OpenHands while fewer runs than the limit are open; a run without a result count
 `dev-job` blocks its task with a comment. `audit` sets
 the limit: it starts at 2, rises by one while 7 of the last 10 reviewed pull requests passed, falls to 1 below 5 of 10,
 and never exceeds `hatchet_docker_work_loop_max_runs`. It also asks once on every stale task: a run without a result
-after 75 minutes, or a ready task without a change for seven days. Nothing is dispatched while five open tasks carry
+after 75 minutes, a pull request that has waited for more than a day, or a ready task without a change for seven days. Its
+report names the reason for each: `a draft`, `no success from <check>`. It also lists every open task with the label
+`dev-job:blocked`, with the reason and the day it was blocked. Nothing is dispatched while five open tasks carry
 the label `review`, so finished pull requests are read before new ones start.
 
 `hatchet_docker_work_loop_dispatch_paused` pauses all three loop workflows. Fan-outs run on.
@@ -124,7 +126,7 @@ one file, `files/work_loop/fanout/<name>.toml`, which becomes the workflow `fano
 
 | Key | Purpose |
 | --- | --- |
-| `filter` | Vikunja filter that lists the tasks, newest first; `{title}` stands for that label's id |
+| `filter` | Vikunja filter that lists the tasks, the highest priority first, then the newest; `{title}` stands for that label's id |
 | `include_nulls` | Optional; `true` also lists tasks whose filtered field is empty |
 | `limit` | Most tasks per run |
 | `show` | Task fields the model sees; `project` and `labels` are given by name, and today's date comes last |
@@ -173,7 +175,8 @@ Each loop run writes its outcome to two Hindsight memory banks, its own and a sh
 
 ### Development jobs
 
-The fan-out `coding` reads the important open tasks and labels each one `dev-job` or `coding:no`. The `dev-job`
+The fan-out `coding` reads the important open tasks and labels each one `dev-job` or `coding:no`. A task whose rollout
+or live proof follows the merge is a `dev-job` when its pull request can be written and checked without it. The `dev-job`
 workflow runs every ten minutes on open tasks labelled `dev-job`. A task may name its repository on a
 `repo: <owner>/<name>` line and a job profile on a `profile: <name>` line (`files/work_loop/profiles/`). Each stage is
 its own session. The `dev_plan` judgment plans the job and names a repository from the allowlist when the task names

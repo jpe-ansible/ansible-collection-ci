@@ -23,7 +23,7 @@ def new(description):
 
 @pytest.fixture
 def github(work_loop, monkeypatch):  # noqa: F811
-    """Set what GitHub says about the pull request, one state per question; the last one stays. `found` comes with each."""
+    """Set what GitHub says about the pull request, one state per question; the last one stays."""
     module = sys.modules["dev_job"]
     monkeypatch.setattr(module, "pull_diff", lambda *args: "diff --git a/x b/x")
 
@@ -127,7 +127,7 @@ def test_what_keeps_a_ready_pull_request_from_a_merge_goes_back_to_the_coder(loo
     ]
 
 
-@pytest.mark.parametrize("written", ["pending", "retry", "blocked", "ready"])
+@pytest.mark.parametrize("written", ["pending", "retry", "blocked head=a status=merged", "ready"])
 def test_a_head_that_others_moved_gets_its_own_answer(loop, github, written):
     labels = ("dev-job", "openhands", "openhands:ready", "dev-job:blocked")
     vikunja = LoopVikunja(job(DISPATCH, DONE, MARK + written, labels=labels))
