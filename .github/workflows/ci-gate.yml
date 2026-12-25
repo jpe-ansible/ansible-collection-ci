@@ -63,6 +63,12 @@ jobs:
           # The tests call this collection's roles by their full names.
           mkdir -p .ansible/collections/ansible_collections/jacobpevans
           ln -s "$PWD" .ansible/collections/ansible_collections/jacobpevans/ci
+      - name: Install the gitleaks version that the gate deploys
+        run: |
+          version=$(sed -n 's/^git_mirror_gate_gitleaks_version: "\(.*\)"$/\1/p' roles/git_mirror/defaults/main.yml)
+          releases=https://github.com/gitleaks/gitleaks/releases/download
+          curl -fsSL "$releases/v$version/gitleaks_${version}_linux_x64.tar.gz" |
+            sudo tar -xz -C /usr/local/bin gitleaks
       - name: Run the role tests
         run: >-
           uv run --no-project --with-requirements requirements-test.txt

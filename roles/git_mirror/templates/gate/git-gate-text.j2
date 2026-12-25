@@ -20,11 +20,16 @@ settings=$(cut -f2- <<< "$changes" | grep -E '^"?(\.github/|\.disclosure-|\.pre-
 [ -z "$settings" ] || refuse "these files belong to a person: $settings"
 binary=$(git diff --no-renames --numstat "$base" "$commit" | awk '$1 == "-"' | cut -f3-)
 [ -z "$binary" ] || refuse "no binary files: $binary"
+added() {
+  git -c core.quotePath=false diff --no-renames --no-ext-diff --no-textconv -U0 "$base" "$commit"
+}
+# git calls a file with a late NUL text, and an awk may end the line there.
+[ "$(added | tr -cd '\0' | wc -c)" -eq 0 ] || refuse "no NUL bytes"
 
 git log -1 --format=%B "$commit" | awk '{ print "message:" NR ": " $0 }'
 cut -f2- <<< "$changes" | awk '{ print "path:" NR ": " $0 }'
 # The hunk header says how many added lines follow, so an added line that looks like a header stays text.
-git -c core.quotePath=false diff --no-renames --no-ext-diff --no-textconv -U0 "$base" "$commit" | awk '
+added | awk '
   left && /^\+/ { print file ":" line++ ": " substr($0, 2); left--; next }
   left && /^-/ { next }
   /^\+\+\+ / { file = substr($0, 7) }

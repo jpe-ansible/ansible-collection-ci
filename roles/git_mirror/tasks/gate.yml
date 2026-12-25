@@ -17,6 +17,13 @@
     name: [jq, sudo]
     state: present
 
+- name: Read the installed gitleaks version
+  ansible.builtin.command: gitleaks version
+  register: git_mirror_gate_gitleaks
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
 - name: Install gitleaks
   ansible.builtin.unarchive:
     src: "{{ git_mirror_gate_gitleaks_url }}"
@@ -26,7 +33,7 @@
     owner: root
     group: root
     mode: "0755"
-    creates: /usr/local/bin/gitleaks
+  when: git_mirror_gate_gitleaks.stdout | default('') != git_mirror_gate_gitleaks_version
 
 # The first user takes a push and holds no rules and no token. The second user scans and publishes.
 - name: Create the gate's groups

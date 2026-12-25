@@ -1,2 +1,2 @@
-{{ range . }}{{ .RuleID }} {{ .StartLine }} {{ .Description }} ({{ .Match | replace "\n" " " }})
+{{ range . }}{{ .RuleID }} {{ .File }} {{ .StartLine }} {{ .Description }} ({{ .Match | replace "\n" " " }})
 {{ end -}}
