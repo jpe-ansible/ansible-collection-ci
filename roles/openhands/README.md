@@ -117,8 +117,9 @@ missing profile stops the run, with its name, before any automation write.
 With `openhands_ci_fix_profiles_create: true` (default `false`), the role
 instead creates each missing profile. It saves an LLM profile of the same name
 first, on model `litellm_proxy/<route>` with `openhands_router_base_url` and the
-key from `openhands_router_key_file`. Then it saves an agent profile that
-references it. The config then also needs `route_public` and `route_private`,
+key from `openhands_router_key_file`. The profile condenses the
+history above 110,000 tokens. Then it saves an
+agent profile that references it. The config then also needs `route_public` and `route_private`,
 the router model aliases for the two profiles.
 
 The same load also creates each entry of `openhands_scheduled_automations` as a
