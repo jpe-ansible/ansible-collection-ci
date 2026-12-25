@@ -23,13 +23,13 @@ def new(description):
 
 @pytest.fixture
 def github(work_loop, monkeypatch):  # noqa: F811
-    """Set what GitHub says about the pull request, one state per question; the last one stays."""
+    """Set what GitHub says about the pull request, one state per question; the last one stays. `found` comes with each."""
     module = sys.modules["dev_job"]
     monkeypatch.setattr(module, "pull_diff", lambda *args: "diff --git a/x b/x")
 
-    def answer(*states):
+    def answer(*states, found=()):
         left = list(states)
-        monkeypatch.setattr(module, "pull_checks", lambda *args, **kwargs: left.pop(0) if len(left) > 1 else left[0])
+        monkeypatch.setattr(module, "pull_state", lambda *args: (left.pop(0) if len(left) > 1 else left[0], list(found)))
 
     return answer
 
@@ -111,6 +111,27 @@ def test_a_failing_verdict_writes_the_findings_first_and_retries_the_head_once(l
     vikunja.writes.clear()
     assert loop("dev_job_run", vikunja) == {"jobs": {7: "retry"}}
     assert vikunja.writes == [] and loop.model.asked == []
+
+
+def test_what_keeps_a_ready_pull_request_from_a_merge_goes_back_to_the_coder(loop, github):
+    labels = ("dev-job", "openhands", "review", "dev-job:validated", "dev-job:blocked")
+    vikunja = LoopVikunja(job(DISPATCH, DONE, MARK + "ready", labels=labels))
+    github("repair", found=["check failed: ci\nlog", "merge conflict with develop"])
+
+    assert loop("dev_job_run", vikunja) == {"jobs": {7: "retry"}}
+
+    assert vikunja.titles(7) == {"dev-job", "openhands", "openhands:ready"} and loop.model.asked == []
+    assert vikunja.texts(7)[:2] == [
+        MARK + "retry reason=check failed: ci",
+        "<pre>review findings: https://github.com/o/r/pull/3\ncheck failed: ci\nlog\nmerge conflict with develop</pre>",
+    ]
+
+
+@pytest.mark.parametrize("written", ["ready", "retry", "blocked"])
+def test_nothing_is_written_while_github_has_no_answer(loop, github, written):
+    vikunja = LoopVikunja(job(DISPATCH, DONE, MARK + written))
+    github("unknown")
+    assert loop("dev_job_run", vikunja) == {"jobs": {7: written}} and vikunja.writes == []
 
 
 def test_the_next_dispatch_comment_carries_the_findings_to_the_coder(loop, github):
@@ -218,7 +239,7 @@ def test_a_result_that_does_not_match_the_dispatch_is_ignored(loop, result):
 
 
 def test_a_run_without_a_result_blocks_the_job_once_after_the_run_limit(loop):
-    vikunja = LoopVikunja(job((DISPATCH, utc(hours=1))))
+    vikunja = LoopVikunja(job((DISPATCH, utc(hours=2))))
     assert loop("dev_job_run", vikunja) == {"jobs": {7: "blocked"}}
     loop("dev_job_run", vikunja)
     assert vikunja.texts(7) == ["dev-job: blocked, OpenHands sent no result for this run", DISPATCH]
@@ -233,10 +254,10 @@ def test_only_comments_after_the_latest_dispatch_count(loop):
 def test_a_dispatch_during_the_check_stops_the_write(loop, monkeypatch):
     vikunja = LoopVikunja(job(DISPATCH, DONE))
 
-    def checks(*args, **kwargs):
+    def state(*args):
         vikunja.comments[7].insert(0, {"comment": "openhands:dispatch task=7 attempt=b", "created": utc()})
-        return "failure"
+        return "failure", ["no result from the review"]
 
-    monkeypatch.setattr(sys.modules["dev_job"], "pull_checks", checks)
+    monkeypatch.setattr(sys.modules["dev_job"], "pull_state", state)
     assert loop("dev_job_run", vikunja) == {"jobs": {7: "implementing"}}
     assert vikunja.writes == []
