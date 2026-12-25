@@ -242,6 +242,7 @@ def test_a_filter_names_labels_by_title_and_lists_empty_fields_only_when_asked(w
         module.list_ids(work_loop.FANOUTS[name], 50)
     coding, triage = listed
     assert "labels+not+in+103%2C+108%2C+101%2C+110" in coding and "filter_include_nulls=false" in coding
+    assert "sort_by=priority&sort_by=id&order_by=desc&order_by=desc" in coding
     assert "filter_include_nulls=true" in triage
 
 

@@ -23,25 +23,26 @@ def api(path: str, body: dict | None = None, method: str | None = None) -> Any:
     return http_json(base + path, os.environ["WORK_LOOP_VIKUNJA_TOKEN"], body, method)
 
 
-def find(text: str, limit: int = 500, nulls: bool = False) -> list[dict]:
+def find(text: str, limit: int = 500, nulls: bool = False, sort: tuple = ("id",)) -> list[dict]:
     """Return up to `limit` tasks that match a Vikunja filter, newest first. `{title}` in it stands for that label's id.
 
     A task whose title or description matches WORK_LOOP_SKIP_TOPICS is left out: those belong to a person.
     """
     skip = re.compile(os.environ["WORK_LOOP_SKIP_TOPICS"], re.IGNORECASE)
     wanted = re.sub(r"\{([^}]+)\}", lambda match: str(label_id(match[1])), text)
-    query = {"filter": wanted, "filter_include_nulls": str(nulls).lower(), "sort_by": "id", "order_by": "desc"}
+    query = {"filter": wanted, "filter_include_nulls": str(nulls).lower(), "sort_by": sort, "order_by": ["desc"] * len(sort)}
     tasks: list[dict] = []
     for page in count(1):
-        batch = api(f"v1/tasks?{urlencode({**query, 'page': page, 'per_page': PAGE})}") or []
+        batch = api(f"v1/tasks?{urlencode({**query, 'page': page, 'per_page': PAGE}, doseq=True)}") or []
         tasks += [task for task in batch if not skip.search(f"{task['title']} {task.get('description') or ''}")]
         if len(batch) < PAGE or len(tasks) >= limit:
             return tasks[:limit]
 
 
 def list_ids(entry: dict, limit: int) -> list[int]:
-    """Return the ids of up to `limit` tasks that match the entry's filter."""
-    return [task["id"] for task in find(entry["filter"], limit, entry.get("include_nulls", False))]
+    """Return the ids of up to `limit` tasks that match the entry's filter, the most important first."""
+    tasks = find(entry["filter"], limit, entry.get("include_nulls", False), sort=("priority", "id"))
+    return [task["id"] for task in tasks]
 
 
 def similar(task: dict, others: list[dict], count: int) -> list[dict]:
