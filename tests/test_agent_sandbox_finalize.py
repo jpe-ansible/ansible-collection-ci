@@ -31,6 +31,7 @@ docker() {
       tar -cf - branch.bundle
       ;;
     logs) echo 'fixture log' ;;
+    run) echo 'diff --git a/file b/file' ;;
     rm) : ;;
     *) return 1 ;;
   esac
@@ -48,6 +49,8 @@ job_json job
     assert result.returncode == 0, result.stderr
     assert (rdir / "state").read_text().strip() == ("succeeded" if has_bundle else "failed")
     assert (rdir / "log").read_text() == "fixture log\n"
+    output = "diff --git a/file b/file\n" if has_bundle and write == "false" else "fixture log\n"
+    assert (rdir / "result.txt").read_text() == output
     metadata = json.loads(result.stdout)
     assert metadata["log"] == str(rdir / "log")
     if has_bundle:

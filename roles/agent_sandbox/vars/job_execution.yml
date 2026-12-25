@@ -56,6 +56,13 @@ agent_sandbox_job_source_changes:
             "$(cat "$dir/pr_url" 2>/dev/null || echo none)" "$((ended - started))"
           printf 'bundle: %s\nlog: %s\n' \
             "$(if [ -f "$rdir/branch.bundle" ]; then echo "$rdir/branch.bundle"; else echo none; fi)" "$rdir/log"
+    - before: '  if [ "$state" = patch-ready ]; then'
+      after: |2-
+          if [ "$state" = succeeded ] && [ "${AGENT_JOB_GITHUB_WRITE:-false}" != true ] \
+            && [ -s "$STATE_DIR/patches/$id-$run.patch" ]; then
+            # Without write access the change itself is the result, and the caller publishes it.
+            cp "$STATE_DIR/patches/$id-$run.patch" "$rdir/result.txt"
+          elif [ "$state" = patch-ready ]; then
   entrypoint:
     - before: '  if [ "${AGENT_MODE:-start}" = fix ]; then'
       after: '  if [ "${AGENT_MODE:-start}" = fix ] || [ "${AGENT_JOB_GITHUB_WRITE:-false}" != true ]; then'
