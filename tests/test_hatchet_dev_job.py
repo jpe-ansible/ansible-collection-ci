@@ -126,6 +126,18 @@ def test_the_next_dispatch_comment_carries_the_findings_to_the_coder(loop, githu
     )
 
 
+def test_a_merge_after_the_retry_takes_the_task_out_of_the_queue(loop, github):
+    vikunja = LoopVikunja(job(DISPATCH, DONE))
+    github("success")
+    loop("dev_job_run", vikunja, dev_validate={"verdict": "fail", "reason": "no test"})
+    github("merged")
+
+    assert loop("dev_job_run", vikunja) == {"jobs": {7: "merged"}}
+
+    assert vikunja.titles(7) == {"dev-job", "dev-job:planned", "openhands", "check:stale"}
+    assert loop("dispatch", vikunja)["dispatched"] == []
+
+
 def test_the_third_failing_verdict_blocks_the_job_with_its_reason(loop, github):
     earlier = DISPATCH.replace("attempt=a", "attempt=old")
     vikunja = LoopVikunja(job(earlier, earlier, DISPATCH, DONE))

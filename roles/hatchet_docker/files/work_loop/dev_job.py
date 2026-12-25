@@ -138,7 +138,7 @@ class DevJobs:
             elif status == "ready":
                 add, remove = ["review", *(["dev-job:validated"] if validated else [])], ["dev-job:blocked"]
             elif status == "merged":  # the task stays open: only its reader knows whether a rollout or a proof is missing
-                add = ["check:stale"]
+                add, remove = ["check:stale"], [*remove, "openhands:ready"]
             if findings:  # before the label, so a dispatch that follows the label carries the findings
                 change(job["id"], comment=f"<pre>{escape(findings, quote=False)}</pre>")
             change(
