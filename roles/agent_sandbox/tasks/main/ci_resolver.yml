@@ -118,22 +118,21 @@
         name: python3
         state: present
 
-    - name: Fetch the pinned CI resolver source on the controller
-      ansible.builtin.get_url:
-        url: >-
-          {{ 'https://raw.githubusercontent.com/dryvist/nix-agent-sandbox/'
-             ~ agent_sandbox_ci_resolver_source_commit
-             ~ '/scripts/ci-resolver.py' }}
-        dest: "{{ agent_sandbox_ci_resolver_stage_file }}"
-        checksum: "sha256:{{ agent_sandbox_ci_resolver_source_sha256 }}"
-        mode: "0644"
-      delegate_to: localhost
-      connection: local
-      become: false
-      run_once: true
-      vars:
-        ansible_become: false
-      # The target copy below needs this verified controller-side source in check mode.
+    - name: Read the CI resolver source from the pinned job image
+      ansible.builtin.command:
+        argv:
+          - docker
+          - run
+          - --rm
+          - --network
+          - none
+          - --entrypoint
+          - cat
+          - "{{ agent_sandbox_dispatch_image }}"
+          - /etc/agent-sandbox-scripts/ci-resolver.py
+      register: _agent_sandbox_ci_resolver_source
+      changed_when: false
+      # This read changes nothing and the following copy needs its output in check mode.
       check_mode: false
 
     - name: Create the CI resolver library directory
@@ -146,7 +145,7 @@
 
     - name: Install the pinned CI resolver source
       ansible.builtin.copy:
-        src: "{{ agent_sandbox_ci_resolver_stage_file }}"
+        content: "{{ _agent_sandbox_ci_resolver_source.stdout }}\n"
         dest: "{{ agent_sandbox_ci_resolver_script }}"
         owner: root
         group: root
@@ -226,16 +225,3 @@
         - ci-resolver-workbook.timer
         - ci-resolver-learn.timer
       when: not ansible_check_mode or agent_sandbox_ci_resolver_unit_file.stat.exists
-
-    - name: Remove the CI resolver source staging file from the controller
-      ansible.builtin.file:
-        path: "{{ agent_sandbox_ci_resolver_stage_file }}"
-        state: absent
-      delegate_to: localhost
-      connection: local
-      become: false
-      run_once: true
-      vars:
-        ansible_become: false
-      # Remove the controller staging file in check mode too.
-      check_mode: false

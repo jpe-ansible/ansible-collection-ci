@@ -1,25 +1,12 @@
 ---
 # The host dispatcher (agent-dispatch) and its SSH forced-command entry point
-# (dispatch-ssh), both from dryvist/nix-agent-sandbox at one pinned commit.
-- name: Fetch the pinned dispatcher sources on the controller
-  ansible.builtin.get_url:
-    url: >-
-      {{ 'https://raw.githubusercontent.com/dryvist/nix-agent-sandbox/'
-         ~ agent_sandbox_dispatch_source_commit ~ '/scripts/' ~ item.name }}
-    dest: "{{ agent_sandbox_dispatch_stage_prefix }}{{ item.name }}"
-    checksum: "sha256:{{ item.sha256 }}"
-    mode: "0644"
-  loop: "{{ agent_sandbox_dispatch_sources }}"
-  loop_control:
-    label: "{{ item.name }}"
-  delegate_to: localhost
-  connection: local
-  become: false
-  run_once: true
-  vars:
-    ansible_become: false
-  # The target copy below needs these verified controller-side sources in check mode.
-  check_mode: false
+# (dispatch-ssh), both read from the digest-pinned job image.
+- name: Require a digest-pinned job image
+  ansible.builtin.assert:
+    that:
+      - agent_sandbox_dispatch_image is search('@sha256:[a-f0-9]{64}$')
+    fail_msg: The scripts that root installs come from the job image, so it needs a digest.
+    quiet: true
 
 - name: Stage the OpenBao release checksum manifest on controller
   ansible.builtin.get_url:
@@ -184,18 +171,6 @@
     group: root
     mode: "0755"
 
-- name: Install the pinned dispatcher sources
-  ansible.builtin.copy:
-    src: "{{ agent_sandbox_dispatch_stage_prefix }}{{ item.name }}"
-    dest: "/usr/local/lib/agent-sandbox/{{ item.name }}"
-    owner: root
-    group: root
-    mode: "0755"
-  loop: "{{ agent_sandbox_dispatch_sources }}"
-  when: item.name != "agent-dispatch.sh"
-  loop_control:
-    label: "{{ item.name }}"
-
 - name: Read the task profiles baked into the pinned job image
   ansible.builtin.command:
     argv:
@@ -217,6 +192,36 @@
   timeout: "{{ agent_sandbox_dispatch_image_pull_timeout }}"
   async: "{{ agent_sandbox_dispatch_image_pull_timeout }}"
   poll: 10
+
+- name: Read the dispatcher sources from the pinned job image
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --rm
+      - --network
+      - none
+      - --entrypoint
+      - cat
+      - "{{ agent_sandbox_dispatch_image }}"
+      - "/etc/agent-sandbox-scripts/{{ item }}"
+  loop: "{{ agent_sandbox_dispatch_sources }}"
+  register: _agent_sandbox_dispatch_sources
+  changed_when: false
+  # This read changes nothing and the following copy needs its output in check mode.
+  check_mode: false
+
+- name: Install the pinned dispatcher sources
+  ansible.builtin.copy:
+    content: "{{ item.stdout }}\n"
+    dest: "/usr/local/lib/agent-sandbox/{{ item.item }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ _agent_sandbox_dispatch_sources.results }}"
+  when: item.item != "agent-dispatch.sh"
+  loop_control:
+    label: "{{ item.item }}"
 
 - name: Install the image task profiles for the dispatcher
   ansible.builtin.copy:
@@ -328,19 +333,3 @@
     enabled: true
     daemon_reload: true
   when: not ansible_check_mode or agent_sandbox_dispatch_check_timer_unit_file.stat.exists
-
-- name: Remove the dispatcher staging files from the controller
-  ansible.builtin.file:
-    path: "{{ agent_sandbox_dispatch_stage_prefix }}{{ item.name }}"
-    state: absent
-  loop: "{{ agent_sandbox_dispatch_sources }}"
-  loop_control:
-    label: "{{ item.name }}"
-  delegate_to: localhost
-  connection: local
-  become: false
-  run_once: true
-  vars:
-    ansible_become: false
-  # Remove the controller staging files in check mode too.
-  check_mode: false

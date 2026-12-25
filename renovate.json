@@ -39,6 +39,13 @@
         "dryvist/nix-ai"
       ],
       "automerge": false
+    },
+    {
+      "description": "The agent sandbox image also holds scripts that root installs on the host: Renovate proposes the digest, a reviewed merge applies it.",
+      "matchDepNames": [
+        "ghcr.io/jpe-nix/nix-agent-sandbox/agent"
+      ],
+      "automerge": false
     }
   ]
 }

@@ -102,11 +102,14 @@ def zcode_tasks(path: Path):
 
 class ZcodeWebGate(unittest.TestCase):
     def test_renovate_extracts_the_image_digest_from_role_defaults(self):
+        config = json.loads((ROOT / "renovate.json").read_text(encoding="utf-8"))
         manager = next(
             entry
-            for entry in json.loads((ROOT / "renovate.json").read_text(encoding="utf-8"))["customManagers"]
+            for entry in config["customManagers"]
             if "agent_sandbox_zcode_web_image" in entry["matchStrings"][0]
         )
+        rule = next(r for r in config["packageRules"] if manager["depNameTemplate"] in r["matchDepNames"])
+        self.assertIs(rule["automerge"], False)
         files = [
             path for path in (ROLE / "defaults").rglob("*.yml")
             if any(

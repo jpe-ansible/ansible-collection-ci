@@ -43,7 +43,9 @@
   ansible.builtin.include_tasks: main/job_source.yml
   loop:
     - path: /usr/local/lib/agent-sandbox/agent-dispatch.sh
-      text: "{{ lookup('file', agent_sandbox_dispatch_stage_prefix ~ 'agent-dispatch.sh', rstrip=false) }}"
+      text: >-
+        {{ (_agent_sandbox_dispatch_sources.results
+            | selectattr('item', 'equalto', 'agent-dispatch.sh') | first).stdout ~ '\n' }}
       changes: "{{ agent_sandbox_job_source_changes.dispatcher }}"
     - path: "{{ agent_sandbox_job_entrypoint }}"
       text: "{{ _agent_sandbox_job_entrypoint_source.stdout }}\n"
