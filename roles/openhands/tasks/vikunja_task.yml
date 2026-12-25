@@ -1,22 +1,12 @@
 ---
 # Vikunja task automation inputs, through the agent server and automation APIs
 # on this host. Each configured agent profile is saved with its secret scope
-# (secret_refs): the Vikunja task profile sees only its four secrets, and the
-# CI-fix profiles see none. Three values go into the agent server's secret
-# store (PUT /api/settings/secrets), and the Vikunja event source is created or
+# (secret_refs): each approved repository's profile sees the three shared secrets
+# and its own GitHub token, and every other profile sees none. Three values go
+# into the agent server's secret store (PUT /api/settings/secrets), and the Vikunja event source is created or
 # updated with the signing secret this host shares with the Vikunja webhook. Tasks that carry a credential hide their
 # arguments; the asserts after them name only status codes. Check mode writes
 # nothing. Expects _openhands_ci_fix_key and _openhands_ci_fix_profile_ids.
-
-- name: Require the Vikunja task inputs
-  ansible.builtin.assert:
-    that:
-      - openhands_vikunja_task_repo_allowlist | length > 0
-      - openhands_vikunja_task_project_id | int > 0
-    fail_msg: >-
-      The Vikunja task automation needs openhands_vikunja_task_repo_allowlist
-      and openhands_vikunja_task_project_id.
-    quiet: true
 
 - name: Save each configured agent profile with its secret scope
   ansible.builtin.uri:
@@ -28,7 +18,7 @@
     # Saving over a namesake keeps its id, so the automations that name it keep working.
     body:
       agent_kind: openhands
-      llm_profile_ref: "{{ item.key }}"
+      llm_profile_ref: "{{ openhands_vikunja_task_profile if item.value | length > 0 else item.key }}"
       secret_refs: "{{ item.value }}"
     status_code: 201
   loop: "{{ _scopes | dict2items }}"
@@ -36,8 +26,13 @@
     label: "{{ item.key }}"
   vars:
     _scopes: >-
-      {{ {_openhands_ci_fix.profile_public: [], _openhands_ci_fix.profile_private: [],
-          openhands_vikunja_task_profile: _openhands_vikunja_task_secret_names} }}
+      {%- set _all = {_openhands_ci_fix.profile_public: [], _openhands_ci_fix.profile_private: [],
+                      openhands_vikunja_task_profile: []} -%}
+      {%- for _entry in _openhands_vikunja_task_repos -%}
+      {%- set _ = _all.update({openhands_vikunja_task_profile ~ '-' ~ _entry.slug:
+                               _openhands_vikunja_task_secret_names + [_entry.secret]}) -%}
+      {%- endfor -%}
+      {{ _all }}
   register: _openhands_vikunja_task_scopes
   # Re-saved each converge: a profile's scope can't be read back without its full body.
   changed_when: false
@@ -78,14 +73,27 @@
       LLM_ROUTER_KEY: "{{ _files[0] }}"
       OPENHANDS_REPO_ALLOWLIST: "{{ openhands_vikunja_task_repo_allowlist }}"
   register: _openhands_vikunja_task_stored
-  # The store returns no value to compare, so each converge rewrites all three. The key agent stores GITHUB_TOKEN.
+  # The store returns no value to compare, so each converge rewrites all three. The key agent stores the GitHub tokens.
   changed_when: false
   failed_when: false
   when: not ansible_check_mode
   no_log: true
 
-- name: Restart the launcher key agent so it stores GITHUB_TOKEN again after the stores were set aside
-  # The agent stores the token each time it renders it, and it renders on start. This is
+- name: Delete each retired agent server secret
+  ansible.builtin.uri:
+    url: "{{ _openhands_agent_api }}/settings/secrets/{{ item }}"
+    method: DELETE
+    headers:
+      X-Session-API-Key: "{{ _openhands_ci_fix_key.content | b64decode | trim }}"
+    status_code: [200, 404]
+  loop: "{{ openhands_secrets_absent }}"
+  register: _openhands_secrets_deleted
+  changed_when: _openhands_secrets_deleted.status == 200
+  when: not ansible_check_mode
+  no_log: true
+
+- name: Restart the launcher key agent so it stores the GitHub tokens again after the stores were set aside
+  # The agent stores a token each time it renders it, and it renders on start. This is
   # an explicit task, not a handler: the store write needs the agent server up, and a
   # handler would run in the flush that restarts the launcher, before it answers.
   ansible.builtin.systemd_service:
@@ -154,6 +162,30 @@
     _scope_statuses: "{{ _openhands_vikunja_task_scopes.results | map(attribute='status', default=0) | list }}"
     _secret_statuses: "{{ _openhands_vikunja_task_stored.results | map(attribute='status', default=0) | list }}"
   when: not ansible_check_mode
+
+- name: List the agent profiles with one for each approved repository
+  ansible.builtin.uri:
+    url: "{{ _openhands_agent_api }}/agent-profiles"
+    method: GET
+    headers:
+      X-Session-API-Key: "{{ _openhands_ci_fix_key.content | b64decode | trim }}"
+    status_code: 200
+  register: _openhands_vikunja_task_profiles
+  check_mode: false
+  changed_when: false
+  no_log: true
+
+# A profile that check mode did not save shows as to-create:<name> in the plan.
+- name: Map each approved repository's profile to its id
+  ansible.builtin.set_fact:
+    _openhands_ci_fix_profile_ids: >-
+      {{ dict(_names | zip(_names | map('regex_replace', '^', 'to-create:')))
+         | combine(_openhands_ci_fix_profile_ids)
+         | combine(_openhands_vikunja_task_profiles.json.profiles | items2dict(key_name='name', value_name='id')) }}
+  vars:
+    _names: >-
+      {{ _openhands_vikunja_task_repos | map(attribute='slug')
+         | map('regex_replace', '^', openhands_vikunja_task_profile ~ '-') | list }}
 
 - name: Report the Vikunja event source the project webhook must target
   ansible.builtin.debug:

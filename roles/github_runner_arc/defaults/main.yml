@@ -100,8 +100,6 @@ github_runner_arc_scale_sets:
     labels: "{{ github_runner_arc_labels }}"
     min_runners: "{{ github_runner_arc_min_runners }}"
     max_runners: "{{ github_runner_arc_max_runners }}"
-# Directory reserved for dind sidecar storage; no task in this role reads it.
-github_runner_arc_dind_storage_path: "{{ github_runner_arc_data_dir }}/dind-storage"
 
 # ---------------------------------------------------------------------------
 # Organization mode needs the id, installation id and private key of a GitHub
