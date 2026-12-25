@@ -41,6 +41,7 @@ jobs:
     with:
       scenarios: ${{ needs.changes.outputs.molecule_scenarios || needs.changes.outputs.molecule_discovered_scenarios }}
       nix_scenarios: '["agent_guest"]'
+      pull_request_timeout_minutes: 15
 
   role-tests:
     name: Role Tests
