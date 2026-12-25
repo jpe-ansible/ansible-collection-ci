@@ -84,6 +84,9 @@
             model: "litellm_proxy/{{ _routes[item] }}"
             base_url: "{{ openhands_router_base_url }}"
             api_key: "{{ _openhands_ci_fix_router_key.content | b64decode | trim }}"
+            # Condense the history above this size. Keep it below the smallest context
+            # window behind every profile's route, with room for the answer.
+            max_input_tokens: 110000
           include_secrets: true
         status_code: 201
       loop: "{{ _openhands_ci_fix_profile_missing }}"
