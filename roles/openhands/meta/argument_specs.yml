@@ -6,7 +6,9 @@ argument_specs:
       - Installs pinned Node.js, Agent Canvas, and uv through the configured package caches.
       - Configures the OpenHands launcher, optional key agent, CI-fix, scheduled, and Vikunja task automations.
       - >-
-        Not checked at the start, because the value comes from the inventory or the run: openhands_router_base_url.
+        Not checked at the start, because the value comes from the inventory or the run: openhands_node_archive_url,
+        openhands_npm_cache_url, openhands_prompt_catalog_base, openhands_python_install_mirror,
+        openhands_raw_cache_url, openhands_router_base_url.
     options:
       # Agent Canvas and Node.js runtime
       openhands_canvas_version:
@@ -31,9 +33,6 @@ argument_specs:
       openhands_node_sha256:
         type: str
         description: Expected SHA-256 checksum for the Node.js archive matching O(openhands_node_arch).
-      openhands_node_archive_url:
-        type: str
-        description: Raw-cache download URL for the pinned Node.js tarball.
       openhands_node_dir:
         type: path
         description: Installation directory for the extracted Node.js runtime.
@@ -65,22 +64,12 @@ argument_specs:
       openhands_uv_config_dir:
         type: path
         description: Directory where C(uv.toml) is written for the service user.
-      openhands_npm_cache_url:
-        type: str
-        description: NPM registry cache URL asserted non-empty and passed as C(--registry) to npm install.
       openhands_pypi_cache_url:
         type: str
         description: PyPI cache base URL asserted non-empty; its hostname is passed to C(--trusted-host).
       openhands_pypi_index_url:
         type: str
         description: PyPI simple index URL passed to pip and written into C(uv.toml).
-      openhands_raw_cache_url:
-        type: str
-        description: Raw-cache base URL asserted non-empty and used for Node.js, Python, and prompt fetches.
-      openhands_python_install_mirror:
-        type: str
-        description: Python download mirror written as C(python-install-mirror) in C(uv.toml).
-
       # Ports and startup health checks
       openhands_port:
         type: int
@@ -225,9 +214,6 @@ argument_specs:
         type: str
         default: v1
         description: Git ref used in O(openhands_prompt_catalog_base).
-      openhands_prompt_catalog_base:
-        type: str
-        description: Raw-cache base URL used to fetch automation prompt files.
       openhands_scheduled_automations:
         type: list
         elements: dict

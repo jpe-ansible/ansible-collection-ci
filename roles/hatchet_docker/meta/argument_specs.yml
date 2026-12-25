@@ -6,10 +6,13 @@ argument_specs:
       - Runs Hatchet schema migration and database seeding once, then deploys dashboard and engine replicas.
       - Optionally runs the Python work-loop worker container when O(hatchet_docker_work_loop_enabled) is true.
       - >-
-        Not checked at the start, because the value comes from the inventory or the run:
+        Not checked at the start, because the value comes from the inventory or the run: hatchet_docker_admin_email,
         hatchet_docker_database_url, hatchet_docker_db_port, hatchet_docker_engine_broadcast_address,
-        hatchet_docker_engine_fqdn, hatchet_docker_fqdn, hatchet_docker_grpc_port, hatchet_docker_health_port,
-        hatchet_docker_server_url, hatchet_docker_subdomain, hatchet_docker_web_port,
+        hatchet_docker_engine_fqdn, hatchet_docker_engine_ingress_backends, hatchet_docker_engine_ingress_ha_ready,
+        hatchet_docker_engine_ingress_route, hatchet_docker_fqdn, hatchet_docker_grpc_port,
+        hatchet_docker_health_port, hatchet_docker_ingress_ha_ready, hatchet_docker_ingress_routes,
+        hatchet_docker_server_url, hatchet_docker_subdomain, hatchet_docker_ui_ingress_backends,
+        hatchet_docker_ui_ingress_ha_ready, hatchet_docker_ui_ingress_route, hatchet_docker_web_port,
         hatchet_docker_work_loop_router_base_url, hatchet_docker_work_loop_vikunja_url.
     options:
       # Required inputs without defaults
@@ -102,9 +105,6 @@ argument_specs:
         default: disable
         description: SSL mode query parameter for C(DATABASE_URL) and C(DATABASE_POSTGRES_SSL_MODE).
       # URLs and admin identity
-      hatchet_docker_admin_email:
-        type: str
-        description: Admin email passed as C(ADMIN_EMAIL) during seeding and to Compose.
       hatchet_docker_admin_name:
         type: str
         default: Hatchet Admin
@@ -124,34 +124,6 @@ argument_specs:
         description: >-
           Member count of O(hatchet_docker_control_plane_group) asserted against
           O(hatchet_docker_min_replicas).
-      hatchet_docker_ingress_routes:
-        type: list
-        elements: dict
-        description: Published ingress rows read from C(hostvars['localhost']['tofu_data']['ingress']).
-      hatchet_docker_ui_ingress_route:
-        type: dict
-        description: Ingress route entry named C(hatchet) inspected for readiness reporting.
-      hatchet_docker_engine_ingress_route:
-        type: dict
-        description: Ingress route entry named C(hatchet-engine) inspected for readiness reporting.
-      hatchet_docker_ui_ingress_backends:
-        type: list
-        elements: str
-        description: Backend list extracted from O(hatchet_docker_ui_ingress_route).
-      hatchet_docker_engine_ingress_backends:
-        type: list
-        elements: str
-        description: Backend list extracted from O(hatchet_docker_engine_ingress_route).
-      hatchet_docker_ui_ingress_ha_ready:
-        type: bool
-        description: Whether the C(hatchet) ingress route meets replica floor and has health checks enabled.
-      hatchet_docker_engine_ingress_ha_ready:
-        type: bool
-        description: Whether the C(hatchet-engine) ingress route meets replica floor and has health checks enabled.
-      hatchet_docker_ingress_ha_ready:
-        type: bool
-        description: Combined readiness flag controlling whether the ingress readiness debug message prints.
-
       # Optional work-loop worker
       hatchet_docker_work_loop_enabled:
         type: bool

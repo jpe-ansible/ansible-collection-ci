@@ -8,9 +8,10 @@ argument_specs:
       - Deploys standalone Cribl Edge to tail CLI transcripts to Cribl Stream.
       - >-
         Not checked at the start, because the value comes from the inventory or the run: agent_guest_bao_addr,
-        agent_guest_claude_settings, agent_guest_cribl_stream_host, agent_guest_no_proxy,
-        agent_guest_no_proxy_default, agent_guest_otel_endpoint, agent_guest_proxy_env, agent_guest_proxy_host,
-        agent_guest_proxy_port, agent_guest_proxy_url, agent_guest_task_env.
+        agent_guest_claude_settings, agent_guest_cribl_ports, agent_guest_cribl_stream_host,
+        agent_guest_log_routing, agent_guest_no_proxy, agent_guest_no_proxy_default, agent_guest_otel_endpoint,
+        agent_guest_proxy_env, agent_guest_proxy_host, agent_guest_proxy_port, agent_guest_proxy_url,
+        agent_guest_task_env.
     options:
       # Identity
       agent_guest_user:
@@ -237,9 +238,3 @@ argument_specs:
         type: str
         default: cribl-edge
         description: Systemd unit name enabled and started for Cribl Edge.
-      agent_guest_log_routing:
-        type: dict
-        description: Log routing table read from C(hostvars['localhost']['tofu_data']['constants']['ai_log_routing']).
-      agent_guest_cribl_ports:
-        type: dict
-        description: Mapping of CLI names (C(claude), C(codex), C(gemini)) to Cribl Stream destination ports.
