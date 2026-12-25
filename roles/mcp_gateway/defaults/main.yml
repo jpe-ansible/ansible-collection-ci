@@ -23,9 +23,6 @@ mcp_gateway_db_path: "{{ mcp_gateway_data_dir }}/mcp.db"
 
 # --- Network -------------------------------------------------------------------
 mcp_gateway_port: "{{ tofu_data.constants.service_ports.mcp_gateway_web }}"
-# Must match the Traefik router FQDN (<name>.<ingress base domain>) — every MCP
-# client (Claude Code, Codex, Cursor, OpenCode) is configured with this exact URL.
-mcp_gateway_public_url: "https://mcp-gateway.{{ lookup('env', 'PROXMOX_SUBDOMAIN') }}/"
 
 # --- Secrets: injection-agnostic plain env lookups (AGENTS.md convention) ---
 # Populated today via `doppler run --`; validated fail-loud below. Generated at

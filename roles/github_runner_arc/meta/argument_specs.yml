@@ -197,12 +197,6 @@ argument_specs:
           work_volume:
             type: dict
             description: Kubernetes C(emptyDir) settings of the job work directory, such as C(sizeLimit).
-      github_runner_arc_dind_storage_path:
-        type: path
-        description:
-          - Directory reserved for Docker daemon storage, below O(github_runner_arc_data_dir).
-          - No task in this role reads it.
-
       github_runner_arc_registry_mirror:
         type: str
         default: ""
