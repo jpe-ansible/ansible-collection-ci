@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.16.0...v0.17.0) (2026-12-25)
+
+
+### Features
+
+* **git_mirror:** check a pushed commit before it becomes a pull request ([#92](https://github.com/jpe-ansible/ansible-collection-ci/issues/92)) ([cc6ca10](https://github.com/jpe-ansible/ansible-collection-ci/commit/cc6ca107c932679a492b4ce01a0caf8cec4b6f8f))
+
 ## [0.16.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.15.0...v0.16.0) (2026-12-25)
 
 
