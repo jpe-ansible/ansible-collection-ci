@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# git-gate-publish <owner/name> <commit>: scans an accepted commit again and publishes its tree as a pull request.
+# GitHub makes and signs the commit. Prints the pull request's address.
+set -euo pipefail
+repository=$1
+commit=$2
+stop() {
+  echo "not published: $*" >&2
+  exit 1
+}
+[[ $repository =~ ^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$ && $commit =~ ^[0-9a-f]{40}$ ]] || stop "name a repository and a full commit"
+github=https://github.com/$repository
+gate={{ git_mirror_gate_root }}/$repository.git
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+export GIT_DIR=$work/repository
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0=$gate
+git init -q --bare
+git symbolic-ref HEAD refs/heads/base
+git fetch -q "$github" +HEAD:refs/heads/base
+git fetch -q "$gate" '+refs/heads/openhands/*:refs/heads/openhands/*'
+accepted=$(git for-each-ref --points-at "$commit" --count=1 --format='%(refname:lstrip=3)' refs/heads/openhands)
+[ -n "$accepted" ] || stop "no accepted branch ends at this commit"
+
+"{{ git_mirror_gate_bin_dir }}/git-gate-text" "$commit" > "$work/text"
+"{{ git_mirror_gate_bin_dir }}/git-gate-scan" < "$work/text"
+
+GH_TOKEN=$(< "{{ git_mirror_gate_token_file }}")
+export GH_TOKEN
+branch=agent/${accepted%-*}
+head=$(git ls-remote "$github" "refs/heads/$branch" | cut -f1)
+if [ -n "$head" ]; then
+  git fetch -q "$github" "$head"
+else
+  head=$(git rev-parse HEAD)
+  gh api "repos/$repository/git/refs" -f ref="refs/heads/$branch" -f sha="$head" --silent
+fi
+
+git diff --no-renames --name-only --diff-filter=d -z "$head" "$commit" | while IFS= read -r -d '' path; do
+  git cat-file blob "$commit:$path" | base64 | tr -d '\n' | jq -Rsc --arg path "$path" '{path: $path, contents: .}'
+done > "$work/additions"
+git diff --no-renames --name-only --diff-filter=D -z "$head" "$commit" |
+  jq -Rsc 'split("\u0000")[] | select(. != "") | {path: .}' > "$work/deletions"
+git log -1 --format=%s "$commit" > "$work/title"
+git log -1 --format=%b "$commit" > "$work/body"
+jq -n --arg repository "$repository" --arg branch "$branch" --arg head "$head" --rawfile title "$work/title" \
+  --rawfile body "$work/body" --slurpfile additions "$work/additions" --slurpfile deletions "$work/deletions" '{
+    query: "mutation($input: CreateCommitOnBranchInput!) {createCommitOnBranch(input: $input) {commit {tree {oid}}}}",
+    variables: {input: {branch: {repositoryNameWithOwner: $repository, branchName: $branch}, expectedHeadOid: $head,
+      message: {headline: ($title | rtrimstr("\n")), body: $body},
+      fileChanges: {additions: $additions, deletions: $deletions}}}}' > "$work/request"
+tree=$(gh api graphql --input "$work/request" --jq .data.createCommitOnBranch.commit.tree.oid)
+if [ "$tree" != "$(git rev-parse "$commit^{tree}")" ]; then
+  gh api -X DELETE "repos/$repository/git/refs/heads/$branch" --silent
+  stop "GitHub holds other files than the scanned commit, the branch is deleted"
+fi
+
+pull=$(gh api "repos/$repository/pulls?state=open&head=${repository%/*}:$branch" --jq '.[0].html_url // empty')
+if [ -z "$pull" ]; then
+  default=$(gh api "repos/$repository" --jq .default_branch)
+  pull=$(gh api "repos/$repository/pulls" -f title="$(< "$work/title")" -F body=@"$work/body" -f head="$branch" \
+    -f base="$default" --jq .html_url)
+fi
+echo "$pull"

@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# git-gate-scan: reads text on stdin. Exit 0 only when both rule sets read it to the end and found nothing.
+# Each rule set holds the rule git-gate-control. The control line at the end must be the only finding: a rule set
+# that is missing, empty or broken finds nothing and refuses.
+set -euo pipefail
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+{ cat; printf '\ngit-gate-control\n'; } > text
+
+result=0
+for rules in public private; do
+  redact=()
+  [ "$rules" = private ] || redact=(--redact)
+  code=0
+  gitleaks stdin --config "{{ git_mirror_gate_config_dir }}/$rules.toml" --ignore-gitleaks-allow --exit-code 3 "${redact[@]}" \
+    --no-banner --no-color --log-level error --report-format template \
+    --report-template "{{ git_mirror_gate_config_dir }}/finding.tmpl" --report-path - < text > found 2> /dev/null || code=$?
+  if [ "$code" != 3 ] || ! grep -q '^git-gate-control ' found; then
+    echo "refused: the $rules rule set did not run" >&2
+    result=1
+    continue
+  fi
+  while read -r _ line finding; do
+    echo "refused: $(sed -n "${line}p" text | cut -d: -f1-2 | cut -c1-200): $finding" >&2
+    result=1
+  done < <(grep -v '^git-gate-control ' found)
+done
+exit "$result"

@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Accepts one new branch per push, with one commit that the scan of the second user passes.
+set -euo pipefail
+refuse() {
+  echo "refused: $*" >&2
+  exit 1
+}
+
+mapfile -t updates
+[ -z "${updates[1]:-}" ] || refuse "push one branch at a time"
+read -r old new ref <<< "${updates[0]}"
+[[ $ref =~ ^refs/heads/openhands/vikunja-[0-9]+-[0-9A-Za-z]+$ ]] || refuse "name the branch openhands/vikunja-<task>-<attempt>"
+[[ $old =~ ^0+$ && ! $new =~ ^0+$ ]] || refuse "every attempt is a new branch, none is changed or deleted"
+
+text=$(mktemp)
+trap 'rm -f "$text"' EXIT
+"{{ git_mirror_gate_bin_dir }}/git-gate-text" "$new" > "$text"
+sudo -n -u "{{ git_mirror_gate_check_user }}" "{{ git_mirror_gate_bin_dir }}/git-gate-scan" < "$text"
