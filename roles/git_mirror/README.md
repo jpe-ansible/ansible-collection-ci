@@ -40,6 +40,32 @@ repositories only for the configured accounts.
 | git_mirror_all_port | 8081 | Backend port for authenticated /all. |
 | git_mirror_sync_interval | 5m | Systemd refresh cadence. |
 
+## Gate for pushes
+
+`git_mirror_gate_repositories` adds a second tree that accepts pushes over SSH and is the only way to a pull request:
+
+1. Every fetch and push first updates the repository's default branch from GitHub. Without GitHub there is no answer.
+2. A push hands over one new branch `openhands/vikunja-<task>-<attempt>` with one commit on the default branch. The
+   commit's message is the title and the text of the pull request.
+3. The hook refuses binary files, NUL bytes, lines over 10,000 characters, links, mode changes, `.github/` and scanner
+   settings. It passes the title, the message, the paths and the added lines to gitleaks with a public and a private rule
+   set, each file with and without its name. A refusal names the place and the rule's description.
+4. `git-gate-publish <owner/name> <task> <commit>` takes only a commit that was accepted for this task and scans it again.
+   It hands the files to GitHub, compares them, lets GitHub make and sign the commit and opens the pull request.
+5. A later attempt continues the task's branch `agent/vikunja-<task>` and takes a newer default branch in as a merge. The
+   publisher stops when the branch's last commit is not its own. It keeps its commits in `published` beside the rules.
+
+The user that takes the push holds neither the rules nor a token. Each rule set must contain a rule `git-gate-control`
+that finds this name: the scan refuses everything when a rule set does not find it. The private one needs at least one more
+rule.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| git_mirror_gate_repositories | [] | Public repositories, as owner/name. Empty leaves the gate out. |
+| git_mirror_gate_authorized_keys, git_mirror_gate_sources | [] | Required keys that may push and their addresses. |
+| git_mirror_gate_bao_role_id, git_mirror_gate_bao_secret_id | Empty | Required AppRole pair of the user that scans. |
+| git_mirror_gate_rules_path | Empty | Required KV v2 data path; its field `rules` holds the private rule set. |
+
 ## Read-only and monitoring behavior
 
 The role sets system Git configuration http.receivepack=false. Apache serves
@@ -52,7 +78,7 @@ The initial converge performs a sync. With `git_mirror_probe_repository` set, it
 fetches that repository from both trees. The recurring timer records failures in the metrics file
 and preserves the last successful timestamp.
 
-## Example
+## Usage
 
 ```yaml
 - hosts: git_mirror

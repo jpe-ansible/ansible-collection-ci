@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# git-gate-publish <owner/name> <task> <commit>: scans an accepted commit of this task again and publishes its files as a
+# pull request. GitHub makes and signs the commit. Prints the pull request's address.
+set -euo pipefail
+repository=$1
+task=$2
+commit=$3
+stop() {
+  echo "not published: $*" >&2
+  exit 1
+}
+[[ $repository =~ ^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$ && $task =~ ^[0-9]+$ && $commit =~ ^[0-9a-f]{40}$ ]] ||
+  stop "name a repository, a task and a full commit"
+github=https://github.com/$repository
+gate={{ git_mirror_gate_root }}/$repository.git
+branch=agent/vikunja-$task
+# Every commit this gate had GitHub make, one per line.
+made={{ git_mirror_gate_config_dir }}/published
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+export GIT_DIR=$work/repository
+# The other user owns the gate's repository. git's helper process reads this file, but no GIT_CONFIG_COUNT.
+export GIT_CONFIG_GLOBAL=$work/config
+printf '[safe]\n\tdirectory = %s\n' "$gate" > "$GIT_CONFIG_GLOBAL"
+git init -q --bare
+git symbolic-ref HEAD refs/heads/base
+git fetch -q "$github" +HEAD:refs/heads/base
+git fetch -q "$gate" "+refs/heads/openhands/vikunja-$task-*:refs/heads/openhands/vikunja-$task-*"
+[ -n "$(git for-each-ref --points-at "$commit" refs/heads/openhands)" ] || stop "no accepted branch of this task ends at this commit"
+
+"{{ git_mirror_gate_bin_dir }}/git-gate-text" "$commit" > "$work/text"
+"{{ git_mirror_gate_bin_dir }}/git-gate-scan" < "$work/text"
+
+base=$(git rev-parse HEAD)
+parents=("$base")
+head=$(git ls-remote "$github" "refs/heads/$branch" | cut -f1)
+if [ -n "$head" ]; then
+  git fetch -q "$github" "$head"
+  if ! git merge-base --is-ancestor "$head" "$base"; then
+    grep -qsx "$head" "$made" || stop "the last commit of $branch is not from this gate"
+    parents=("$head")
+    git merge-base --is-ancestor "$base" "$head" || parents+=("$base")
+  fi
+fi
+
+# The token reaches this one repository.
+GH_TOKEN=$(BAO_ADDR="{{ git_mirror_bao_addr }}" BAO_TOKEN=$(< "{{ git_mirror_gate_bao_token_file }}") \
+  "{{ git_mirror_bao_bin }}" write -field=token "{{ git_mirror_gate_token_path }}-$(tr '/[:upper:]' '-[:lower:]' <<< "$repository")")
+export GH_TOKEN
+while read -r -d '' _ mode _ blob status && IFS= read -r -d '' path; do
+  if [ "$status" = D ]; then
+    jq -nc --arg path "$path" '{path: $path, mode: "100644", type: "blob", sha: null}'
+  else
+    git cat-file blob "$blob" | jq -Rsc --arg path "$path" --arg mode "$mode" '{path: $path, mode: $mode, type: "blob", content: .}'
+  fi
+done < <(git diff --no-renames --raw --no-abbrev -z "$base" "$commit") > "$work/files"
+tree=$(jq -n --arg base "$(git rev-parse "$base^{tree}")" --slurpfile files "$work/files" '{base_tree: $base, tree: $files}' |
+  gh api "repos/$repository/git/trees" --input - --jq .sha)
+[ "$tree" = "$(git rev-parse "$commit^{tree}")" ] || stop "GitHub would hold other files than the scanned commit"
+
+published=$(jq -n --arg message "$(git log -1 --format=%B "$commit")" --arg tree "$tree" \
+  '{message: $message, tree: $tree, parents: $ARGS.positional}' --args "${parents[@]}" |
+  gh api "repos/$repository/git/commits" --input - --jq .sha)
+echo "$published" >> "$made"
+if [ -n "$head" ]; then
+  gh api -X PATCH "repos/$repository/git/refs/heads/$branch" -f sha="$published" --silent
+else
+  gh api "repos/$repository/git/refs" -f ref="refs/heads/$branch" -f sha="$published" --silent
+fi
+
+pull=$(gh api "repos/$repository/pulls?state=open&head=${repository%/*}:$branch" --jq '.[0].html_url // empty')
+if [ -z "$pull" ]; then
+  default=$(gh api "repos/$repository" --jq .default_branch)
+  pull=$(gh api "repos/$repository/pulls" -f title="$(git log -1 --format=%s "$commit")" \
+    -f body="$(git log -1 --format=%b "$commit")" -f head="$branch" -f base="$default" --jq .html_url)
+fi
+echo "$pull"

@@ -1,0 +1,8 @@
+# gitleaks' own rules.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "git-gate-control"
+description = "control"
+regex = '''git-gate-control'''

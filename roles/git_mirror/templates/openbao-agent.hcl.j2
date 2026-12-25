@@ -20,3 +20,12 @@ auto_auth {
     }
   }
 }
+{% if git_mirror_agent_rules_file is defined %}
+
+template {
+  contents             = "{% raw %}{{ with secret \"{% endraw %}{{ git_mirror_gate_rules_path }}{% raw %}\" }}{{ .Data.data.rules }}{{ end }}{% endraw %}"
+  destination          = "{{ git_mirror_agent_rules_file }}"
+  perms                = "0400"
+  error_on_missing_key = true
+}
+{% endif %}

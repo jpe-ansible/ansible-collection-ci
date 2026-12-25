@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# The only command of a gate key. Brings the repository's default branch up to date with GitHub, then lets git serve it.
+set -euo pipefail
+cd "{{ git_mirror_gate_root }}"
+[[ ${SSH_ORIGINAL_COMMAND:-} =~ ^git-(upload|receive)-pack\ \'([A-Za-z0-9-]+/[A-Za-z0-9_.-]+\.git)\'$ && -d ${BASH_REMATCH[2]} ]] || {
+  echo "refused: this key only fetches from and pushes to the gate's repositories" >&2
+  exit 1
+}
+git -C "${BASH_REMATCH[2]}" fetch -q origin "+HEAD:$(git -C "${BASH_REMATCH[2]}" symbolic-ref HEAD)"
+exec git-shell -c "$SSH_ORIGINAL_COMMAND"

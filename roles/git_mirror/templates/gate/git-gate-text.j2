@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# git-gate-text <commit>: prints everything that publishing this commit makes public: a place, a tab, one line of text.
+# HEAD is the default branch. The commit's message is the title and the text of the pull request.
+set -euo pipefail
+commit=$1
+refuse() {
+  echo "refused: $*" >&2
+  exit 1
+}
+
+base=$(git rev-parse HEAD)
+[ "$(git rev-parse "$commit^@")" = "$base" ] ||
+  refuse "hand over one commit whose only parent is the default branch, now $base: fetch, rebase, squash"
+
+changes=$(git -c core.quotePath=false diff --no-renames --raw "$base" "$commit")
+[ -n "$changes" ] || refuse "the commit changes nothing"
+modes=$(awk '$5 != "D" && ($1 " " $2) !~ /^:(000000 100644|100644 100644|100755 100755)$/' <<< "$changes" | cut -f2-)
+[ -z "$modes" ] || refuse "only plain files, and no change of the executable bit: $modes"
+settings=$(cut -f2- <<< "$changes" | grep -E '^"?(\.github/|\.disclosure-|\.pre-commit-config\.yaml$)|(^|/)\.gitleaks' || true)
+[ -z "$settings" ] || refuse "these files belong to a person: $settings"
+binary=$(git diff --no-renames --numstat "$base" "$commit" | awk '$1 == "-"' | cut -f3-)
+[ -z "$binary" ] || refuse "no binary files: $binary"
+added() {
+  git -c core.quotePath=false diff --no-renames --no-ext-diff --no-textconv -U0 "$base" "$commit"
+}
+# git calls a file with a late NUL text, and an awk may end the line there.
+[ "$(added | tr -cd '\0' | wc -c)" -eq 0 ] || refuse "no NUL bytes"
+
+git log -1 --format=%s "$commit" | awk '{ print "title:" NR "\t" $0 }'
+git log -1 --format=%B "$commit" | awk '{ print "message:" NR "\t" $0 }'
+cut -f2- <<< "$changes" | awk '{ print "path:" NR "\t" $0 }'
+# The hunk header says how many added lines follow, so an added line that looks like a header stays text. git puts a
+# name with special characters in quotes and a tab behind a name with a space.
+added | awk '
+  left && /^\+/ { print file ":" line++ "\t" substr($0, 2); left--; next }
+  left && /^-/ { next }
+  /^\+\+\+ / { file = substr($0, 7); sub(/["\t]$/, "", file) }
+  /^@@ / { split($3, start, /[+,]/); line = start[2]; left = start[3] == "" ? 1 : start[3] }'
