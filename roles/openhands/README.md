@@ -135,21 +135,25 @@ it would create shows as `to-create:<name>` in the plan.
 
 ## Vikunja task automation
 
-With `openhands_vikunja_task_enabled`, the same load adds one event automation,
-`vikunja-task-to-pr`. It runs the catalog prompt
-`automation/openhands-vikunja-ticket-to-pr.md` on new Vikunja comments from the
+With `openhands_vikunja_task_enabled`, the same load adds one event automation for each
+repository in `openhands_vikunja_task_repo_allowlist`, `vikunja-task-to-pr-<owner>-<name>`. Each runs the
+catalog prompt `automation/openhands-vikunja-ticket-to-pr.md` on new Vikunja comments from the
 `vikunja` event source. Every dispatch comment starts its own run, so a task can run again, and
 the filter admits only comments that `openhands_vikunja_task_dispatcher` begins with the dispatch line, on tasks
-in `openhands_vikunja_task_project_id` that carry the `openhands` label.
+in `openhands_vikunja_task_project_id` that carry the `openhands` label. The line after the dispatch line must
+start the plan, and the plan's `repo:` line picks the automation: a dispatch without a plan, or for a repository
+that is not on the list, starts no run.
 
 The key agent renders one more root-only file: the webhook signing secret
 (`openhands_webhook_secret`). Vikunja signs the project webhook with that same
 secret. The converge stores three agent-server secrets (`LLM_ROUTER_URL`,
 `LLM_ROUTER_KEY`, `OPENHANDS_REPO_ALLOWLIST`) and saves each agent profile's
-`secret_refs`: the Vikunja task profile sees those three and `GITHUB_TOKEN`, and the CI-fix
-profiles see none. A run reaches Vikunja only through the tracker clerk on the
+`secret_refs`: the profile of each approved repository sees those three and the GitHub token of
+that repository, and every other profile sees none. A run reaches Vikunja only through the tracker clerk on the
 router, with the OpenHands router key. It opens pull requests with
-`GITHUB_TOKEN`, a GitHub App installation token the key agent refreshes.
+`GITHUB_TOKEN_<OWNER>_<NAME>`, a GitHub App installation token for that one repository, which the key
+agent refreshes. The store must hold the token set `openhands-pilot-<owner>-<name>` for every repository
+on the list.
 
 ## State
 

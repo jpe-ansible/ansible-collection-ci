@@ -225,7 +225,7 @@
 
 - name: Set aside the agent server stores a lost secret key left unreadable, when asked
   # Every value in them is stored again on this run: the launcher seeds its automation
-  # key on restart, the key agent stores GITHUB_TOKEN, and the role recreates the
+  # key on restart, the key agent stores the GitHub tokens, and the role recreates the
   # profiles and the Vikunja task secrets. The originals stay beside them, renamed.
   ansible.builtin.command:
     argv:

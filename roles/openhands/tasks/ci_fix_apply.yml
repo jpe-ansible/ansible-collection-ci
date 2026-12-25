@@ -46,6 +46,21 @@
           | zip(_openhands_ci_fix_plan | map(attribute='action')) | list)
          if not ansible_check_mode else _openhands_ci_fix_plan }}
 
+# Before the creates, so one event never starts a run of both.
+- name: Delete each retired automation
+  ansible.builtin.uri:
+    url: "{{ _openhands_ci_fix_api }}/{{ item.id }}"
+    method: DELETE
+    headers:
+      X-Session-API-Key: "{{ _openhands_ci_fix_key.content | b64decode | trim }}"
+    status_code: [204, 404]
+  loop: "{{ _openhands_ci_fix_plan | selectattr('action', 'equalto', 'delete') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  changed_when: true
+  when: not ansible_check_mode
+  no_log: true
+
 - name: Create the missing CI-fix automations
   ansible.builtin.uri:
     url: "{{ _openhands_ci_fix_api }}/preset/prompt"

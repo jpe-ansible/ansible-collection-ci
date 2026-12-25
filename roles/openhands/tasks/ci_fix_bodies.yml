@@ -95,16 +95,21 @@
     - openhands_vikunja_task_enabled | bool
     - openhands_vikunja_task_name not in (_openhands_scheduled_prompts | default({}))
 
-- name: Add the Vikunja task automation request body
+# One automation per approved repository: its profile holds only that repository's token, and
+# its filter admits only a dispatch comment whose plan, right after the dispatch line, names it.
+- name: Add one Vikunja task automation request body for each approved repository
   ansible.builtin.set_fact:
     _openhands_ci_fix_bodies: >-
       {{ _openhands_ci_fix_bodies + [{
-           'name': openhands_vikunja_task_name,
+           'name': openhands_vikunja_task_name ~ '-' ~ item.slug,
            'enabled': true,
            'timeout': openhands_vikunja_task_timeout | int,
            'tags': ['vikunja'],
-           'prompt': _openhands_scheduled_prompts[openhands_vikunja_task_name] | trim,
-           'agent_profile_id': _openhands_ci_fix_profile_ids[openhands_vikunja_task_profile],
+           'prompt': _openhands_scheduled_prompts[openhands_vikunja_task_name] | trim ~ _newline
+                     ~ 'This run works only on the repository `' ~ item.repo ~ '`. Its token is in the '
+                     ~ 'environment variable `' ~ item.secret ~ '`: use that variable '
+                     ~ 'wherever these instructions say `GITHUB_TOKEN`.',
+           'agent_profile_id': _openhands_ci_fix_profile_ids[openhands_vikunja_task_profile ~ '-' ~ item.slug],
            'trigger': {
              'type': 'event',
              'source': openhands_vikunja_task_event_source,
@@ -113,6 +118,13 @@
              'filter': 'data.task.project_id == `' ~ (openhands_vikunja_task_project_id | int) ~ '`'
                        ~ " && contains(data.task.labels[].title || `[]`, 'openhands')"
                        ~ " && data.comment.author.username == '" ~ openhands_vikunja_task_dispatcher ~ "'"
-                       ~ " && (starts_with(data.comment.comment, 'openhands:dispatch ')"
-                       ~ " || starts_with(data.comment.comment, '<pre>openhands:dispatch '))"}}] }}
+                       ~ " && regex(data.comment.comment, '"
+                       ~ (_plan | replace('REPO', item.repo | regex_escape)) ~ "')"}}] }}
+  loop: "{{ _openhands_vikunja_task_repos }}"
+  loop_control:
+    label: "{{ item.repo }}"
+  vars:
+    # A '\n' inside the folded template above stays a literal backslash-n.
+    _newline: "\n\n"
+    _plan: '^(<pre>)?openhands:dispatch [^\n]*\ndev-job plan:\nrepo: REPO\n'
   when: openhands_vikunja_task_enabled | bool

@@ -258,7 +258,7 @@ class OpenHandsServiceGate(unittest.TestCase):
         self.assertIs(_load(ROLE / "defaults" / "main.yml")["openhands_secrets_store_reset"], False)
         restart = _task(
             _load(ROLE / "tasks" / "vikunja_task.yml"),
-            "Restart the launcher key agent so it stores GITHUB_TOKEN again after the stores were set aside",
+            "Restart the launcher key agent so it stores the GitHub tokens again after the stores were set aside",
         )
         self.assertIn("openhands_stores_set_aside | default({}) is changed", _condition(restart))
 

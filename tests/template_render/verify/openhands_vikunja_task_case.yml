@@ -1,0 +1,51 @@
+---
+# The Vikunja task automations, included by openhands_ci_fix.yml.
+- name: Build the bodies with the Vikunja task automation on
+  ansible.builtin.include_tasks:
+    file: "{{ playbook_dir }}/../../../roles/openhands/tasks/ci_fix_bodies.yml"
+  vars:
+    _openhands_ci_fix:
+      owners: [example-org]
+      profile_public: ci-public
+      profile_private: ci-private
+    _openhands_ci_fix_profile_ids:
+      ci-public: "00000000-0000-0000-0000-000000000001"
+      ci-private: "00000000-0000-0000-0000-000000000002"
+      vikunja-task-example-org-one: "00000000-0000-0000-0000-000000000003"
+      vikunja-task-example-org-one.two: "00000000-0000-0000-0000-000000000004"
+    openhands_scheduled_automations: []
+    openhands_ci_fix_event_automations_enabled: false
+    openhands_vikunja_task_enabled: true
+    openhands_vikunja_task_project_id: 42
+    openhands_vikunja_task_repo_allowlist: "example-org/one, Example-Org/one.two,"
+    openhands_vikunja_task_dispatcher: example-dispatcher
+    _openhands_ci_fix_prompt: "Example CI-fix prompt."
+    _openhands_scheduled_prompts:
+      vikunja-task-to-pr: "Example prompt.\n"
+
+- name: Assert each approved repository has its own Vikunja task automation, profile and token name
+  vars:
+    _dispatch_filter: >-
+      regex(data.comment.comment, '^(<pre>)?openhands:dispatch [^\n]*\ndev-job plan:\nrepo: example\-org/one\n')
+  ansible.builtin.assert:
+    that:
+      - >-
+        _openhands_ci_fix_bodies | map(attribute='name')
+        == ['vikunja-task-to-pr-example-org-one', 'vikunja-task-to-pr-example-org-one.two']
+      - _openhands_ci_fix_bodies[0].enabled
+      - _openhands_ci_fix_bodies[0].prompt is match('Example prompt[.]\n\nThis run works only on')
+      - "'`example-org/one`' in _openhands_ci_fix_bodies[0].prompt"
+      - "'`GITHUB_TOKEN_EXAMPLE_ORG_ONE`' in _openhands_ci_fix_bodies[0].prompt"
+      - "'`GITHUB_TOKEN_EXAMPLE_ORG_ONE_TWO`' in _openhands_ci_fix_bodies[1].prompt"
+      - _openhands_ci_fix_bodies[1].agent_profile_id == '00000000-0000-0000-0000-000000000004'
+      - _openhands_ci_fix_bodies[0].agent_profile_id == '00000000-0000-0000-0000-000000000003'
+      - _openhands_ci_fix_bodies[0].trigger.source == 'vikunja'
+      - _openhands_ci_fix_bodies[0].trigger.on == 'task.comment.created'
+      - _openhands_ci_fix_bodies[0].trigger.destination == 'dispatch_run'
+      - >-
+        _openhands_ci_fix_bodies[0].trigger.filter
+        == "data.task.project_id == `42` && contains(data.task.labels[].title || `[]`, 'openhands')
+        && data.comment.author.username == 'example-dispatcher'
+        && " ~ _dispatch_filter
+    fail_msg: "the Vikunja task body did not render as expected"
+    quiet: true
