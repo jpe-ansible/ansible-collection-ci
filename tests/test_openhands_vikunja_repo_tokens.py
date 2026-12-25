@@ -67,10 +67,13 @@ def test_a_bad_repository_name_stops_the_run_before_the_first_write():
     check = _task("assert_service_inputs.yml", "Require the Vikunja task inputs")
     assert check["when"] == ["openhands_service_enabled | bool", "openhands_vikunja_task_enabled | bool"]
 
-    def accepts(allowlist):
-        given = {"openhands_vikunja_task_project_id": 1, "openhands_vikunja_task_repo_allowlist": allowlist}
+    def accepts(allowlist, profile="vikunja-task"):
+        given = {"openhands_vikunja_task_project_id": 1, "openhands_vikunja_task_repo_allowlist": allowlist,
+                 "openhands_vikunja_task_profile": profile}
         names = {key: _render(value, **given) for key, value in check["vars"].items()}
         return all(_render("{{ " + item + " }}", **given, **names) for item in check["ansible.builtin.assert"]["that"])
 
     assert accepts("example-org/one, example-org/one-two")
     assert not any(accepts(bad) for bad in ("", "one", "example-org/one;id", "example-org/$(id)", "example-org/a-b,example-org/a_b"))
+    longest = "example-org/" + "a" * 39
+    assert accepts(longest) and not accepts(longest, "vikunja-coder"), "a profile name has at most 64 characters"
