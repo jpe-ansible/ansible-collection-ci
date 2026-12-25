@@ -27,7 +27,7 @@ Answer dev-job only if every line below is true.
    merge does not make this line false.
 3. The text says what the files must do or hold afterwards, and a test or a command on the repository's own files can
    check that. A live proof alone is not such a check.
-4. The task needs no login, password, key or account.
+4. Writing and checking the change needs no login, password, key or account.
 5. Finding, writing and checking the change needs no running system: no search for a cause on a machine, no measurement,
    no reading of live data, no device.
 6. No person has to choose, approve or answer anything first.
@@ -48,6 +48,10 @@ Title: Add a retry to the backup script and deploy it
 Description: repo: (one from the list). Goal: a failed upload is tried three times. Check: the script's test; then tonight's
 backup finishes.
 {"reason": "A stated change in a listed repository that the script's test checks; the deployment follows the merge.", "coding": "dev-job"}
+
+Title: Try a failed upload again
+Description: repo: (one from the list). Goal: a failed upload is tried three times. Check: tonight's backup finishes.
+{"reason": "Line 3: 'tonight's backup finishes' is a live proof, and no check runs on the repository's files.", "coding": "coding:no"}
 
 Title: Backup script is slow
 Description: repo: (one from the list). Measure where the time goes and fix it. Check: tonight's backup takes under an hour.
