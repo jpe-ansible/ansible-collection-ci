@@ -70,10 +70,10 @@ def gate(tmp_path, monkeypatch):
         (tools / name).chmod(0o755)
     (tmp_path / "gitconfig").write_text(
         "[user]\nname = Example\nemail = name@example.com\n[init]\ndefaultBranch = main\n"
-        f'[url "{tmp_path}/github/"]\ninsteadOf = https://github.com/\n[uploadpack]\nallowAnySHA1InWant = true\n'
+        f'[url "{tmp_path}/github/"]\ninsteadOf = https://github.com/\n[safe]\ndirectory = {upstream}/.git\n[uploadpack]\nallowAnySHA1InWant = true\n'
     )
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
-    monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", str(tmp_path / "gitconfig"))
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GH_LOG", str(tmp_path / "gh.log"))
     monkeypatch.setenv("PATH", f"{tools}:{os.environ['PATH']}")
     git(upstream, "init", "-q")
@@ -155,7 +155,7 @@ def test_a_second_commit_or_an_old_base_is_refused(gate):
 
 
 def publish(gate, commit, tree, task="7"):
-    environment = {**os.environ, "GH_TREE": tree}
+    environment = {**os.environ, "GH_TREE": tree, "GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}
     return subprocess.run(
         [gate / "bin/git-gate-publish", REPOSITORY, task, commit], env=environment, capture_output=True, text=True, check=False
     )

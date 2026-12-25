@@ -18,7 +18,9 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 export GIT_DIR=$work/repository
-export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0=$gate
+# The other user owns the gate's repository. git's helper process reads this file, but no GIT_CONFIG_COUNT.
+export GIT_CONFIG_GLOBAL=$work/config
+printf '[safe]\n\tdirectory = %s\n' "$gate" > "$GIT_CONFIG_GLOBAL"
 git init -q --bare
 git symbolic-ref HEAD refs/heads/base
 git fetch -q "$github" +HEAD:refs/heads/base
