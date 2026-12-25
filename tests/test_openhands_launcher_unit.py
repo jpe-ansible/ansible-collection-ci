@@ -5,6 +5,8 @@ from pathlib import Path
 import re
 import unittest
 
+from ansible.parsing.dataloader import DataLoader
+from ansible.template import Templar, trust_as_template
 import yaml
 
 
@@ -112,7 +114,7 @@ class OpenHandsServiceUnit(unittest.TestCase):
         self.assertEqual(defaults["openhands_conversation_cpus"], "2.0")
         self.assertEqual(defaults["openhands_conversation_pids_limit"], 512)
         self.assertIn("Environment=OH_CONVERSATION_RUNTIME=docker", text)
-        self.assertIn("Environment=OH_CONVERSATION_IMAGE={{ openhands_conversation_image }}", text)
+        self.assertIn("Environment=OH_CONVERSATION_IMAGE={{ _openhands_conversation_image_built }}", text)
         # Any of these would switch off the launcher's own versions and constraints.
         for name in ("OH_AGENT_SERVER_VERSION", "OH_AUTOMATION_VERSION", "UV_CONSTRAINT"):
             self.assertNotIn(name, text)
@@ -129,6 +131,19 @@ class OpenHandsServiceUnit(unittest.TestCase):
             "Environment=OH_CONVERSATION_CONTAINER_PIDS_LIMIT={{ openhands_conversation_pids_limit }}",
             text,
         )
+
+    def test_the_conversation_image_holds_the_package_age_rule_and_drops_root(self):
+        build = _task(_load(ROLE / "tasks" / "services.yml"), "Build the conversation image with the package age rule")
+        dockerfile = build["ansible.builtin.command"]["stdin"]
+        self.assertTrue(dockerfile.startswith("FROM {{ openhands_conversation_image }}\n"))
+        self.assertIn("""echo 'exclude-newer = "7 days"' > /etc/uv/uv.toml""", dockerfile)
+        self.assertIn(r"printf '[global]\nuploaded-prior-to = P7D\n' > /etc/pip.conf", dockerfile)
+        self.assertEqual(dockerfile.splitlines()[-1], "USER openhands")
+        templar = Templar(loader=DataLoader())
+        for result, changed in (("CACHED", False), ("DONE 0.3s", True)):
+            stderr = f"#4 [1/2] FROM x\n#4 CACHED\n\n#5 [2/2] RUN mkdir -p /etc/uv\n#5 {result}\n"
+            templar.available_variables = {"openhands_conversation_image_build": {"stderr": stderr}}
+            self.assertIs(templar.template(trust_as_template("{{ " + build["changed_when"] + " }}")), changed)
 
     def test_only_the_vikunja_task_automation_may_run_longer_than_30_minutes(self):
         defaults = _load(ROLE / "defaults" / "main.yml")

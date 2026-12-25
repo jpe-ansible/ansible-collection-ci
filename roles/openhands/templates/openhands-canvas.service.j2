@@ -14,7 +14,9 @@ LoadCredential=openhands-automation-kv-secret:{{ openhands_secrets_dir }}/automa
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 Environment=OH_CONVERSATION_RUNTIME=docker
-Environment=OH_CONVERSATION_IMAGE={{ openhands_conversation_image }}
+Environment=OH_CONVERSATION_IMAGE={{ _openhands_conversation_image_built }}
+# The agent server assumes a browser only in an image with the upstream name.
+Environment=OH_CONVERSATION_IMAGE_HAS_BROWSER=true
 Environment=UV_HTTP_TIMEOUT={{ openhands_uv_http_timeout }}
 # The longest timeout the automation service accepts, in seconds; its own default is 1800.
 Environment=AUTOMATION_MAX_RUN_DURATION={{ openhands_vikunja_task_timeout }}

@@ -192,13 +192,19 @@
     mode: "0640"
   when: openhands_conversation_proxy_url | length > 0
 
-- name: Pull the conversation image
-  # The agent server starts each container with docker run, whose own pull of a
-  # new tag would outlast the launch window of the first conversation.
+- name: Build the conversation image with the package age rule
+  # The agent server passes a fixed list of variables to a container, so the rule is part of the image:
+  # uv and pip take no release younger than seven days, whichever command a conversation runs.
   ansible.builtin.command:
-    argv: [docker, pull, "{{ openhands_conversation_image }}"]
-  register: openhands_conversation_image_pull
-  changed_when: "'Downloaded newer image' in openhands_conversation_image_pull.stdout"
+    argv: [docker, build, --progress, plain, --tag, "{{ _openhands_conversation_image_built }}", "-"]
+    stdin: |
+      FROM {{ openhands_conversation_image }}
+      USER root
+      RUN mkdir -p /etc/uv && echo 'exclude-newer = "7 days"' > /etc/uv/uv.toml \
+        && printf '[global]\nuploaded-prior-to = P7D\n' > /etc/pip.conf
+      USER openhands
+  register: openhands_conversation_image_build
+  changed_when: openhands_conversation_image_build.stderr is not search('RUN mkdir[^\n]*\n#[0-9]+ CACHED')
   timeout: "{{ openhands_canvas_install_timeout }}"
   when: openhands_service_enabled | bool
 
