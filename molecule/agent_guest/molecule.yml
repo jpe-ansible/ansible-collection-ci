@@ -13,21 +13,25 @@ driver:
   name: docker
 
 platforms:
-  - name: agent-guest-test
+  - name: agent-guest-debian12
     image: mirror.gcr.io/geerlingguy/docker-debian12-ansible:latest
-    privileged: true
-    command: ""
-    pre_build_image: true
-    tmpfs:
-      - /run
-      - /tmp
-      - /run/lock
-    volumes:
-      - /sys/fs/cgroup:/sys/fs/cgroup:rw
-    cgroupns_mode: host
-    groups:
-      - ai_agent_pool_group
-      - lxc_containers
+    <<: &instance
+      privileged: true
+      command: ""
+      pre_build_image: true
+      tmpfs:
+        - /run
+        - /tmp
+        - /run/lock
+      volumes:
+        - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      cgroupns_mode: host
+      groups:
+        - ai_agent_pool_group
+        - lxc_containers
+  - name: agent-guest-debian13
+    image: mirror.gcr.io/geerlingguy/docker-debian13-ansible:latest
+    <<: *instance
 
 provisioner:
   name: ansible
