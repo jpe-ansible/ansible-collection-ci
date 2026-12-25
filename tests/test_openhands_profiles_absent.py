@@ -1,4 +1,4 @@
-"""Retired agent profiles are deleted, agent profile first, and a profile the run uses is kept."""
+"""Each agent profile that names a retired LLM profile is deleted before it, and a profile the run uses is kept."""
 
 from pathlib import Path
 
@@ -22,6 +22,10 @@ def _loop(absent, vikunja_profile):
         "openhands_profiles_absent": absent,
         "_openhands_ci_fix": {"profile_public": "ci-fix-public", "profile_private": "ci-fix-private"},
         "openhands_vikunja_task_profile": vikunja_profile,
+        "_openhands_ci_fix_profile_list": {"json": {"profiles": [
+            {"name": name, "llm_profile_ref": ref}
+            for ref in ("forced-failure-probe", "vikunja-task") for name in (ref, f"{ref}-repo-a")
+        ]}},
     }
     templar.available_variables["_retired"] = templar.template(trust_as_template(task["vars"]["_retired"]))
     return templar.template(trust_as_template(task["loop"]))
@@ -32,9 +36,10 @@ def test_the_default_retires_the_forced_failure_probe():
     assert defaults["openhands_profiles_absent"] == ["forced-failure-probe"]
 
 
-def test_the_agent_profile_goes_before_its_llm_profile():
+def test_the_agent_profiles_go_before_their_llm_profile():
     assert _loop(["forced-failure-probe"], "vikunja-task") == [
         ["agent-profiles", "forced-failure-probe"],
+        ["agent-profiles", "forced-failure-probe-repo-a"],
         ["profiles", "forced-failure-probe"],
     ]
 
