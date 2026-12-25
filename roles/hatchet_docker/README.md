@@ -173,7 +173,8 @@ Each loop run writes its outcome to two Hindsight memory banks, its own and a sh
 
 ### Development jobs
 
-The fan-out `coding` reads the important open tasks and labels each one `dev-job` or `coding:no`. The `dev-job`
+The fan-out `coding` reads the important open tasks and labels each one `dev-job` or `coding:no`. A task whose rollout
+or live proof follows the merge is a `dev-job` when its pull request can be written and checked without it. The `dev-job`
 workflow runs every ten minutes on open tasks labelled `dev-job`. A task may name its repository on a
 `repo: <owner>/<name>` line and a job profile on a `profile: <name>` line (`files/work_loop/profiles/`). Each stage is
 its own session. The `dev_plan` judgment plans the job and names a repository from the allowlist when the task names
