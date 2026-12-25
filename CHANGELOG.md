@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.17.0...v0.18.0) (2026-12-25)
+
+
+### Features
+
+* **agent-sandbox:** return the change of a job without write access as a patch ([#95](https://github.com/jpe-ansible/ansible-collection-ci/issues/95)) ([874bec0](https://github.com/jpe-ansible/ansible-collection-ci/commit/874bec0a9ee44ce36761ddac7baa1ce7700d9818))
+
 ## [0.17.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.16.0...v0.17.0) (2026-12-25)
 
 
