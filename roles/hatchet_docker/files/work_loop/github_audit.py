@@ -30,7 +30,7 @@ def read_token(_half_hour: int) -> str:
     identity = {"role_id": os.environ["WORK_LOOP_OPENBAO_ROLE_ID"], "secret_id": os.environ["WORK_LOOP_OPENBAO_SECRET_ID"]}
     try:
         login = http_json(base + "auth/approle/login", "", identity)["auth"]["client_token"]
-        return http_json(base + "github/token/work-loop-read", login)["data"]["token"]
+        return http_json(base + "github-openhands/token/work-loop-read", login)["data"]["token"]
     except (OSError, ValueError, KeyError) as error:
         raise RuntimeError(f"no GitHub read token from OpenBao: {error}") from error
 
