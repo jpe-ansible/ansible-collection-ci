@@ -32,6 +32,10 @@ DECISIONS = load_entries(HERE / "decisions", SETTINGS)
 FANOUTS = load_entries(HERE / "fanout", SETTINGS)
 MAX_IN_REVIEW = 5
 SETTLED = {"review", "openhands:ready", "dev-job:blocked", "check:stale"}  # a person or the next run has the task
+# What stands before the reason in a comment that blocked a task; a status other than `blocked` stays part of the reason.
+BLOCKED = re.compile(
+    r"dev-job: blocked, |openhands:reconcile task=\S+ attempt=\S+ head=\S+ status=(?=blocked|failure|closed)(?:blocked reason=)?"
+)
 REPOS = [name.strip() for name in SETTINGS["repo_allowlist"].split(",") if name.strip()]
 DECISIONS["dev_plan"]["schema"]["properties"]["repo"]["enum"] = REPOS
 
@@ -108,7 +112,10 @@ def audit_steps(ctx: Context, run: str) -> dict:
     passed, reviewed = count_outcomes(pulls[:10], ctx)
     limit = next_limit(current_limit(), passed, reviewed)
     day_ago, week_ago = (f"{datetime.now(UTC) - timedelta(days=days):%Y-%m-%dT%H:%M:%SZ}" for days in (1, 7))
-    stale = {job["id"]: "no result" for job in jobs if not job["done"] and not job.get("result") and not is_running(job)}
+    stale = {
+        job["id"]: "no result" for job in jobs
+        if not (job["done"] or job.get("result") or is_running(job) or "dev-job:blocked" in label_titles(job))
+    }
     for job in jobs:
         pull = PR_URL.search(job.get("result", ""))
         if pull and not job["done"] and job["changed_at"] < day_ago and SETTLED.isdisjoint(label_titles(job)):
@@ -123,10 +130,16 @@ def audit_steps(ctx: Context, run: str) -> dict:
     for task_id in stale:
         if question not in [note["text"] for note in notes(task_id)[:1]]:
             change(task_id, comment=question)
+    blocked = []
+    for task in find("done = false && labels in {dev-job:blocked}"):
+        unknown = {"text": "no reason given", "created": task["updated"]}
+        note = next((note for note in notes(task["id"]) if BLOCKED.match(note["text"])), unknown)
+        blocked.append(f"{task['id']} ({BLOCKED.sub('', note['text'], count=1)[:200]}, since {note['created'][:10]})")
     names = ", ".join(f"{task_id} ({reason})" for task_id, reason in stale.items()) or "none"
     change(
         int(SETTINGS["audit_task"]),
-        comment=f"work-loop audit: limit {limit}; passed {passed} of {reviewed} reviewed; stale {names}.",
+        comment=f"work-loop audit: limit {limit}; passed {passed} of {reviewed} reviewed; stale {names}; "
+        f"blocked {', '.join(blocked) or 'none'}.",
     )
     return {"limit": limit, "passed": passed, "reviewed": reviewed, "stale": list(stale)}
 

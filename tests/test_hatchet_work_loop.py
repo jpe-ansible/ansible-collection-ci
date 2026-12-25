@@ -116,7 +116,7 @@ def test_audit_records_the_limit_and_asks_once_about_each_stale_task(loop, monke
     assert vikunja.texts(1) == [
         "work-loop audit: limit 2; passed 5 of 5 reviewed; "
         "stale 10 (no result), 9 (no result), 13 (a draft), 15 (GitHub error KeyError), "
-        "16 (success, but the loop has not recorded it), 2 (not started)."
+        "16 (success, but the loop has not recorded it), 2 (not started); blocked none."
     ]
     loop("audit", vikunja)
 
