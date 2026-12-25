@@ -114,6 +114,8 @@ class OpenHandsServiceGate(unittest.TestCase):
         self.assertIs(systemd["enabled"], False)
         remove = _task(tasks, "Remove the retired OpenHands units, environment file, venv and secrets")
         self.assertNotIn("when", remove)
+        # The previous launcher needs one of these files until the new one answers.
+        self.assertIs(remove, tasks[-1])
         self.assertEqual(remove["ansible.builtin.file"]["state"], "absent")
         paths = " ".join(remove["loop"])
         for unit in RETIRED_UNITS:

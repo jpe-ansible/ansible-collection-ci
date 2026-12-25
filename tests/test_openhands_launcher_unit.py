@@ -133,7 +133,10 @@ class OpenHandsServiceUnit(unittest.TestCase):
         )
 
     def test_the_conversation_image_holds_the_package_age_rule_and_drops_root(self):
-        build = _task(_load(ROLE / "tasks" / "services.yml"), "Build the conversation image with the package age rule")
+        tasks = _load(ROLE / "tasks" / "install.yml")
+        build = _task(tasks, "Build the conversation image with the package age rule")
+        # A failed build must stop the run before anything of the installed launcher changes.
+        self.assertEqual([task["name"] for task in tasks[:tasks.index(build)]], ["Require the package caches be declared"])
         dockerfile = build["ansible.builtin.command"]["stdin"]
         self.assertTrue(dockerfile.startswith("FROM {{ openhands_conversation_image }}\n"))
         self.assertIn("""echo 'exclude-newer = "7 days"' > /etc/uv/uv.toml""", dockerfile)

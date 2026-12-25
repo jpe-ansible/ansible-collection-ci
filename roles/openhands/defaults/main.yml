@@ -111,7 +111,7 @@ openhands_user: openhands
 # State directory, also the service user's home.
 openhands_state_dir: /var/lib/docker/openhands
 
-# One container per conversation, from this release image plus the package age rule tasks/services.yml
+# One container per conversation, from this release image plus the package age rule tasks/install.yml
 # adds: the agent server's own default tag follows the upstream main branch. The limits cap each container.
 openhands_conversation_image: >-
   ghcr.io/openhands/agent-server:1.73.1-python@sha256:b3cd97e8080844fa57492c3e4d4c6468514a5aabaa02d92cba5cb3fa661f6667
