@@ -14,7 +14,7 @@ from typing import Any
 from uuid import uuid4
 
 from dev_job import DevJobs, dispatch_comment, is_running, job_state
-from github_audit import PR_URL, count_outcomes
+from github_audit import PR_URL, count_outcomes, pull_state
 from hatchet_sdk import ConcurrencyStrategy, Context, Hatchet
 from hindsight import retain
 from router_io import decide, emit, load_entries
@@ -31,6 +31,11 @@ SETTINGS = {
 DECISIONS = load_entries(HERE / "decisions", SETTINGS)
 FANOUTS = load_entries(HERE / "fanout", SETTINGS)
 MAX_IN_REVIEW = 5
+SETTLED = {"review", "openhands:ready", "dev-job:blocked", "check:stale"}  # a person or the next run has the task
+# What stands before the reason in a comment that blocked a task; a status other than `blocked` stays part of the reason.
+BLOCKED = re.compile(
+    r"dev-job: blocked, |openhands:reconcile task=\S+ attempt=\S+ head=\S+ status=(?=blocked|failure|closed)(?:blocked reason=)?"
+)
 REPOS = [name.strip() for name in SETTINGS["repo_allowlist"].split(",") if name.strip()]
 DECISIONS["dev_plan"]["schema"]["properties"]["repo"]["enum"] = REPOS
 
@@ -106,19 +111,37 @@ def audit_steps(ctx: Context, run: str) -> dict:
     pulls = [match.groups() for job in jobs if (match := PR_URL.search(job.get("result", "")))]
     passed, reviewed = count_outcomes(pulls[:10], ctx)
     limit = next_limit(current_limit(), passed, reviewed)
-    week_ago = f"{datetime.now(UTC) - timedelta(days=7):%Y-%m-%dT%H:%M:%SZ}"
-    stale = [job["id"] for job in jobs if not job["done"] and not job.get("result") and not is_running(job)]
-    stale += [task["id"] for task in find("done = false && labels in {openhands:ready}") if task["updated"] < week_ago]
+    day_ago, week_ago = (f"{datetime.now(UTC) - timedelta(days=days):%Y-%m-%dT%H:%M:%SZ}" for days in (1, 7))
+    stale = {
+        job["id"]: "no result" for job in jobs
+        if not (job["done"] or job.get("result") or is_running(job) or "dev-job:blocked" in label_titles(job))
+    }
+    for job in jobs:
+        pull = PR_URL.search(job.get("result", ""))
+        if pull and not job["done"] and job["changed_at"] < day_ago and SETTLED.isdisjoint(label_titles(job)):
+            try:
+                state, reasons, _head = pull_state(*pull.groups())
+            except Exception as error:  # a GitHub error for one pull request is its reason, and the audit goes on
+                state, reasons = "", [f"GitHub error {type(error).__name__}"]
+            stale[job["id"]] = "; ".join(reasons) or f"{state}, but the loop has not recorded it"
+    waiting = find("done = false && labels in {openhands:ready}")
+    stale |= {task["id"]: "not started" for task in waiting if task["updated"] < week_ago}
     question = "work-loop audit: stale, what blocks this?"
     for task_id in stale:
         if question not in [note["text"] for note in notes(task_id)[:1]]:
             change(task_id, comment=question)
-    names = ", ".join(map(str, stale)) or "none"
+    blocked = []
+    for task in find("done = false && labels in {dev-job:blocked}"):
+        unknown = {"text": "no reason given", "created": task["updated"]}
+        note = next((note for note in notes(task["id"]) if BLOCKED.match(note["text"])), unknown)
+        blocked.append(f"{task['id']} ({BLOCKED.sub('', note['text'], count=1)[:200]}, since {note['created'][:10]})")
+    names = ", ".join(f"{task_id} ({reason})" for task_id, reason in stale.items()) or "none"
     change(
         int(SETTINGS["audit_task"]),
-        comment=f"work-loop audit: limit {limit}; passed {passed} of {reviewed} reviewed; stale {names}.",
+        comment=f"work-loop audit: limit {limit}; passed {passed} of {reviewed} reviewed; stale {names}; "
+        f"blocked {', '.join(blocked) or 'none'}.",
     )
-    return {"limit": limit, "passed": passed, "reviewed": reviewed, "stale": stale}
+    return {"limit": limit, "passed": passed, "reviewed": reviewed, "stale": list(stale)}
 
 
 def single_flight(name: str) -> ConcurrencyStrategy:

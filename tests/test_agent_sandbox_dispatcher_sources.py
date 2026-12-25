@@ -20,14 +20,10 @@ class DispatcherSources(unittest.TestCase):
 
         self.assertIs(defaults["agent_sandbox_job_github_write"], False)
         self.assertIs(defaults["agent_sandbox_ci_resolver_enabled"], False)
-        self.assertEqual(
-            defaults["agent_sandbox_ci_resolver_source_commit"],
-            "{{ agent_sandbox_dispatch_source_commit }}",
-        )
 
     def test_wrapper_sources_are_pinned_and_ordered(self):
         defaults = yaml.safe_load((ROLE / "defaults" / "main" / "00-runtime.yml").read_text())
-        pinned = [item["name"] for item in defaults["agent_sandbox_dispatch_sources"]]
+        pinned = defaults["agent_sandbox_dispatch_sources"]
         tasks = yaml.safe_load(
             (ROLE / "tasks" / "main" / "dispatcher_install.yml").read_text()
         )
@@ -44,24 +40,27 @@ class DispatcherSources(unittest.TestCase):
         )
         self.assertIn("{% for source in item.sources %}", wrapper["ansible.builtin.copy"]["content"])
 
-    def test_release_pins_agree(self):
+    def test_the_image_digest_is_the_only_pin_of_the_scripts(self):
         defaults = yaml.safe_load((ROLE / "defaults" / "main" / "00-runtime.yml").read_text())
-        commit = defaults["agent_sandbox_dispatch_source_commit"]
-        self.assertRegex(commit, r"^[0-9a-f]{40}$")
-        # The staged dispatch helpers and the ci-resolver stage derive from the
-        # one source commit.
-        self.assertEqual(
-            defaults["agent_sandbox_dispatch_stage_prefix"],
-            "/tmp/agent-sandbox-{{ agent_sandbox_dispatch_source_commit[:8] }}-",
-        )
-        ci_resolver = yaml.safe_load((ROLE / "defaults" / "main" / "10-ci-resolver.yml").read_text())
-        self.assertEqual(
-            ci_resolver["agent_sandbox_ci_resolver_source_commit"],
-            "{{ agent_sandbox_dispatch_source_commit }}",
-        )
         # The dispatcher shares the single literal Web image pin.
         self.assertEqual(
             defaults["agent_sandbox_dispatch_image"], "{{ agent_sandbox_zcode_web_image }}"
+        )
+        self.assertRegex(defaults["agent_sandbox_zcode_web_image"], r"@sha256:[a-f0-9]{64}'")
+        tasks = yaml.safe_load(
+            (ROLE / "tasks" / "main" / "dispatcher_install.yml").read_text()
+        )
+        guard = next(t for t in tasks if t["name"] == "Require a digest-pinned job image")
+        self.assertEqual(
+            guard["ansible.builtin.assert"]["that"],
+            ["agent_sandbox_dispatch_image is search('@sha256:[a-f0-9]{64}$')"],
+        )
+        read = next(
+            t for t in tasks if t["name"] == "Read the dispatcher sources from the pinned job image"
+        )
+        self.assertEqual(
+            read["ansible.builtin.command"]["argv"][-2:],
+            ["{{ agent_sandbox_dispatch_image }}", "/etc/agent-sandbox-scripts/{{ item }}"],
         )
 
     def test_image_label_is_the_name_without_tag_and_digest(self):

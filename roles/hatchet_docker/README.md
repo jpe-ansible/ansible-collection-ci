@@ -108,11 +108,13 @@ Every judgment is one request to `hatchet_docker_work_loop_model`, bound to a JS
 holds one judgment's `prompt` and `[schema]`. The worker reads and writes Vikunja through its REST API.
 
 Everything that follows a rule is code. `dispatch` hands the ready tasks with the highest priority, then the oldest, to
-OpenHands while fewer runs than the limit are open; a run without a result counts as open for 45 minutes, then
+OpenHands while fewer runs than the limit are open; a run without a result counts as open for 75 minutes, then
 `dev-job` blocks its task with a comment. `audit` sets
 the limit: it starts at 2, rises by one while 7 of the last 10 reviewed pull requests passed, falls to 1 below 5 of 10,
 and never exceeds `hatchet_docker_work_loop_max_runs`. It also asks once on every stale task: a run without a result
-after 45 minutes, or a ready task without a change for seven days. Nothing is dispatched while five open tasks carry
+after 75 minutes, a pull request that has waited for more than a day, or a ready task without a change for seven days. Its
+report names the reason for each: `a draft`, `no success from <check>`. It also lists every open task with the label
+`dev-job:blocked`, with the reason and the day it was blocked. Nothing is dispatched while five open tasks carry
 the label `review`, so finished pull requests are read before new ones start.
 
 `hatchet_docker_work_loop_dispatch_paused` pauses all three loop workflows. Fan-outs run on.
@@ -124,7 +126,7 @@ one file, `files/work_loop/fanout/<name>.toml`, which becomes the workflow `fano
 
 | Key | Purpose |
 | --- | --- |
-| `filter` | Vikunja filter that lists the tasks, newest first; `{title}` stands for that label's id |
+| `filter` | Vikunja filter that lists the tasks, the highest priority first, then the newest; `{title}` stands for that label's id |
 | `include_nulls` | Optional; `true` also lists tasks whose filtered field is empty |
 | `limit` | Most tasks per run |
 | `show` | Task fields the model sees; `project` and `labels` are given by name, and today's date comes last |
@@ -173,14 +175,25 @@ Each loop run writes its outcome to two Hindsight memory banks, its own and a sh
 
 ### Development jobs
 
-The fan-out `coding` reads the important open tasks and labels each one `dev-job` or `coding:no`. The `dev-job`
+The fan-out `coding` reads the important open tasks and labels each one `dev-job` or `coding:no`. A task whose rollout
+or live proof follows the merge is a `dev-job` when its pull request can be written and checked without it. The `dev-job`
 workflow runs every ten minutes on open tasks labelled `dev-job`. A task may name its repository on a
 `repo: <owner>/<name>` line and a job profile on a `profile: <name>` line (`files/work_loop/profiles/`). Each stage is
 its own session. The `dev_plan` judgment plans the job and names a repository from the allowlist when the task names
 none; the workflow writes both into a comment and adds `dev-job:planned` and `openhands:ready`. The dispatch comment
 repeats them and the task's other comments, because OpenHands cannot read comments. OpenHands implements the plan, opens
 a pull request and adds one result comment, which the workflow reads. The loop never changes a task's description.
-The workflow then waits for every check on that pull request to pass, and the `dev_validate` judgment
-compares the diff with the plan. It ends the job with `dev-job:validated` or with `dev-job:blocked` and a comment that
-names the reason. After the merge the task stays open with the label `check:stale`, because a rollout or its proof can
-still be missing.
+The workflow then asks GitHub what keeps that pull request from a merge. A failed check, an open thread, a requested
+change or a conflict goes back to the coder: the workflow writes the findings and the pull
+request into a comment and queues the task again with `openhands:ready`, so the next dispatch comment carries them. The
+third dispatch of a task blocks it instead, with `dev-job:blocked` and a comment that names the reason. A check that
+ended without a result blocks it too, until a new run turns the check green, and so does a repository without the check
+`openhands / openhands/review`. A branch that is behind waits for the workflow that updates branches, and every new
+head gets its own answer. Text from an account without rights in the repository never reaches the coder, and an open
+thread by one blocks the task until a person closes it. So does a result that names a repository off the allowlist.
+
+A pull request is ready when GitHub would merge its head and the check `openhands / openhands/verdict` passed there,
+which the coder cannot write. The `dev_validate` judgment then compares the diff with the plan. A verdict that is not a
+pass goes back to the coder the same way, and a pass ends the job with `dev-job:validated`. A diff of more than 200,000
+characters gets no judgment: the job is blocked, and a person compares it. After the merge the task
+stays open with the label `check:stale`, because a rollout or its proof can still be missing.

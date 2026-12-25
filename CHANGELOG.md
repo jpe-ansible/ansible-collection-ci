@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.14.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.13.0...v0.14.0) (2026-12-25)
+
+
+### Features
+
+* **openhands:** condense the coder's history by tokens ([#82](https://github.com/jpe-ansible/ansible-collection-ci/issues/82)) ([176513e](https://github.com/jpe-ansible/ansible-collection-ci/commit/176513e85272ff75ae03823fa7d9a503c4eaac2c))
+
+## [0.13.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.12.0...v0.13.0) (2026-12-25)
+
+
+### Features
+
+* **hatchet_docker:** accept coding tasks whose rollout follows the merge ([#76](https://github.com/jpe-ansible/ansible-collection-ci/issues/76)) ([4c5e0c6](https://github.com/jpe-ansible/ansible-collection-ci/commit/4c5e0c651ddbce733b6ef23cd3ea6ff52d031dae))
+* **hatchet_docker:** list the blocked tasks in the audit ([#80](https://github.com/jpe-ansible/ansible-collection-ci/issues/80)) ([ae79b52](https://github.com/jpe-ansible/ansible-collection-ci/commit/ae79b528f93039358143e869a206e58d9d637c1d))
+* **hatchet_docker:** name what a waiting pull request waits for ([#78](https://github.com/jpe-ansible/ansible-collection-ci/issues/78)) ([74d8c02](https://github.com/jpe-ansible/ansible-collection-ci/commit/74d8c02839e5edd9b8f295a821c8cfc8b3b049af))
+
+## [0.12.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.11.0...v0.12.0) (2026-12-25)
+
+
+### Features
+
+* **agent_sandbox:** install the host scripts from the pinned job image ([#53](https://github.com/jpe-ansible/ansible-collection-ci/issues/53)) ([0e1f32e](https://github.com/jpe-ansible/ansible-collection-ci/commit/0e1f32eb73831b46ba531856f1cc6ca2852b2b98))
+* **hatchet:** send a failed review back to the coder, three attempts at most ([#70](https://github.com/jpe-ansible/ansible-collection-ci/issues/70)) ([a8bc429](https://github.com/jpe-ansible/ansible-collection-ci/commit/a8bc429e9b1004e48eb4c9736b3780be62ad359e))
+* **hatchet:** send every finding on a pull request back to the coder ([#73](https://github.com/jpe-ansible/ansible-collection-ci/issues/73)) ([9242af7](https://github.com/jpe-ansible/ansible-collection-ci/commit/9242af724ddae09e93c4f9524812fce02e5031aa))
+* **openhands:** run Agent Canvas 1.55.0 with one pin and a package age rule ([#74](https://github.com/jpe-ansible/ansible-collection-ci/issues/74)) ([69e18aa](https://github.com/jpe-ansible/ansible-collection-ci/commit/69e18aaa9fd286f4afc3ed1bf0f5aa8d8cb6b547))
+
+
+### Bug Fixes
+
+* **openhands:** apply uv's package age rule over a repository's own setting ([#75](https://github.com/jpe-ansible/ansible-collection-ci/issues/75)) ([345e279](https://github.com/jpe-ansible/ansible-collection-ci/commit/345e279e12b4c2623e972c4d654c80c0787e8429))
+
 ## [0.11.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.10.1...v0.11.0) (2026-12-24)
 
 
