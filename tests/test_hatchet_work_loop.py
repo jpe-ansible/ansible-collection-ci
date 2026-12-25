@@ -103,19 +103,20 @@ def test_the_limit_follows_the_last_ten_reviews(work_loop, monkeypatch, limit, p
 
 def test_audit_records_the_limit_and_asks_once_about_each_stale_task(loop, monkeypatch):
     monkeypatch.setattr(loop.module, "count_outcomes", lambda pulls, ctx: (len(pulls), len(pulls)))
-    answers = {"13": ("pending", ["a draft"], "abc")}  # GitHub refuses 15
+    answers = {"13": ("pending", ["a draft"], "abc"), "16": ("success", [], "abc")}  # GitHub refuses 15
     monkeypatch.setattr(loop.module, "pull_state", lambda _owner, _repo, number: answers[number])
-    old_results = [started(number, (DONE.format(number), utc(days=2)), days=3) for number in (13, 14, 15)]
+    old_results = [started(number, (DONE.format(number), utc(days=2)), days=3) for number in (13, 14, 15, 16)]
     old_results[1]["labels"].append("review")
     vikunja = LoopVikunja(
         started(10, hours=3), {"id": 9, "project_id": 90, "labels": ["openhands"]}, started(11, minutes=30), started(12, DONE.format(12), hours=3),
         *old_results, ready(2, updated=utc(days=8)), ready(3),
     )
 
-    assert loop("audit", vikunja) == {"limit": 2, "passed": 4, "reviewed": 4, "stale": [10, 9, 13, 15, 2]}
+    assert loop("audit", vikunja) == {"limit": 2, "passed": 5, "reviewed": 5, "stale": [10, 9, 13, 15, 16, 2]}
     assert vikunja.texts(1) == [
-        "work-loop audit: limit 2; passed 4 of 4 reviewed; "
-        "stale 10 (no result), 9 (no result), 13 (a draft), 15 (GitHub error KeyError), 2 (not started)."
+        "work-loop audit: limit 2; passed 5 of 5 reviewed; "
+        "stale 10 (no result), 9 (no result), 13 (a draft), 15 (GitHub error KeyError), "
+        "16 (success, but the loop has not recorded it), 2 (not started)."
     ]
     loop("audit", vikunja)
 

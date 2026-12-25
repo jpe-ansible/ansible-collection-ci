@@ -115,8 +115,8 @@ def audit_steps(ctx: Context, run: str) -> dict:
             try:
                 state, reasons, _head = pull_state(*pull.groups())
             except Exception as error:  # a GitHub error for one pull request is its reason, and the audit goes on
-                state, reasons = f"GitHub error {type(error).__name__}", []
-            stale[job["id"]] = "; ".join(reasons) or state
+                state, reasons = "", [f"GitHub error {type(error).__name__}"]
+            stale[job["id"]] = "; ".join(reasons) or f"{state}, but the loop has not recorded it"
     waiting = find("done = false && labels in {openhands:ready}")
     stale |= {task["id"]: "not started" for task in waiting if task["updated"] < week_ago}
     question = "work-loop audit: stale, what blocks this?"

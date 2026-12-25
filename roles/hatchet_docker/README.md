@@ -125,7 +125,7 @@ one file, `files/work_loop/fanout/<name>.toml`, which becomes the workflow `fano
 
 | Key | Purpose |
 | --- | --- |
-| `filter` | Vikunja filter that lists the tasks, newest first; `{title}` stands for that label's id |
+| `filter` | Vikunja filter that lists the tasks, the highest priority first, then the newest; `{title}` stands for that label's id |
 | `include_nulls` | Optional; `true` also lists tasks whose filtered field is empty |
 | `limit` | Most tasks per run |
 | `show` | Task fields the model sees; `project` and `labels` are given by name, and today's date comes last |

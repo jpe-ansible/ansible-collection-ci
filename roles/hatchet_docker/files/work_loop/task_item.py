@@ -40,7 +40,7 @@ def find(text: str, limit: int = 500, nulls: bool = False, sort: tuple = ("id",)
 
 
 def list_ids(entry: dict, limit: int) -> list[int]:
-    """Return the ids of up to `limit` tasks that match the entry's filter, the most important first."""
+    """Return the ids of up to `limit` tasks that match the entry's filter, the highest priority first, then the newest."""
     tasks = find(entry["filter"], limit, entry.get("include_nulls", False), sort=("priority", "id"))
     return [task["id"] for task in tasks]
 
