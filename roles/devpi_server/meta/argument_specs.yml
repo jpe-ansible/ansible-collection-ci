@@ -7,6 +7,10 @@ argument_specs:
         type: str
         default: "6.21.0"
         description: devpi-server release that the mirror installs.
+      devpi_server_mirror_cache_expiry:
+        type: int
+        default: 600
+        description: Seconds before a mirrored project is checked for new releases.
       devpi_server_port:
         type: int
         default: 3141

@@ -19,6 +19,22 @@ argument_specs:
         type: str
         default: 20g
         description: Size ceiling of the proxy cache.
+      raw_cache_cache_valid:
+        type: str
+        default: 60m
+        description: Maximum freshness period for cached non-versioned responses.
+      raw_cache_release_cache_valid:
+        type: str
+        default: 100y
+        description: Freshness period for cached responses whose URL contains a version.
+      raw_cache_cache_inactive:
+        type: str
+        default: 100y
+        description: Inactivity period before cached files can be removed.
+      raw_cache_not_found_cache_valid:
+        type: str
+        default: 10m
+        description: Freshness period for cached not-found responses.
       raw_cache_resolvers:
         type: list
         elements: str

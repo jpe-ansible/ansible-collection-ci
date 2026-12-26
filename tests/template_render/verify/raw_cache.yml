@@ -32,8 +32,9 @@
     - name: Assert raw_cache upstream routes, cache keys, redirects and disk limit
       ansible.builtin.assert:
         that:
-          - "'location ^~ /github_raw/' in (_raw_cache_config.content | b64decode)"
-          - "'location ^~ /github_releases/' in (_raw_cache_config.content | b64decode)"
+          - "'location /github_raw/' in (_raw_cache_config.content | b64decode)"
+          - "'location /github_releases/' in (_raw_cache_config.content | b64decode)"
+          - "'location ~ ^/[^/]+/' in (_raw_cache_config.content | b64decode)"
           - "'map $request_uri $raw_cache_request_url {' in (_raw_cache_config.content | b64decode)"
           - "'~^/github_raw(/.*)$ https://raw.githubusercontent.com$1;' in (_raw_cache_config.content | b64decode)"
           - "'~^/github_releases(/.*)$ https://github.com$1;' in (_raw_cache_config.content | b64decode)"
@@ -43,4 +44,11 @@
           - "'proxy_cache_key $raw_cache_request_url' in (_raw_cache_config.content | b64decode)"
           - "'error_page 301 302 303 307 308 = @raw_cache_follow;' in (_raw_cache_config.content | b64decode)"
           - "'max_size=20g' in (_raw_cache_config.content | b64decode)"
+          - "'inactive=100y' in (_raw_cache_config.content | b64decode)"
+          - "'proxy_cache_valid 200 60m;' in (_raw_cache_config.content | b64decode)"
+          - "'proxy_cache_valid 200 100y;' in (_raw_cache_config.content | b64decode)"
+          - "'proxy_cache_valid 404 10m;' in (_raw_cache_config.content | b64decode)"
+          - >-
+            'proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;'
+            in (_raw_cache_config.content | b64decode)
           - "'resolver dns.example.invalid valid=300s ipv6=off;' in (_raw_cache_config.content | b64decode)"
