@@ -23,6 +23,8 @@ ReportPage: {{ apt_cacher_ng_report_page }}
 
 # Expiry threshold (days)
 ExThreshold: {{ apt_cacher_ng_expiry_threshold }}
+# Keep cached files after repository indexes stop referencing them.
+WFilePatternEx: .*
 
 # Verbose logging
 VerboseLog: {{ apt_cacher_ng_verbose_log }}
@@ -69,7 +71,7 @@ SupportDir: /usr/lib/apt-cacher-ng
 # Network timeout
 NetworkTimeout: 60
 
-# Freshness of index files (hours)
+# Freshness of index files (seconds)
 FreshIndexMaxAge: 1
 
 # Don't serve stale data when upstream is unavailable

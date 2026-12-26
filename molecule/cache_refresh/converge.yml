@@ -1,0 +1,142 @@
+---
+- name: Render and assert changed cache role settings
+  hosts: all
+  gather_facts: true
+  vars_files:
+    - "{{ playbook_dir }}/../../roles/apt_cacher_ng/defaults/main.yml"
+    - "{{ playbook_dir }}/../../roles/devpi_server/defaults/main.yml"
+    - "{{ playbook_dir }}/../../roles/raw_cache/defaults/main.yml"
+  vars:
+    _fixture_dir: /tmp/cache-refresh
+    _service_hardening_template: "{{ playbook_dir }}/../../roles/_shared/templates/systemd-service-hardening.conf.j2"
+    ansible_architecture: x86_64
+  tasks:
+    - name: Create cache configuration fixture directory
+      ansible.builtin.file:
+        path: "{{ _fixture_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Render apt_cacher_ng configuration
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../roles/apt_cacher_ng/templates/acng.conf.j2"
+        dest: "{{ _fixture_dir }}/acng.conf"
+        mode: "0644"
+
+    - name: Render devpi-server service
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../roles/devpi_server/templates/devpi-server.service.j2"
+        dest: "{{ _fixture_dir }}/devpi-server.service"
+        mode: "0644"
+
+    - name: Render raw_cache nginx configuration
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../roles/raw_cache/templates/raw-cache.conf.j2"
+        dest: "{{ _fixture_dir }}/raw-cache.conf"
+        mode: "0644"
+
+    - name: Read rendered cache role configurations
+      ansible.builtin.slurp:
+        src: "{{ _fixture_dir }}/{{ item }}"
+      loop:
+        - acng.conf
+        - devpi-server.service
+        - raw-cache.conf
+      register: _cache_refresh_configs
+
+    - name: Assert apt_cacher_ng retains cached releases and refreshes indexes
+      ansible.builtin.assert:
+        that:
+          - "'WFilePatternEx: .*' in (_cache_refresh_configs.results[0].content | b64decode)"
+          - "'FreshIndexMaxAge: 1' in (_cache_refresh_configs.results[0].content | b64decode)"
+
+    - name: Assert devpi-server rechecks mirror metadata within ten minutes
+      ansible.builtin.assert:
+        that:
+          - "'--mirror-cache-expiry 600' in (_cache_refresh_configs.results[1].content | b64decode)"
+
+    - name: Assert raw_cache stores versioned paths permanently and refreshes metadata
+      ansible.builtin.assert:
+        that:
+          - "'try_files $uri @raw_cache_store_release;' in (_cache_refresh_configs.results[2].content | b64decode)"
+          - "'proxy_store on;' in (_cache_refresh_configs.results[2].content | b64decode)"
+          - "'proxy_cache_valid 200 60m;' in (_cache_refresh_configs.results[2].content | b64decode)"
+          - "'proxy_cache_valid 404 10m;' in (_cache_refresh_configs.results[2].content | b64decode)"
+
+    - name: Install Nginx and its TLS trust store for the cache request proof
+      ansible.builtin.apt:
+        name:
+          - ca-certificates
+          - nginx
+        state: present
+        update_cache: true
+        policy_rc_d: 101
+
+    - name: Create Nginx cache storage directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: www-data
+        group: www-data
+        mode: "0750"
+      loop:
+        - "{{ raw_cache_cache_dir }}"
+        - "{{ raw_cache_cache_dir }}/metadata"
+        - "{{ raw_cache_cache_dir }}/releases"
+        - "{{ raw_cache_cache_dir }}/proxy_temp"
+
+    - name: Install the rendered raw_cache configuration
+      ansible.builtin.copy:
+        src: "{{ _fixture_dir }}/raw-cache.conf"
+        dest: /etc/nginx/conf.d/raw-cache.conf
+        remote_src: true
+        mode: "0644"
+      notify: Reload Nginx
+
+    - name: Validate Nginx cache configuration
+      ansible.builtin.command:
+        argv:
+          - nginx
+          - -t
+      changed_when: false
+
+    - name: Start Nginx for the cache request proof
+      ansible.builtin.command:
+        argv:
+          - nginx
+      args:
+        creates: /run/nginx.pid
+
+    - name: Reload a changed cache configuration before the request
+      ansible.builtin.meta: flush_handlers
+
+    - name: Request an uncached versioned Node.js checksum list through raw_cache
+      ansible.builtin.uri:
+        url: >-
+          http://{{ ansible_facts['default_ipv4']['address'] }}:{{ raw_cache_port
+          }}/nodejs_dist/dist/v24.1.0/SHASUMS256.txt
+        method: GET
+        status_code: 200
+        return_content: true
+        timeout: 60
+      register: _raw_cache_version_request
+      retries: 3
+      delay: 2
+      until: _raw_cache_version_request.status == 200
+
+    - name: Assert the uncached version arrived and was stored
+      ansible.builtin.stat:
+        path: "{{ raw_cache_cache_dir }}/releases/nodejs_dist/dist/v24.1.0/SHASUMS256.txt"
+      register: _raw_cache_version_file
+
+    - name: Verify versioned response content and persistent storage
+      ansible.builtin.assert:
+        that:
+          - "'node-v24.1.0-linux-x64.tar.xz' in _raw_cache_version_request.content"
+          - _raw_cache_version_file.stat.exists
+
+  handlers:
+    - name: Reload Nginx
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded

@@ -1,0 +1,18 @@
+---
+- name: Verify rendered cache role configuration files
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Inspect rendered cache role configurations
+      ansible.builtin.stat:
+        path: "/tmp/cache-refresh/{{ item }}"
+      loop:
+        - acng.conf
+        - devpi-server.service
+        - raw-cache.conf
+      register: _cache_refresh_files
+
+    - name: Assert each changed role rendered its configuration
+      ansible.builtin.assert:
+        that:
+          - _cache_refresh_files.results | rejectattr('stat.exists') | list | length == 0
