@@ -209,7 +209,7 @@ def fanout_item(input: dict[str, Any], ctx: Context) -> dict:
     input_validator=dict[str, Any],
     concurrency=ConcurrencyStrategy(expression="'work-loop-approve'", max_runs=1, strategy="GROUP_ROUND_ROBIN"),
     schedule_timeout=timedelta(hours=12),
-    execution_timeout=timedelta(minutes=45),
+    execution_timeout=timedelta(minutes=5),
     retries=3,
 )
 def approve(input: dict[str, Any], ctx: Context) -> None:
