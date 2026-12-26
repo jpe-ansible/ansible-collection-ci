@@ -127,7 +127,7 @@
 
     - name: Assert the uncached version arrived and was stored
       ansible.builtin.stat:
-      path: "{{ raw_cache_cache_dir }}/releases/nodejs_dist/dist/v24.1.0/SHASUMS256.txt"
+        path: "{{ raw_cache_cache_dir }}/releases/nodejs_dist/dist/v24.1.0/SHASUMS256.txt"
       register: _raw_cache_version_file
 
     - name: Verify versioned response content and persistent storage
