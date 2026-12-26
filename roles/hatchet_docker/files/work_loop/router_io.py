@@ -29,6 +29,14 @@ def http_json(url: str, key: str, body: dict | None = None, method: str | None =
         return json.load(reply)
 
 
+def bao_read(path: str) -> dict:
+    """Log in with AppRole and return the data at one OpenBao path."""
+    base = os.environ["OPENBAO_ADDR"].rstrip("/") + "/v1/"
+    identity = {"role_id": os.environ["WORK_LOOP_OPENBAO_ROLE_ID"], "secret_id": os.environ["WORK_LOOP_OPENBAO_SECRET_ID"]}
+    login = http_json(base + "auth/approle/login", "", identity)["auth"]["client_token"]
+    return http_json(base + path, login)["data"]
+
+
 def chat(body: dict) -> str:
     """Send one chat completion to the LLM router and return the reply text."""
     reply = http_json(

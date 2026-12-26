@@ -167,7 +167,7 @@ def test_the_read_token_is_minted_once_and_a_failed_login_is_an_error(work_loop,
         calls.append((url, key, body))
         return {"auth": {"client_token": "login"}} if body else {"data": {"token": "read"}}
 
-    monkeypatch.setattr(audit, "http_json", store)
+    monkeypatch.setattr(sys.modules["router_io"], "http_json", store)
     assert audit.read_token(1) == audit.read_token(1) == "read"
     assert calls == [
         ("https://store/v1/auth/approle/login", "", {"role_id": "r", "secret_id": "s"}),
@@ -177,7 +177,7 @@ def test_the_read_token_is_minted_once_and_a_failed_login_is_an_error(work_loop,
     def down(*_args):
         raise OSError("down")
 
-    monkeypatch.setattr(audit, "http_json", down)
+    monkeypatch.setattr(sys.modules["router_io"], "http_json", down)
     monkeypatch.setattr(audit.time, "time", lambda: 0)
     with pytest.raises(RuntimeError, match="no GitHub read token"):
         audit.pull_state("o", "r", "3")

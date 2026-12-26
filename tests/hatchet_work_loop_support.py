@@ -76,7 +76,7 @@ class LoopVikunja:
     LABELS = (
         "openhands", "openhands:ready", "dev-job", "dev-job:planned", "dev-job:validated", "dev-job:blocked", "review",
         "coding:no", "check:stale", "from:untrusted", "check:priority", "needs:info", "gpu:yes", "gpu:no",
-        "size:small", "size:medium", "size:large", "check:duplicate", "approved",
+        "size:small", "size:medium", "size:large", "check:duplicate", "approved", "dev-job:proposed",
     )
 
     def __init__(self, *tasks):
@@ -154,7 +154,7 @@ def work_loop(monkeypatch):
     monkeypatch.setenv("WORK_LOOP_SKIP_TOPICS", "private[- ]?thing")
     monkeypatch.setenv("WORK_LOOP_VIKUNJA_USER", "svc-agent-loop")
     monkeypatch.syspath_prepend(str(WORK_LOOP))
-    for name in ("github_audit", "router_io", "hindsight", "dev_job", "task_item"):
+    for name in ("github_audit", "router_io", "hindsight", "dev_job", "task_item", "slack_ok"):
         monkeypatch.delitem(sys.modules, name, raising=False)
     spec = importlib.util.spec_from_file_location("work_loop_worker", WORK_LOOP / "worker.py")
     module = importlib.util.module_from_spec(spec)
