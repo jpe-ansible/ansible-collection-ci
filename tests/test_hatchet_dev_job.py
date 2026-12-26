@@ -4,10 +4,11 @@ import sys
 
 import pytest
 
-from hatchet_work_loop_support import LoopVikunja, loop, utc, work_loop  # noqa: F401
+from hatchet_work_loop_support import LoopVikunja, approval, loop, utc, work_loop  # noqa: F401
 
 PLAN = "dev-job plan:\nrepo: o/r\n1. Add the pack &amp; test it."
 DISPATCH = f"<pre>openhands:dispatch task=7 attempt=a\n{PLAN}</pre>"
+AGAIN = "openhands:dispatch task=7 attempt=b"
 DONE = "openhands:done https://github.com/o/r/pull/3 task=7 attempt=a repo=o/r head=abc reason=ok"
 FAILED = "openhands:failed none task=7 attempt=a repo=o/r head=none reason=test command failed"
 MARK = "openhands:reconcile task=7 attempt=a head=abc status="
@@ -15,6 +16,10 @@ MARK = "openhands:reconcile task=7 attempt=a head=abc status="
 
 def job(*comments, labels=("dev-job", "dev-job:planned", "openhands"), description="Build it."):
     return {"id": 7, "title": "Add a pack", "labels": labels, "description": description, "comments": comments}
+
+
+def approved_job():
+    return job(approval("Add a pack", "Build it."), DISPATCH, DONE, labels=(*job()["labels"], "approved"))
 
 
 def new(description):
@@ -153,7 +158,7 @@ def test_nothing_is_written_while_github_has_no_answer(loop, github, written):
 
 
 def test_the_next_dispatch_comment_carries_the_findings_to_the_coder(loop, github):
-    vikunja = LoopVikunja(job(DISPATCH, DONE))
+    vikunja = LoopVikunja(approved_job())
     github("success")
     loop("dev_job_run", vikunja, dev_validate={"verdict": "fail", "reason": "no test"})
 
@@ -166,7 +171,7 @@ def test_the_next_dispatch_comment_carries_the_findings_to_the_coder(loop, githu
 
 
 def test_a_merge_after_the_retry_takes_the_task_out_of_the_queue(loop, github):
-    vikunja = LoopVikunja(job(DISPATCH, DONE))
+    vikunja = LoopVikunja(approved_job())
     github("success")
     loop("dev_job_run", vikunja, dev_validate={"verdict": "fail", "reason": "no test"})
     github("merged")
@@ -194,7 +199,7 @@ def test_a_dispatch_during_the_verdict_stops_the_findings_and_the_retry(loop, gi
     github("success")
 
     def diff(*args):
-        vikunja.comments[7].insert(0, {"comment": "openhands:dispatch task=7 attempt=b", "created": utc()})
+        vikunja.say(7, AGAIN)
         return "diff --git a/x b/x"
 
     monkeypatch.setattr(sys.modules["dev_job"], "pull_diff", diff)
@@ -271,7 +276,7 @@ def test_a_run_without_a_result_blocks_the_job_once_after_the_run_limit(loop):
 
 
 def test_only_comments_after_the_latest_dispatch_count(loop):
-    vikunja = LoopVikunja(job(DISPATCH, FAILED, "openhands:dispatch task=7 attempt=b"))
+    vikunja = LoopVikunja(job(DISPATCH, FAILED, AGAIN))
     assert loop("dev_job_run", vikunja) == {"jobs": {7: "implementing"}}
 
 
@@ -279,7 +284,7 @@ def test_a_dispatch_during_the_check_stops_the_write(loop, monkeypatch):
     vikunja = LoopVikunja(job(DISPATCH, DONE))
 
     def state(*args):
-        vikunja.comments[7].insert(0, {"comment": "openhands:dispatch task=7 attempt=b", "created": utc()})
+        vikunja.say(7, AGAIN)
         return "failure", ["no result from the review"], "abc"
 
     monkeypatch.setattr(sys.modules["dev_job"], "pull_state", state)

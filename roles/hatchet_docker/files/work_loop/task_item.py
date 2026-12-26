@@ -1,5 +1,6 @@
 """Vikunja reads and writes of the work loop, and one fan-out item: ask the model about one task, fill its empty fields."""
 
+import hashlib
 import os
 import re
 from collections import Counter
@@ -87,9 +88,38 @@ def plain(text: str) -> str:
 
 
 def notes(task_id: int) -> list[dict]:
-    """Return a task's latest comments, newest first, each as its plain text and time."""
+    """Return a task's latest comments, newest first, with their plain text, time and author's username."""
     found = api(f"v1/tasks/{task_id}/comments?order_by=desc&per_page={PAGE}") or []
-    return [{"text": plain(note["comment"]), "created": note["created"]} for note in found]
+    return [
+        {"text": plain(note["comment"]), "created": note["created"], "author": note["author"]["username"]}
+        for note in found
+    ]
+
+
+OK_MARK = re.compile(r"work-loop ok: .+ text=([0-9a-f]{16})")
+# Each of these comments ends the job, and with it the approval that started it.
+ENDED = re.compile(
+    r"dev-job: blocked, |openhands:reconcile task=\S+ attempt=\S+ head=\S+ status=(?:blocked|failure|closed-unmerged|merged)\b"
+)
+
+
+def text_sum(task: dict) -> str:
+    """Return a short checksum of the title and description an approval covers."""
+    return hashlib.sha256(f"{task['title']}\n{task.get('description') or ''}".encode()).hexdigest()[:16]
+
+
+def approved(task: dict) -> bool:
+    """Return whether the operator's approval holds: labelled, written by the loop's account, same text, job not ended."""
+    if "approved" not in label_titles(task):
+        return False
+    for note in notes(task["id"]):
+        if note["author"] != os.environ["WORK_LOOP_VIKUNJA_USER"]:
+            continue
+        if ENDED.match(note["text"]):
+            return False
+        if given := OK_MARK.fullmatch(note["text"]):
+            return given[1] == text_sum(task)
+    return False
 
 
 def patch(task_id: int, values: dict) -> None:

@@ -137,6 +137,7 @@ hatchet_docker_work_loop_model: review-local
 hatchet_docker_work_loop_fanout_limit: 4
 # The work loop reads and writes Vikunja with the token in this OpenBao field.
 hatchet_docker_work_loop_vikunja_url: "https://vikunja.{{ ingress_domain }}"
+hatchet_docker_work_loop_vikunja_user: svc-agent-loop
 hatchet_docker_work_loop_vikunja_token_mount: agent-tier
 hatchet_docker_work_loop_vikunja_token_path: vikunja-pepper
 hatchet_docker_work_loop_vikunja_token_field: VIKUNJA_AGENT_PEPPER_TOKEN

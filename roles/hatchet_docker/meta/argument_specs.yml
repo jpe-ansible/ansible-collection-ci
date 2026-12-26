@@ -152,6 +152,10 @@ argument_specs:
         type: str
         default: agent-tier
         description: Secret engine mount queried for the work-loop Vikunja token.
+      hatchet_docker_work_loop_vikunja_user:
+        type: str
+        default: svc-agent-loop
+        description: Vikunja account the work loop writes with; only its comments count as approvals.
       hatchet_docker_work_loop_vikunja_token_path:
         type: str
         default: vikunja-pepper

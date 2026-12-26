@@ -12,14 +12,10 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-from hatchet_work_loop_support import FakeContext, FakeModel, LoopVikunja, loop, utc, work_loop  # noqa: F401
+from hatchet_work_loop_support import FakeContext, FakeModel, LoopVikunja, approval, loop, ready, utc, work_loop  # noqa: F401
 
 SETTING_PLACEHOLDERS = ["{openhands_project}", "{repo_allowlist}", "{audit_task}", "{max_runs}"]
 DONE = "openhands:done https://github.com/o/r/pull/{0} task={0} attempt=a repo=o/r head=abc reason=ok"
-
-
-def ready(number, **fields):
-    return {"id": number, "labels": ["dev-job", "openhands:ready"], **fields}
 
 
 def started(number, *results, **ago):
@@ -52,12 +48,12 @@ def test_dispatch_takes_the_highest_priority_then_the_oldest_and_comments_last(l
 
     assert loop("dispatch", vikunja)["dispatched"] == [4, 3]
 
-    assert vikunja.titles(4) == {"dev-job", "openhands"} and vikunja.tasks[4]["project_id"] == 90
+    assert vikunja.titles(4) == {"dev-job", "openhands", "approved"} and vikunja.tasks[4]["project_id"] == 90
     comments = [body["comment"] for _method, path, body in vikunja.writes if path.endswith("/comments")]
     attempts = [re.fullmatch(r"openhands:dispatch task=[43] attempt=([0-9a-f]{32})", text)[1] for text in comments]
     assert len(set(attempts)) == 2
     assert vikunja.writes[-1][1] == "v1/tasks/3/comments"
-    assert vikunja.titles(2) == {"dev-job", "openhands:ready"}
+    assert vikunja.titles(2) == {"dev-job", "openhands:ready", "approved"}
     assert loop.model.asked == []
 
 
@@ -95,7 +91,7 @@ def test_only_a_fresh_dispatch_without_a_result_takes_a_slot(loop):
 def test_the_latest_audit_comment_sets_the_limit_below_the_maximum(loop, recorded, started_runs):
     vikunja = LoopVikunja(ready(2), ready(3), ready(4))
     text = f"work-loop audit: limit {recorded}; passed 4 of 10 reviewed; stale none."
-    vikunja.comments[1] = [{"comment": text, "created": utc()}]
+    vikunja.say(1, text)
     assert len(loop("dispatch", vikunja)["dispatched"]) == started_runs
 
 
@@ -157,7 +153,7 @@ def test_a_dispatch_that_cannot_move_the_task_leaves_it_ready(loop):
 
     with pytest.raises(OSError):
         loop("dispatch", api)
-    assert vikunja.titles(2) == {"dev-job", "openhands:ready"} and vikunja.texts(2) == []
+    assert vikunja.titles(2) == {"dev-job", "openhands:ready", "approved"} and vikunja.texts(2) == [approval()[0]]
 
 
 def test_dispatch_stops_when_the_pause_starts_mid_run(loop, monkeypatch):
