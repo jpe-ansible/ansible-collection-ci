@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.20.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.19.0...v0.20.0) (2026-12-26)
+
+
+### Features
+
+* **hatchet_docker:** start a task only with the operator's approval ([#105](https://github.com/jpe-ansible/ansible-collection-ci/issues/105)) ([7651b88](https://github.com/jpe-ansible/ansible-collection-ci/commit/7651b88bd319dd3dbd9a728e873b2e81b4049feb))
+
+
+### Bug Fixes
+
+* **tests:** make the resolver test independent of the git configuration ([#103](https://github.com/jpe-ansible/ansible-collection-ci/issues/103)) ([cb3408c](https://github.com/jpe-ansible/ansible-collection-ci/commit/cb3408c6334f560827153caf57db16efdf82106c))
+
 ## [0.19.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.18.0...v0.19.0) (2026-12-26)
 
 

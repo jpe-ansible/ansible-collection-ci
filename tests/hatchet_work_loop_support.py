@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import importlib.util
 import re
 import sys
@@ -75,7 +76,7 @@ class LoopVikunja:
     LABELS = (
         "openhands", "openhands:ready", "dev-job", "dev-job:planned", "dev-job:validated", "dev-job:blocked", "review",
         "coding:no", "check:stale", "from:untrusted", "check:priority", "needs:info", "gpu:yes", "gpu:no",
-        "size:small", "size:medium", "size:large", "check:duplicate",
+        "size:small", "size:medium", "size:large", "check:duplicate", "approved",
     )
 
     def __init__(self, *tasks):
@@ -92,8 +93,10 @@ class LoopVikunja:
         self.tasks[id] = {"id": id, **defaults, **fields, "labels": [self.label(title) for title in labels]}
         self.comments[id] = []
         for comment in comments:
-            text, created = comment if isinstance(comment, tuple) else (comment, utc())
-            self.comments[id].insert(0, {"comment": text, "created": created})
+            self.say(id, *(comment if isinstance(comment, tuple) else (comment,)))
+
+    def say(self, id, text, created=None, author="svc-agent-loop"):
+        self.comments[id].insert(0, {"comment": text, "created": created or utc(), "author": {"username": author}})
 
     def label(self, title):
         return {"id": self.ids[title], "title": title}
@@ -130,7 +133,7 @@ class LoopVikunja:
         if parts[2:] == ["comments"]:
             if method != "PUT":
                 return list(self.comments[task["id"]])
-            self.comments[task["id"]].insert(0, {"comment": body["comment"], "created": utc()})
+            self.say(task["id"], body["comment"])
         elif method == "PUT":
             title = next(title for title, number in self.ids.items() if number == body["label_id"])
             task["labels"].append(self.label(title))
@@ -149,6 +152,7 @@ def work_loop(monkeypatch):
     monkeypatch.setenv("WORK_LOOP_OPENHANDS_PROJECT", "90")
     monkeypatch.setenv("WORK_LOOP_AUDIT_TASK", "1")
     monkeypatch.setenv("WORK_LOOP_SKIP_TOPICS", "private[- ]?thing")
+    monkeypatch.setenv("WORK_LOOP_VIKUNJA_USER", "svc-agent-loop")
     monkeypatch.syspath_prepend(str(WORK_LOOP))
     for name in ("github_audit", "router_io", "hindsight", "dev_job", "task_item"):
         monkeypatch.delitem(sys.modules, name, raising=False)
@@ -173,3 +177,13 @@ def loop(work_loop, monkeypatch):
 
     run.module = work_loop
     return run
+
+
+def approval(title="t", description="", author="svc-agent-loop"):
+    checksum = hashlib.sha256(f"{title}\n{description or ''}".encode()).hexdigest()[:16]
+    return f"work-loop ok: operator text={checksum}", utc(), author
+
+
+def ready(number, comments=(), **fields):
+    given = approval(fields.get("title", "t"), fields.get("description", ""))
+    return {"id": number, "labels": ["dev-job", "openhands:ready", "approved"], "comments": [given, *comments], **fields}

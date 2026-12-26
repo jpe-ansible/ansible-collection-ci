@@ -16,7 +16,7 @@ REPO_LINE = re.compile(r"repo:\s*([\w.-]+/[\w.-]+)")
 PROFILE_LINE = re.compile(r"profile:\s*([a-z0-9-]+)")
 PLAN_MARK = "dev-job plan:"
 EARLIER_MARK = "Earlier comments, newest first:"
-LOOP_MARKS = ("openhands:", "dev-job", "work-loop audit")
+LOOP_MARKS = ("openhands:", "dev-job", "work-loop ")
 REVIEW_MARK = "review findings:"  # no LOOP_MARK, so the next dispatch comment repeats the findings to the coder
 MAX_ATTEMPTS = 3
 RESULT = re.compile(
@@ -89,7 +89,7 @@ class DevJobs:
         self.repos = repos
 
     def block(self, job: dict, reason: str) -> str:
-        change(job["id"], add=["dev-job:blocked"], comment=f"dev-job: blocked, {reason}")
+        change(job["id"], add=["dev-job:blocked"], remove=["approved"], comment=f"dev-job: blocked, {reason}")
         return "blocked"
 
     def plan(self, job: dict, ctx: Context, run: str) -> str:
@@ -137,14 +137,14 @@ class DevJobs:
                 return "implementing"
             add, remove = [], ["review", "dev-job:validated"]
             if status in ("blocked", "failure", "closed-unmerged"):
-                add = ["dev-job:blocked"]
+                add, remove = ["dev-job:blocked"], [*remove, "approved"]
             elif status == "retry":
                 add, remove = ["openhands:ready"], [*remove, "dev-job:blocked"]
             elif status == "ready":
                 add = ["review", *(["dev-job:validated"] if validated else [])]
                 remove = ["dev-job:blocked", "openhands:ready"]
             elif status == "merged":  # the task stays open: only its reader knows whether a rollout or a proof is missing
-                add, remove = ["check:stale"], [*remove, "openhands:ready"]
+                add, remove = ["check:stale"], [*remove, "openhands:ready", "approved"]
             if findings:  # before the label, so a dispatch that follows the label carries the findings
                 change(job["id"], comment=f"<pre>{escape(findings, quote=False)}</pre>")
             change(

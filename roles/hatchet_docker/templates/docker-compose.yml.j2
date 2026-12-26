@@ -111,6 +111,7 @@ services:
       WORK_LOOP_MODEL: "{{ hatchet_docker_work_loop_model }}"
       WORK_LOOP_FANOUT_LIMIT: "{{ hatchet_docker_work_loop_fanout_limit }}"
       VIKUNJA_URL: "{{ hatchet_docker_work_loop_vikunja_url }}"
+      WORK_LOOP_VIKUNJA_USER: "{{ hatchet_docker_work_loop_vikunja_user }}"
       WORK_LOOP_VIKUNJA_TOKEN: {{ hatchet_docker_work_loop_vikunja_token | replace('$', '$$') | to_json }}
       WORK_LOOP_OPENHANDS_PROJECT: "{{ hatchet_docker_work_loop_openhands_project }}"
       WORK_LOOP_REPO_ALLOWLIST: "{{ hatchet_docker_work_loop_repo_allowlist }}"
