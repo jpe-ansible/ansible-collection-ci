@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.3](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.22.2...v0.22.3) (2026-12-26)
+
+
+### Bug Fixes
+
+* **git_mirror:** let the gate's user sign in beside root ([#122](https://github.com/jpe-ansible/ansible-collection-ci/issues/122)) ([701f260](https://github.com/jpe-ansible/ansible-collection-ci/commit/701f260ff2d1cc6159c453cb273f12f951d53789))
+
 ## [0.22.2](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.22.1...v0.22.2) (2026-12-26)
 
 
