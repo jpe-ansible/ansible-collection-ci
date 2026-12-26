@@ -178,6 +178,9 @@ def test_role_configures_source_idempotently(sources, tmp_path, kind):
     playbook = tmp_path / "verify.yml"
     original = tmp_path / "original-source"
     original.write_text(sources[kind + "_original"])
+    stdout = "{{ lookup('file', '" + str(original) + "') }}"
+    entries = yaml.safe_load((ROLE / "tasks/main/job_execution.yml").read_text())[-1]["loop"]
+    role_sources = dict(zip(["dispatcher", "entrypoint"], [entry["text"] for entry in entries]))
     inventory = tmp_path / "inventory.yml"
     inventory.write_text(yaml.safe_dump({"all": {"hosts": {"localhost": {
         "ansible_connection": "local", "ansible_python_interpreter": sys.executable,
@@ -187,9 +190,11 @@ def test_role_configures_source_idempotently(sources, tmp_path, kind):
         "hosts": "localhost", "connection": "local", "gather_facts": False,
         "vars": {
             "ansible_become": False,
+            "_agent_sandbox_dispatch_sources": {"results": [{"item": "agent-dispatch.sh", "stdout": stdout}]},
+            "_agent_sandbox_job_entrypoint_source": {"stdout": stdout},
             "job_source": {
                 "path": str(destination),
-                "text": "{{ lookup('file', '" + str(original) + "', rstrip=false) }}",
+                "text": role_sources[kind],
                 "changes": CHANGES[kind],
             },
         },
