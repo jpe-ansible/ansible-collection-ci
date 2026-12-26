@@ -1,0 +1,428 @@
+---
+argument_specs:
+  main:
+    short_description: Configure isolated agent execution with controlled egress and job dispatch.
+    options:
+      agent_sandbox_operator_user:
+        type: str
+        description: SSH user that the sandbox launcher uses to reach the host.
+      agent_sandbox_dispatch_access_enabled:
+        type: bool
+        description: Whether the role configures host access for the job dispatcher.
+      agent_sandbox_dispatch_user:
+        type: str
+        description: System user that receives job dispatcher access.
+      agent_sandbox_open_llm_role_id:
+        type: str
+        no_log: true
+        description: AppRole role ID used by the dispatcher to access its service.
+      agent_sandbox_open_llm_secret_id:
+        type: str
+        no_log: true
+        description: AppRole secret ID used by the dispatcher to access its service.
+      agent_sandbox_dispatch_alert_url:
+        type: str
+        description: Notification endpoint used to report dispatcher job results.
+      agent_sandbox_dispatch_alert_token:
+        type: str
+        no_log: true
+        description: Credential used to authenticate dispatcher notifications.
+      agent_sandbox_dispatch_command:
+        type: path
+        description: Host command that starts a dispatcher job with notification support.
+      agent_sandbox_dispatch_upstream_command:
+        type: path
+        description: Host command that starts a dispatcher job without notification support.
+      agent_sandbox_dispatch_root_command:
+        type: path
+        description: Privileged host helper that starts a dispatcher job.
+      agent_sandbox_dispatch_sudoers_file:
+        type: path
+        description: Sudoers file that grants the dispatcher command access.
+      agent_sandbox_dispatch_authorized_keys:
+        type: list
+        elements: str
+        description: SSH public keys allowed to invoke the job dispatcher.
+      agent_sandbox_dir:
+        type: path
+        description: Root directory for sandbox configuration and state.
+      agent_sandbox_squid_image:
+        type: str
+        description: Pinned container image used by the egress proxy.
+      agent_sandbox_probe_image:
+        type: str
+        description: Container image used for HTTP connectivity probes.
+      agent_sandbox_netprobe_image:
+        type: str
+        description: Container image used for network probes that need common utilities.
+      agent_sandbox_probe_external_ip:
+        type: str
+        description: IPv4 literal used to probe external routing.
+      agent_sandbox_probe_external_ip6:
+        type: str
+        description: IPv6 literal used to probe external routing.
+      agent_sandbox_probe_doh_host:
+        type: str
+        description: Hostname used to probe DNS over HTTPS connectivity.
+      agent_sandbox_probe_metadata_ip:
+        type: str
+        description: Metadata service address used to check blocked link-local access.
+      agent_sandbox_probe_doppler_url:
+        type: str
+        description: Endpoint used to check blocked secret-service access.
+      agent_sandbox_probe_laptop_url:
+        type: str
+        description: Optional endpoint used to probe access from the operator workstation.
+      agent_sandbox_proxy_container:
+        type: str
+        description: Name assigned to the egress proxy container.
+      agent_sandbox_allow_user:
+        type: str
+        description: System user that receives allowlist command access.
+      agent_sandbox_allow_access_enabled:
+        type: bool
+        description: Whether the role configures host access for allowlist updates.
+      agent_sandbox_allow_authorized_keys:
+        type: list
+        elements: str
+        description: SSH public keys allowed to update the operator egress allowlist.
+      agent_sandbox_allow_authorized_keys_file:
+        type: path
+        description: Authorized keys file used by the allowlist account.
+      agent_sandbox_allow_command:
+        type: path
+        description: Host command that updates the operator egress allowlist.
+      agent_sandbox_allow_sudoers_file:
+        type: path
+        description: Sudoers file that grants allowlist command access.
+      agent_sandbox_allowlist_log_dir:
+        type: path
+        description: Directory that stores allowlist request logs.
+      agent_sandbox_allowlist_log_file:
+        type: path
+        description: File that stores accepted allowlist changes.
+      agent_sandbox_operator_allowlist_dir:
+        type: path
+        description: Directory that stores the operator-managed egress allowlist.
+      agent_sandbox_operator_allowlist_file:
+        type: path
+        description: File that stores the operator-managed egress allowlist entries.
+      agent_sandbox_mirror_docs_enabled:
+        type: bool
+        description: Whether the role mirrors the public documentation tree for jobs.
+      agent_sandbox_git_mirror_url:
+        type: str
+        description: Base URL of the read-only Git mirror used for documentation checkout.
+      agent_sandbox_docs_checkout_path:
+        type: path
+        description: Host directory where the documentation repository is checked out.
+      agent_sandbox_docs_container_path:
+        type: path
+        description: Container path where the documentation checkout is mounted.
+      agent_sandbox_docs_source_path:
+        type: path
+        description: Host directory that holds the mirrored public documentation source.
+      agent_sandbox_docs_repository_url:
+        type: str
+        description: Git URL of the documentation repository to mirror.
+      agent_sandbox_docs_branch:
+        type: str
+        description: Branch checked out for the documentation mirror.
+      agent_sandbox_docs_exclude_paths:
+        type: list
+        elements: str
+        description: Repository-relative paths omitted from the documentation mirror.
+      agent_sandbox_network:
+        type: str
+        description: Docker network used by agent containers.
+      agent_sandbox_egress_network:
+        type: str
+        description: Docker network used by the egress proxy.
+      agent_sandbox_proxy_alias:
+        type: str
+        description: Network alias that agent containers use to reach the proxy.
+      agent_sandbox_proxy_port:
+        type: int
+        description: Port on which the egress proxy listens.
+      agent_sandbox_default_bridge_proxy_enabled:
+        type: bool
+        description: Whether the role publishes the proxy on the default Docker bridge.
+      agent_sandbox_zcode_web_enabled:
+        type: bool
+        description: Whether the role deploys the authenticated web coding service.
+      agent_sandbox_zcode_web_image:
+        type: str
+        description: Digest-pinned container image used by the web coding service.
+      agent_sandbox_zcode_web_container:
+        type: str
+        description: Name assigned to the web coding service container.
+      agent_sandbox_zcode_web_bind_address:
+        type: str
+        description: Host address on which the web coding service port is published.
+      agent_sandbox_zcode_web_host_port:
+        type: int
+        description: Host port published for the web coding service.
+      agent_sandbox_zcode_web_port:
+        type: int
+        description: Container port on which the web coding service listens.
+      agent_sandbox_zcode_web_env_file:
+        type: path
+        description: Host environment file mounted into the web coding service.
+      agent_sandbox_zcode_web_secret_group:
+        type: str
+        description: Host group that grants the web coding service access to its credentials.
+      agent_sandbox_zcode_web_data_dir:
+        type: path
+        description: Persistent data directory mounted into the web coding service.
+      agent_sandbox_zcode_web_work_dir:
+        type: path
+        description: Persistent workspace directory mounted into the web coding service.
+      agent_sandbox_zcode_web_memory_limit:
+        type: str
+        description: Memory limit configured for the web coding service container.
+      agent_sandbox_zcode_web_cpus:
+        type: str
+        description: CPU limit configured for the web coding service container.
+      agent_sandbox_zcode_web_pids_limit:
+        type: int
+        description: Maximum process count configured for the web coding service container.
+      agent_sandbox_dispatch_image:
+        type: str
+        description: Container image used to run dispatcher jobs.
+      agent_sandbox_dispatch_otel_resource_attributes:
+        type: dict
+        description: OpenTelemetry resource attributes added to dispatcher job telemetry.
+      agent_sandbox_dispatch_image_pull_timeout:
+        type: int
+        description: Maximum seconds allowed to pull a new dispatcher job image.
+      agent_sandbox_image_pull_timeout:
+        type: int
+        description: Maximum seconds allowed to pull the configured compose images.
+      agent_sandbox_dispatch_sources:
+        type: list
+        elements: str
+        description: Script files included in the dispatcher image.
+      agent_sandbox_dispatch_dispatcher:
+        type: path
+        description: Host path of the dispatcher executable.
+      agent_sandbox_dispatch_state_dir:
+        type: path
+        description: Directory that stores dispatcher state.
+      agent_sandbox_job_github_write:
+        type: bool
+        description: Whether jobs may request a GitHub write token.
+      agent_sandbox_opencode_context_tokens:
+        type: int
+        description: Context token limit configured for OpenCode jobs.
+      agent_sandbox_opencode_output_tokens:
+        type: int
+        description: Output token limit configured for OpenCode jobs.
+      agent_sandbox_job_entrypoint:
+        type: path
+        description: Container path of the dispatcher job entrypoint.
+      agent_sandbox_zcode_first_response_seconds:
+        type: int
+        description: Seconds allowed for a ZCode job to produce its first response.
+      agent_sandbox_zcode_refresh_stall_seconds:
+        type: int
+        description: Seconds allowed for a ZCode job to report progress between refresh updates.
+      agent_sandbox_job_backstop_seconds:
+        type: int
+        description: Maximum seconds a dispatcher job may run before it is stopped.
+      agent_sandbox_dispatch_bao_version:
+        type: str
+        description: OpenBao client release installed for dispatcher jobs.
+      agent_sandbox_dispatch_bao_bin:
+        type: path
+        description: Host path where the OpenBao client binary is installed.
+      agent_sandbox_dispatch_bao_stage_file:
+        type: path
+        description: Controller path used to stage the OpenBao client archive.
+      agent_sandbox_dispatch_bao_stage_dir:
+        type: path
+        description: Controller directory used to unpack the OpenBao client archive.
+      agent_sandbox_dispatch_alert_env_file:
+        type: path
+        description: Environment file used by the dispatcher notification service.
+      agent_sandbox_dispatch_bao_addr:
+        type: str
+        description: URL of the OpenBao service used by dispatcher jobs.
+      agent_sandbox_router_host:
+        type: str
+        description: Hostname of the model router used by dispatcher jobs.
+      agent_sandbox_dispatch_router_base_url:
+        type: str
+        description: Base API URL of the model router used by dispatcher jobs.
+      agent_sandbox_dispatch_vikunja_project:
+        type: int
+        description: Project identifier that receives dispatcher job results.
+      agent_sandbox_dispatch_vikunja_url:
+        type: str
+        description: API base URL used by dispatcher jobs to submit results.
+      agent_sandbox_dispatch_zammad_url:
+        type: str
+        description: API base URL used by dispatcher jobs to submit support requests.
+      agent_sandbox_dispatch_repo_denylist:
+        type: str
+        description: Comma-separated repository owners that dispatcher jobs must refuse.
+      agent_sandbox_dispatch_repo_allowlist:
+        type: list
+        elements: str
+        description: Repository owners that dispatcher jobs may act on.
+      agent_sandbox_dispatch_private_repo_allowlist:
+        type: list
+        elements: str
+        description: Exact repositories that trusted local jobs may access when private.
+      agent_sandbox_zcode_web_ingress_source_ips:
+        type: list
+        elements: str
+        description: Source addresses permitted to reach the web coding service.
+      agent_sandbox_bridge:
+        type: str
+        description: Host bridge interface used for agent container traffic.
+      agent_sandbox_egress_bridge:
+        type: str
+        description: Host bridge interface used for proxy-bound container traffic.
+      agent_sandbox_nft_table:
+        type: str
+        description: Name of the nftables table that filters container forwarding.
+      agent_sandbox_nft_file:
+        type: path
+        description: Host path of the rendered nftables rules file.
+      agent_sandbox_nft_service:
+        type: str
+        description: Systemd unit name that loads the nftables rules file.
+      agent_sandbox_spool_dir:
+        type: path
+        description: Host directory that stores agent session logs for shipping.
+      agent_sandbox_spool_retention_days:
+        type: int
+        description: Number of days session logs remain in the spool directory.
+      agent_sandbox_spool_prune_on_calendar:
+        type: str
+        description: Systemd calendar expression for pruning old session logs.
+      agent_sandbox_spool_mount:
+        type: path
+        description: Container path where the session log spool is mounted.
+      agent_sandbox_cribl_image:
+        type: str
+        description: Container image used by the session log shipping service.
+      agent_sandbox_cribl_container:
+        type: str
+        description: Name assigned to the session log shipping container.
+      agent_sandbox_cribl_edge_mac_address:
+        type: str
+        description: MAC address assigned to the session log shipping container.
+      agent_sandbox_cribl_config_dir:
+        type: path
+        description: Host directory that stores session log shipping configuration.
+      agent_sandbox_cribl_stream_host:
+        type: str
+        description: Stream service hostname used by session log shipping.
+      agent_sandbox_cribl_stream_address:
+        type: str
+        description: Stream service address used by session log shipping.
+      agent_sandbox_cribl_s2s_port:
+        type: int
+        description: Stream S2S port used by session log shipping.
+      agent_sandbox_cribl_ports:
+        type: dict
+        description: Stream frontend port for each supported command-line client.
+      agent_sandbox_cribl_packs:
+        type: list
+        elements: dict
+        description: Released Cribl packs and pipelines installed for session log shipping.
+      agent_sandbox_egress_domains:
+        type: dict
+        description: Grouped domain allowlist used by the egress proxy.
+      agent_sandbox_extra_egress_domains:
+        type: list
+        elements: str
+        description: Additional domains appended to the egress proxy allowlist.
+      agent_sandbox_pypi_cache_url:
+        type: str
+        description: Optional base URL of the Python package cache.
+      agent_sandbox_package_index_url:
+        type: str
+        description: Optional Python package index URL provided to sandbox jobs.
+      agent_sandbox_ci_resolver_enabled:
+        type: bool
+        description: Whether the role deploys the CI resolver service and timers.
+      agent_sandbox_ci_resolver_app_id:
+        type: str
+        description: GitHub App identifier used by the CI resolver.
+      agent_sandbox_ci_resolver_role_id:
+        type: str
+        no_log: true
+        description: AppRole role ID used by the CI resolver service.
+      agent_sandbox_ci_resolver_secret_id:
+        type: str
+        no_log: true
+        description: AppRole secret ID used by the CI resolver service.
+      agent_sandbox_ci_resolver_script:
+        type: path
+        description: Host path where the CI resolver script is installed.
+      agent_sandbox_ci_resolver_secret_helper:
+        type: path
+        description: Host path of the helper that reads CI resolver credentials.
+      agent_sandbox_ci_resolver_env_file:
+        type: path
+        description: Environment file used by the CI resolver service.
+      agent_sandbox_ci_resolver_approle_dir:
+        type: path
+        description: Directory that stores CI resolver AppRole credential files.
+      agent_sandbox_ci_resolver_github_mount:
+        type: str
+        description: OpenBao GitHub secrets engine mount used by the CI resolver.
+      agent_sandbox_ci_resolver_permission_set:
+        type: str
+        description: GitHub permission set requested by the CI resolver.
+      agent_sandbox_ci_resolver_secret_path:
+        type: str
+        description: OpenBao path that stores CI resolver service credentials.
+      agent_sandbox_ci_resolver_state_dir:
+        type: path
+        description: Directory that stores CI resolver state.
+      agent_sandbox_ci_resolver_checkout_dir:
+        type: path
+        description: Directory where the CI resolver checks out its prompt repository.
+      agent_sandbox_ci_resolver_workbook_dir:
+        type: path
+        description: Directory where the CI resolver checks out its workbook repository.
+      agent_sandbox_ci_resolver_workbook_repository:
+        type: str
+        description: Owner and repository name of the CI resolver workbook.
+      agent_sandbox_ci_resolver_org:
+        type: str
+        description: GitHub organization whose repositories the CI resolver checks.
+      agent_sandbox_ci_resolver_token_repo:
+        type: str
+        description: Owner and repository name used to request CI resolver tokens.
+      agent_sandbox_ci_resolver_repos:
+        type: list
+        elements: str
+        description: Owner and repository names the CI resolver checks for failed runs.
+      agent_sandbox_ci_resolver_max_attempts:
+        type: int
+        description: Maximum repair attempts made for a failed CI run.
+      agent_sandbox_ci_resolver_model_tiers:
+        type: str
+        description: Comma-separated model tiers used by the CI resolver.
+      agent_sandbox_ci_resolver_shadow:
+        type: bool
+        description: Whether the CI resolver runs in shadow mode without publishing fixes.
+      agent_sandbox_ci_resolver_vikunja_project:
+        type: int
+        description: Project identifier that receives CI resolver results.
+      agent_sandbox_ci_resolver_vikunja_url:
+        type: str
+        description: API base URL used by the CI resolver to submit results.
+      agent_sandbox_ci_resolver_zammad_group:
+        type: str
+        description: Support group that receives CI resolver reports.
+      agent_sandbox_ci_resolver_zammad_url:
+        type: str
+        description: API base URL used by the CI resolver to submit support requests.
+      agent_sandbox_ci_resolver_learn_on_calendar:
+        type: str
+        description: Systemd calendar expression for the CI resolver learning timer.
