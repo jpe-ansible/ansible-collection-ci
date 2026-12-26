@@ -115,8 +115,11 @@
           initContainers:
             - name: dind
               image: "{{ github_runner_arc_dind_image }}"
+              # The pod network of k3s takes packets of 1450 bytes. --mtu sets the default bridge, the
+              # other option every network a job creates.
               args: >-
-                {{ ['dockerd', '--host=unix:///var/run/docker.sock', '--group=$(DOCKER_GROUP_GID)']
+                {{ ['dockerd', '--host=unix:///var/run/docker.sock', '--group=$(DOCKER_GROUP_GID)', '--mtu=1450',
+                    '--default-network-opt=bridge=com.docker.network.driver.mtu=1450']
                    + (['--registry-mirror=http://' ~ github_runner_arc_registry_mirror,
                        '--insecure-registry=' ~ github_runner_arc_registry_mirror]
                       if github_runner_arc_registry_mirror | default('', true) else []) }}
