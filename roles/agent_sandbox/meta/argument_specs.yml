@@ -156,9 +156,6 @@ argument_specs:
       agent_sandbox_zcode_web_container:
         type: str
         description: Name assigned to the web coding service container.
-      agent_sandbox_zcode_web_bind_address:
-        type: str
-        description: Host address on which the web coding service port is published.
       agent_sandbox_zcode_web_host_port:
         type: int
         description: Host port published for the web coding service.
