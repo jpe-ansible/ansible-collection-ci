@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
@@ -47,9 +48,16 @@ def test_success_output_comes_from_the_container_and_keeps_the_last_20_lines():
     assert tail == lines[-20:]
 
 
-def test_report_prints_and_fails_on_non_zero_exit():
+@pytest.mark.parametrize(
+    ("result", "check_mode", "fails"),
+    [({"status": 0}, False, False), ({"status": 1}, False, True), ({}, False, True),
+     ({}, True, False), ({"status": 1}, True, True)],
+)
+def test_report_prints_and_fails_on_non_zero_exit(result, check_mode, fails):
     assert REPORT[0]["no_log"] is False
-    assert "hatchet_docker_oneshot_result.status" in REPORT[1]["when"]
+    templar = Templar(loader=DataLoader())
+    templar.available_variables = {"hatchet_docker_oneshot_result": result, "ansible_check_mode": check_mode}
+    assert templar.template(trust_as_template("{{ " + REPORT[1]["when"] + " }}")) is fails
 
 
 def test_both_one_shot_containers_register_and_report():
