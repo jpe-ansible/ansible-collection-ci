@@ -61,7 +61,7 @@ def test_a_job_that_cannot_be_planned_is_blocked_once_without_a_judgment(loop, d
     vikunja = LoopVikunja(new(description))
     assert loop("dev_job_run", vikunja) == {"jobs": {7: "blocked"}}
     assert loop.model.asked == [] and vikunja.titles(7) == {"dev-job", "dev-job:blocked"}
-    assert loop("dev_job_run", vikunja) == {"jobs": {}}
+    assert loop("dev_job_run", vikunja) == {"jobs": {7: "skipped"}}
     assert len(vikunja.texts(7)) == 1
 
 
@@ -72,10 +72,9 @@ def test_an_empty_plan_or_a_foreign_repository_blocks_with_the_planners_reason(l
     assert vikunja.texts(7) == ["dev-job: blocked, the planner refused: names no change"]
 
 
-def test_a_failed_model_call_fails_the_run_after_the_other_jobs_finish(loop):
+def test_a_failed_model_call_fails_only_its_own_run(loop):
     vikunja = LoopVikunja(new("repo: o/r"), {"id": 8, "labels": ["dev-job"], "description": "repo: x/y"})
-    with pytest.raises(RuntimeError, match=r"\[7\]"):
-        loop("dev_job_run", vikunja)
+    assert loop("dev_job_run", vikunja) == {"jobs": {7: "error", 8: "blocked"}}
     assert vikunja.titles(7) == {"dev-job"} and "dev-job:blocked" in vikunja.titles(8)
 
 

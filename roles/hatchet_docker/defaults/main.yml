@@ -152,7 +152,7 @@ hatchet_docker_work_loop_repo_allowlist: "{{ lookup('ansible.builtin.env', 'OPEN
 hatchet_docker_work_loop_audit_task: 0
 # Upper bound on concurrent OpenHands runs.
 hatchet_docker_work_loop_max_runs: 2
-hatchet_docker_work_loop_agent_timeout_s: 900
+hatchet_docker_work_loop_agent_timeout_s: 400
 # Work-loop secrets, published by the resource-domain secrets prefetch
 # (playbooks/site/00-resource-domain-secrets-prefetch.yml). Keys:
 # HATCHET_CLIENT_TOKEN, work_loop_llm_router_key, hindsight_api_key, and

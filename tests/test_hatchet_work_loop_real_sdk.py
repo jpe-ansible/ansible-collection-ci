@@ -8,6 +8,7 @@ import json
 import os
 import socket
 import sys
+from datetime import timedelta
 from importlib.metadata import version
 from pathlib import Path
 from threading import Thread
@@ -87,6 +88,7 @@ def test_work_loop_workflows_use_the_pinned_real_sdk(monkeypatch):
             (worker.fanouts[1], "fanout-triage", ["26 * * * *"], []),
             (worker.dispatch, "work-loop-dispatch", ["3-59/10 * * * *"], []),
             (worker.dev_job_run, "work-loop-dev-job", ["9-59/10 * * * *"], []),
+            (worker.dev_job_item, "work-loop-dev-job-item", [], []),
             (worker.audit, "work-loop-audit", ["11 */2 * * *"], []),
             (worker.approve, "work-loop-approve", [], []),
         )
@@ -107,6 +109,9 @@ def test_work_loop_workflows_use_the_pinned_real_sdk(monkeypatch):
             assert concurrency[0].strategy == ("GROUP_ROUND_ROBIN" if queues else "CANCEL_NEWEST")
 
         assert worker.approve._task._retries == 3
+        assert worker.dev_job_item._task._concurrency[0].expression == "string(input.id)"
+        steps = (worker.dispatch, worker.audit, worker.dev_job_run, worker.dev_job_item, worker.fanout_item)
+        assert {step._task._execution_timeout for step in steps} == {timedelta(minutes=15)}
 
         limit = worker.fanout_item.tasks[0]._concurrency
         assert [(rule.max_runs, rule.strategy) for rule in limit] == [(4, "GROUP_ROUND_ROBIN")]

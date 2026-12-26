@@ -189,7 +189,7 @@ argument_specs:
         description: Concurrent run cap passed as C(WORK_LOOP_MAX_RUNS).
       hatchet_docker_work_loop_agent_timeout_s:
         type: int
-        default: 900
+        default: 400
         description: Timeout in seconds passed as C(WORK_LOOP_AGENT_TIMEOUT_S).
       hatchet_docker_work_loop_secrets:
         type: dict
