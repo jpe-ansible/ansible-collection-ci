@@ -193,8 +193,11 @@ def dev_job_run(input: dict[str, Any] | None, ctx: Context) -> dict:
 @hatchet.task(
     name="work-loop-dev-job-item",
     input_validator=dict[str, Any],
-    # One run per job at a time. The key must be a string.
-    concurrency=ConcurrencyStrategy(expression="string(input.id)", max_runs=1, strategy="CANCEL_NEWEST"),
+    # One run per job at a time, and four in all; the others wait. The key must be a string.
+    concurrency=[
+        ConcurrencyStrategy(expression="string(input.id)", max_runs=1, strategy="CANCEL_NEWEST"),
+        ConcurrencyStrategy(expression="'work-loop-dev-job-item'", max_runs=4, strategy="GROUP_ROUND_ROBIN"),
+    ],
     execution_timeout=timedelta(minutes=15),
     retries=0,
 )

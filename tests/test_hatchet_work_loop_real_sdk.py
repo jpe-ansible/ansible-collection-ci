@@ -102,7 +102,7 @@ def test_work_loop_workflows_use_the_pinned_real_sdk(monkeypatch):
             assert workflow.input_validator.validate_python(payload) == payload
             assert workflow.input_validator.validate_python({}) == {}
             concurrency = workflow.tasks[0]._concurrency
-            assert len(concurrency) == 1
+            assert len(concurrency) == (2 if workflow is worker.dev_job_item else 1)
             assert isinstance(concurrency[0], sdk.ConcurrencyStrategy)
             assert concurrency[0].max_runs == 1
             queues = name.startswith("fanout-") or name == "work-loop-approve"
@@ -113,8 +113,8 @@ def test_work_loop_workflows_use_the_pinned_real_sdk(monkeypatch):
         steps = (worker.dispatch, worker.audit, worker.dev_job_run, worker.dev_job_item, worker.fanout_item)
         assert {step._task._execution_timeout for step in steps} == {timedelta(minutes=15)}
 
-        limit = worker.fanout_item.tasks[0]._concurrency
-        assert [(rule.max_runs, rule.strategy) for rule in limit] == [(4, "GROUP_ROUND_ROBIN")]
+        for limit in (worker.fanout_item._task._concurrency[0], worker.dev_job_item._task._concurrency[1]):
+            assert (limit.max_runs, limit.strategy) == (4, "GROUP_ROUND_ROBIN")
         assert worker.fanout_item.create_bulk_run_item(input={"entry": "triage", "id": 1}) is not None
 
         ref = SimpleNamespace(workflow_run_id="run-1")
