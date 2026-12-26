@@ -10,6 +10,7 @@ import os
 import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from threading import Thread
 from typing import Any
 from uuid import uuid4
 
@@ -18,6 +19,7 @@ from github_audit import PR_URL, count_outcomes, pull_state
 from hatchet_sdk import ConcurrencyStrategy, Context, Hatchet
 from hindsight import retain
 from router_io import decide, emit, load_entries
+from slack_ok import listen, save
 from task_item import approved, change, compare, find, label_titles, list_ids, notes, read_tasks, run_item, similar
 
 HERE = Path(__file__).resolve().parent
@@ -161,7 +163,7 @@ def workflow_task(name: str, crons: list[str], events: list[str]):
         on_events=events,
         input_validator=dict[str, Any],
         concurrency=single_flight(f"work-loop-{name}"),
-        execution_timeout=timedelta(minutes=45),
+        execution_timeout=timedelta(minutes=15),
         retries=0,
     )
 
@@ -178,7 +180,29 @@ def audit(input: dict[str, Any] | None, ctx: Context) -> dict:
 
 @workflow_task("dev-job", ["9-59/10 * * * *"], [])
 def dev_job_run(input: dict[str, Any] | None, ctx: Context) -> dict:
-    return run_workflow("dev-job", ctx, DevJobs(judge, REPOS).steps)
+    """Start one run per open job, so each job has the whole time limit."""
+    if paused():
+        emit(ctx, {"event": "paused", "run": f"dev-job-{ctx.workflow_run_id}"})
+        return {}
+    ids = [task["id"] for task in find("done = false && labels in {dev-job}, {openhands}")]
+    for task_id in ids:
+        dev_job_item.run({"id": task_id}, wait_for_result=False)
+    return {"started": ids}
+
+
+@hatchet.task(
+    name="work-loop-dev-job-item",
+    input_validator=dict[str, Any],
+    # One run per job at a time, and four in all; the others wait. The key must be a string.
+    concurrency=[
+        ConcurrencyStrategy(expression="string(input.id)", max_runs=1, strategy="CANCEL_NEWEST"),
+        ConcurrencyStrategy(expression="'work-loop-dev-job-item'", max_runs=4, strategy="GROUP_ROUND_ROBIN"),
+    ],
+    execution_timeout=timedelta(minutes=15),
+    retries=0,
+)
+def dev_job_item(input: dict[str, Any], ctx: Context) -> dict:
+    return run_workflow("dev-job", ctx, lambda ctx, run: DevJobs(judge, REPOS).step(int(input["id"]), ctx, run))
 
 
 @hatchet.task(
@@ -191,7 +215,7 @@ def dev_job_run(input: dict[str, Any] | None, ctx: Context) -> dict:
     ),
     # Items wait for a free slot, so a long batch must not expire in the queue.
     schedule_timeout=timedelta(hours=12),
-    execution_timeout=timedelta(minutes=20),
+    execution_timeout=timedelta(minutes=15),
     retries=2,
     backoff_factor=4,
     backoff_max=timedelta(minutes=2),
@@ -200,6 +224,18 @@ def fanout_item(input: dict[str, Any], ctx: Context) -> dict:
     result = run_item(FANOUTS[input["entry"]], int(input["id"]), input.get("dry_run", False), input.get("similar", []))
     emit(ctx, {"event": "fanout-item", "entry": input["entry"], **result})
     return result
+
+
+@hatchet.task(
+    name="work-loop-approve",
+    input_validator=dict[str, Any],
+    concurrency=ConcurrencyStrategy(expression="'work-loop-approve'", max_runs=1, strategy="GROUP_ROUND_ROBIN"),
+    schedule_timeout=timedelta(hours=12),
+    execution_timeout=timedelta(minutes=5),
+    retries=3,
+)
+def approve(input: dict[str, Any], ctx: Context) -> None:
+    save(input)
 
 
 @hatchet.task(
@@ -270,8 +306,10 @@ fanouts = [fan_out(name, entry) for name, entry in FANOUTS.items()]
 
 
 def main() -> None:
-    workflows = [dispatch, audit, dev_job_run, fanout_item, fanout_snapshot, *fanouts]
+    workflows = [dispatch, audit, dev_job_run, dev_job_item, fanout_item, fanout_snapshot, approve, *fanouts]
     worker = hatchet.worker("work-loop-worker", workflows=workflows, slots=12)
+    if os.environ.get("WORK_LOOP_OPERATOR_SLACK_USER"):
+        Thread(target=listen, args=(lambda click: approve.run(click, wait_for_result=False),), daemon=True).start()
     worker.start()
 
 

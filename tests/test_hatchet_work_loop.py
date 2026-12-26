@@ -126,7 +126,7 @@ def test_audit_records_the_limit_and_asks_once_about_each_stale_task(loop, monke
     assert [vikunja.texts(number).count(question) for number in (10, 9, 11, 12, 13, 14, 2, 3)] == [1, 1, 0, 0, 1, 0, 1, 0]
 
 
-@pytest.mark.parametrize("workflow", ["dispatch", "audit", "dev_job_run"])
+@pytest.mark.parametrize("workflow", ["dispatch", "audit", "dev_job_run", "dev_job_item"])
 @pytest.mark.parametrize("value", ["true", "invalid"])
 def test_the_pause_stops_every_loop_workflow_before_its_first_request(loop, monkeypatch, workflow, value):
     monkeypatch.setenv("WORK_LOOP_DISPATCH_PAUSED", value)

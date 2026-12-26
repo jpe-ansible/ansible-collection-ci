@@ -104,6 +104,10 @@ it reads from OpenBao.
 The worker reads GitHub with a token it mints from the set `work-loop-read`, which only reads. No workflow picks up a
 task whose title or description matches `hatchet_docker_work_loop_skip_topics`.
 
+Set `hatchet_docker_work_loop_operator_slack_user` to the approving Slack user id to start the Socket Mode listener.
+It records `Yes`, `Yes, first`, and `Never` clicks
+on posted task cards in Vikunja; posting those cards is handled separately.
+
 Every judgment is one request to `hatchet_docker_work_loop_model`, bound to a JSON schema. Each file in `decisions/`
 holds one judgment's `prompt` and `[schema]`. The worker reads and writes Vikunja through its REST API.
 
@@ -177,7 +181,9 @@ Each loop run writes its outcome to two Hindsight memory banks, its own and a sh
 
 The fan-out `coding` reads the important open tasks and labels each one `dev-job` or `coding:no`. A task whose rollout
 or live proof follows the merge is a `dev-job` when its pull request can be written and checked without it. The `dev-job`
-workflow runs every ten minutes on open tasks labelled `dev-job`. A task may name its repository on a
+workflow runs every ten minutes and starts one `work-loop-dev-job-item` run for each open task labelled `dev-job` or
+`openhands`; a task whose run is still going gets no second one. At most four of these runs work at the same time, the
+others wait. A task may name its repository on a
 `repo: <owner>/<name>` line and a job profile on a `profile: <name>` line (`files/work_loop/profiles/`). Each stage is
 its own session. The `dev_plan` judgment plans the job and names a repository from the allowlist when the task names
 none; the workflow writes both into a comment and adds `dev-job:planned` and `openhands:ready`. The dispatch comment

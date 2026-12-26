@@ -1,7 +1,6 @@
 """GitHub API helpers for the Hatchet work-loop workflows."""
 
 import json
-import os
 import re
 import time
 import urllib.request
@@ -11,7 +10,7 @@ from urllib.error import HTTPError
 
 from hatchet_sdk import Context
 
-from router_io import http_json
+from router_io import bao_read, http_json
 
 GITHUB_API = "https://api.github.com/repos/"
 PR_URL = re.compile(r"https://github\.com/([^/\s]+)/([^/\s]+)/pull/(\d+)")
@@ -26,11 +25,8 @@ COLLEAGUES = ("OWNER", "MEMBER", "COLLABORATOR")
 @lru_cache(maxsize=1)
 def read_token(_half_hour: int) -> str:
     """Log in to OpenBao and mint the read-only GitHub token. It lives an hour and is used for half of that."""
-    base = os.environ["OPENBAO_ADDR"].rstrip("/") + "/v1/"
-    identity = {"role_id": os.environ["WORK_LOOP_OPENBAO_ROLE_ID"], "secret_id": os.environ["WORK_LOOP_OPENBAO_SECRET_ID"]}
     try:
-        login = http_json(base + "auth/approle/login", "", identity)["auth"]["client_token"]
-        return http_json(base + "github-openhands/token/work-loop-read", login)["data"]["token"]
+        return bao_read("github-openhands/token/work-loop-read")["token"]
     except (OSError, ValueError, KeyError) as error:
         raise RuntimeError(f"no GitHub read token from OpenBao: {error}") from error
 

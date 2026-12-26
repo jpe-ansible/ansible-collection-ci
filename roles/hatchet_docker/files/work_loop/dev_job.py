@@ -9,7 +9,7 @@ from hatchet_sdk import Context
 
 from github_audit import PR_URL, pull_diff, pull_state
 from router_io import emit
-from task_item import change, find, label_titles, notes
+from task_item import change, label_titles, notes, read_tasks
 
 PROFILES = Path(__file__).resolve().parent / "profiles"
 REPO_LINE = re.compile(r"repo:\s*([\w.-]+/[\w.-]+)")
@@ -202,18 +202,14 @@ class DevJobs:
             return reconcile("pending")
         return reconcile("ready", validated=True)
 
-    def steps(self, ctx: Context, run: str) -> dict:
-        outcomes = {}
-        for job in map(job_state, find("done = false && labels in {dev-job}, {openhands}")):
+    def step(self, task_id: int, ctx: Context, run: str) -> dict:
+        try:
+            job = job_state(read_tasks([task_id])[0])
             labels = set(label_titles(job))
             if "dev-job:blocked" in labels and not job.get("dispatch"):
-                continue
+                return {"task": task_id, "outcome": "skipped"}
             step = self.check if labels & {"dev-job:planned", "openhands"} else self.plan
-            try:
-                outcomes[job["id"]] = step(job, ctx, run)
-            except Exception as error:  # one job's failure never stops the others
-                emit(ctx, {"event": "dev_job_error", "run": run, "task": job["id"], "error": f"{type(error).__name__}: {error}"[:300]})
-                outcomes[job["id"]] = "error"
-        if failed := [task_id for task_id, outcome in outcomes.items() if outcome == "error"]:
-            raise RuntimeError(f"jobs that failed on an error: {failed}")
-        return {"jobs": outcomes}
+            return {"task": task_id, "outcome": step(job, ctx, run)}
+        except Exception as error:
+            emit(ctx, {"event": "dev_job_error", "run": run, "task": task_id, "error": f"{type(error).__name__}: {error}"[:300]})
+            raise

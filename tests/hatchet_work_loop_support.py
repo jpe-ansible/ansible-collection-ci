@@ -76,7 +76,7 @@ class LoopVikunja:
     LABELS = (
         "openhands", "openhands:ready", "dev-job", "dev-job:planned", "dev-job:validated", "dev-job:blocked", "review",
         "coding:no", "check:stale", "from:untrusted", "check:priority", "needs:info", "gpu:yes", "gpu:no",
-        "size:small", "size:medium", "size:large", "check:duplicate", "approved",
+        "size:small", "size:medium", "size:large", "check:duplicate", "approved", "dev-job:proposed",
     )
 
     def __init__(self, *tasks):
@@ -154,7 +154,7 @@ def work_loop(monkeypatch):
     monkeypatch.setenv("WORK_LOOP_SKIP_TOPICS", "private[- ]?thing")
     monkeypatch.setenv("WORK_LOOP_VIKUNJA_USER", "svc-agent-loop")
     monkeypatch.syspath_prepend(str(WORK_LOOP))
-    for name in ("github_audit", "router_io", "hindsight", "dev_job", "task_item"):
+    for name in ("github_audit", "router_io", "hindsight", "dev_job", "task_item", "slack_ok"):
         monkeypatch.delitem(sys.modules, name, raising=False)
     spec = importlib.util.spec_from_file_location("work_loop_worker", WORK_LOOP / "worker.py")
     module = importlib.util.module_from_spec(spec)
@@ -164,8 +164,10 @@ def work_loop(monkeypatch):
 
 @pytest.fixture
 def loop(work_loop, monkeypatch):
-    """Run one loop workflow against a fake Vikunja and a fake model."""
+    """Run one loop workflow, and every job it starts, against a fake Vikunja and a fake model."""
     monkeypatch.setenv("WORK_LOOP_DISPATCH_PAUSED", "false")
+    started = []
+    work_loop.dev_job_item.run = lambda job, wait_for_result: started.append(job)
 
     def run(name, vikunja, **judgments):
         module = sys.modules["task_item"]
@@ -173,7 +175,17 @@ def loop(work_loop, monkeypatch):
         module.label_id.cache_clear()
         run.model = FakeModel(judgments)
         monkeypatch.setattr(work_loop, "decide", run.model)
-        return getattr(work_loop, name)({}, FakeContext())
+        started.clear()
+        result = getattr(work_loop, name)({}, FakeContext())
+        if "started" not in result:
+            return result
+        jobs = {}
+        for job in started:
+            try:
+                jobs[job["id"]] = work_loop.dev_job_item(job, FakeContext())["outcome"]
+            except KeyError:  # the fake model has no answer
+                jobs[job["id"]] = "error"
+        return {"jobs": jobs}
 
     run.module = work_loop
     return run
