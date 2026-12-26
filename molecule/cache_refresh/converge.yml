@@ -113,7 +113,9 @@
 
     - name: Request an uncached versioned Node.js checksum list through raw_cache
       ansible.builtin.uri:
-        url: "http://{{ ansible_facts['default_ipv4']['address'] }}:{{ raw_cache_port }}/nodejs_dist/dist/v24.1.2/SHASUMS256.txt"
+        url: >-
+          http://{{ ansible_facts['default_ipv4']['address'] }}:{{ raw_cache_port
+          }}/nodejs_dist/dist/v24.1.0/SHASUMS256.txt
         method: GET
         status_code: 200
         return_content: true
@@ -125,11 +127,11 @@
 
     - name: Assert the uncached version arrived and was stored
       ansible.builtin.stat:
-        path: "{{ raw_cache_cache_dir }}/releases/nodejs_dist/dist/v24.1.2/SHASUMS256.txt"
+      path: "{{ raw_cache_cache_dir }}/releases/nodejs_dist/dist/v24.1.0/SHASUMS256.txt"
       register: _raw_cache_version_file
 
     - name: Verify versioned response content and persistent storage
       ansible.builtin.assert:
         that:
-          - "'node-v24.1.2-linux-x64.tar.xz' in _raw_cache_version_request.content"
+          - "'node-v24.1.0-linux-x64.tar.xz' in _raw_cache_version_request.content"
           - _raw_cache_version_file.stat.exists
