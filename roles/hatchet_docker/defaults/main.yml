@@ -139,8 +139,8 @@ hatchet_docker_work_loop_fanout_limit: 4
 hatchet_docker_work_loop_vikunja_url: "https://vikunja.{{ ingress_domain }}"
 hatchet_docker_work_loop_vikunja_user: svc-agent-loop
 hatchet_docker_work_loop_vikunja_token_mount: agent-tier
-hatchet_docker_work_loop_vikunja_token_path: vikunja-pepper
-hatchet_docker_work_loop_vikunja_token_field: VIKUNJA_AGENT_PEPPER_TOKEN
+hatchet_docker_work_loop_vikunja_token_path: vikunja-loop
+hatchet_docker_work_loop_vikunja_token_field: VIKUNJA_AGENT_LOOP_TOKEN
 # Vikunja project whose webhook starts the OpenHands task-to-PR automation.
 hatchet_docker_work_loop_openhands_project: "{{ openhands_vikunja_task_project_id | default(0) }}"
 hatchet_docker_work_loop_repo_allowlist: "{{ lookup('ansible.builtin.env', 'OPENHANDS_VIKUNJA_TASK_REPO_ALLOWLIST') }}"

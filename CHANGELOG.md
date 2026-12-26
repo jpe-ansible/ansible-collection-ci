@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.20.0...v0.21.0) (2026-12-26)
+
+
+### Features
+
+* **work-loop:** use the loop own tracker account ([#108](https://github.com/jpe-ansible/ansible-collection-ci/issues/108)) ([9eb32c8](https://github.com/jpe-ansible/ansible-collection-ci/commit/9eb32c8f4f23adb93413f9dcda15087709cb6e7f))
+
 ## [0.20.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.19.0...v0.20.0) (2026-12-26)
 
 

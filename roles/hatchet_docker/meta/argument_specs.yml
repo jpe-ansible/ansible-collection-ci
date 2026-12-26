@@ -158,11 +158,11 @@ argument_specs:
         description: Vikunja account the work loop writes with; only its comments count as approvals.
       hatchet_docker_work_loop_vikunja_token_path:
         type: str
-        default: vikunja-pepper
+        default: vikunja-loop
         description: Secret path queried for the work-loop Vikunja token.
       hatchet_docker_work_loop_vikunja_token_field:
         type: str
-        default: VIKUNJA_AGENT_PEPPER_TOKEN
+        default: VIKUNJA_AGENT_LOOP_TOKEN
         description: Field name read from the secret response into C(WORK_LOOP_VIKUNJA_TOKEN).
       hatchet_docker_work_loop_openhands_project:
         type: int
