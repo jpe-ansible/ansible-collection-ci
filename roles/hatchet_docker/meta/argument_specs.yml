@@ -1,0 +1,199 @@
+---
+argument_specs:
+  main:
+    short_description: Self-hosted Hatchet batch workflow control plane on Docker Compose
+    description:
+      - Runs Hatchet schema migration and database seeding once, then deploys dashboard and engine replicas.
+      - Optionally runs the Python work-loop worker container when O(hatchet_docker_work_loop_enabled) is true.
+      - >-
+        Not checked at the start, because the value comes from the inventory or the run: hatchet_docker_admin_email,
+        hatchet_docker_database_url, hatchet_docker_db_port, hatchet_docker_engine_broadcast_address,
+        hatchet_docker_engine_fqdn, hatchet_docker_engine_ingress_backends, hatchet_docker_engine_ingress_ha_ready,
+        hatchet_docker_engine_ingress_route, hatchet_docker_fqdn, hatchet_docker_grpc_port,
+        hatchet_docker_health_port, hatchet_docker_ingress_ha_ready, hatchet_docker_ingress_routes,
+        hatchet_docker_server_url, hatchet_docker_subdomain, hatchet_docker_ui_ingress_backends,
+        hatchet_docker_ui_ingress_ha_ready, hatchet_docker_ui_ingress_route, hatchet_docker_web_port,
+        hatchet_docker_work_loop_router_base_url, hatchet_docker_work_loop_vikunja_url.
+    options:
+      # Required inputs without defaults
+      hatchet_docker_db_host:
+        type: str
+        required: true
+        description: Hostname or address passed as C(DATABASE_POSTGRES_HOST) and in C(DATABASE_URL).
+      hatchet_docker_db_password:
+        type: str
+        required: true
+        no_log: true
+        description: PostgreSQL password passed to migration, seeding, and the Compose stack.
+      hatchet_docker_admin_password:
+        type: str
+        required: true
+        no_log: true
+        description: Admin password passed as C(ADMIN_PASSWORD) during seeding and to the Compose stack.
+      hatchet_docker_server_auth_cookie_secrets:
+        type: str
+        required: true
+        no_log: true
+        description: Cookie signing secrets passed as C(SERVER_AUTH_COOKIE_SECRETS).
+      hatchet_docker_server_encryption_master_keyset:
+        type: str
+        required: true
+        no_log: true
+        description: Master encryption keyset passed as C(SERVER_ENCRYPTION_MASTER_KEYSET).
+      hatchet_docker_server_encryption_jwt_private_keyset:
+        type: str
+        required: true
+        no_log: true
+        description: JWT private keyset passed as C(SERVER_ENCRYPTION_JWT_PRIVATE_KEYSET).
+      hatchet_docker_server_encryption_jwt_public_keyset:
+        type: str
+        required: true
+        no_log: true
+        description: JWT public keyset passed as C(SERVER_ENCRYPTION_JWT_PUBLIC_KEYSET).
+
+      # Container images and runtime
+      hatchet_docker_migrate_image:
+        type: str
+        description: Container image run once for PostgreSQL schema migration.
+      hatchet_docker_admin_image:
+        type: str
+        description: Container image run once with C(quickstart) to seed Hatchet.
+      hatchet_docker_engine_image:
+        type: str
+        description: Container image for the C(hatchet-engine) service in Docker Compose.
+      hatchet_docker_dashboard_image:
+        type: str
+        description: Container image for the C(hatchet-dashboard) service in Docker Compose.
+      hatchet_docker_data_dir:
+        type: path
+        default: /opt/hatchet
+        description: Directory storing rendered C(docker-compose.yml) and the optional C(work_loop/) package.
+      hatchet_docker_restart_policy:
+        type: str
+        default: unless-stopped
+        description: Docker restart policy applied to all Compose services.
+
+      # Ports
+      hatchet_docker_ui_container_port:
+        type: int
+        default: 80
+        description: Container port exposed by C(hatchet-dashboard) and mapped from O(hatchet_docker_web_port).
+      hatchet_docker_api_container_port:
+        type: int
+        default: 8080
+        description: Port passed as C(SERVER_PORT) and probed for dashboard API readiness.
+      hatchet_docker_grpc_container_port:
+        type: int
+        default: 7070
+        description: Port passed as C(SERVER_GRPC_PORT) and used for internal gRPC broadcast addresses.
+      hatchet_docker_health_container_port:
+        type: int
+        default: 8733
+        description: Container health port mapped from O(hatchet_docker_health_port) and probed at C(/ready).
+
+      # Database
+      hatchet_docker_db_name:
+        type: str
+        default: hatchet
+        description: PostgreSQL database name used in C(DATABASE_URL) and Compose settings.
+      hatchet_docker_db_user:
+        type: str
+        default: hatchet
+        description: PostgreSQL username used in C(DATABASE_URL) and Compose settings.
+      hatchet_docker_db_ssl_mode:
+        type: str
+        default: disable
+        description: SSL mode query parameter for C(DATABASE_URL) and C(DATABASE_POSTGRES_SSL_MODE).
+      # URLs and admin identity
+      hatchet_docker_admin_name:
+        type: str
+        default: Hatchet Admin
+        description: Admin display name passed as C(ADMIN_NAME) during seeding and to Compose.
+
+      # HA topology and ingress inspection
+      hatchet_docker_min_replicas:
+        type: int
+        default: 2
+        description: Minimum control-plane group members asserted before deploy and checked for ingress readiness.
+      hatchet_docker_control_plane_group:
+        type: str
+        default: docker_ai_group
+        description: Inventory group whose length determines O(hatchet_docker_replicas).
+      hatchet_docker_replicas:
+        type: int
+        description: >-
+          Member count of O(hatchet_docker_control_plane_group) asserted against
+          O(hatchet_docker_min_replicas).
+      # Optional work-loop worker
+      hatchet_docker_work_loop_enabled:
+        type: bool
+        default: false
+        description: Enables validation, secret lookup, package copy, and Compose service for the work-loop worker.
+      hatchet_docker_work_loop_dispatch_paused:
+        type: bool
+        default: true
+        description: Passed as C(WORK_LOOP_DISPATCH_PAUSED) to pause dispatch, audit, and dev-job workflows.
+      hatchet_docker_work_loop_image:
+        type: str
+        description: Container image used for the C(hatchet-work-loop) Compose service.
+      hatchet_docker_work_loop_sdk_version:
+        type: str
+        default: "2.1.1"
+        description: Version of C(hatchet-sdk) installed when C(hatchet-work-loop) starts.
+      hatchet_docker_work_loop_model:
+        type: str
+        default: review-local
+        description: Model alias asserted non-empty and passed as C(WORK_LOOP_MODEL).
+      hatchet_docker_work_loop_fanout_limit:
+        type: int
+        default: 4
+        description: Maximum concurrent fan-out items passed as C(WORK_LOOP_FANOUT_LIMIT).
+      hatchet_docker_work_loop_vikunja_token_mount:
+        type: str
+        default: agent-tier
+        description: Secret engine mount queried for the work-loop Vikunja token.
+      hatchet_docker_work_loop_vikunja_token_path:
+        type: str
+        default: vikunja-pepper
+        description: Secret path queried for the work-loop Vikunja token.
+      hatchet_docker_work_loop_vikunja_token_field:
+        type: str
+        default: VIKUNJA_AGENT_PEPPER_TOKEN
+        description: Field name read from the secret response into C(WORK_LOOP_VIKUNJA_TOKEN).
+      hatchet_docker_work_loop_openhands_project:
+        type: int
+        description: Project id asserted positive and passed as C(WORK_LOOP_OPENHANDS_PROJECT).
+      hatchet_docker_work_loop_repo_allowlist:
+        type: str
+        description: Repository allowlist asserted non-empty and passed as C(WORK_LOOP_REPO_ALLOWLIST).
+      hatchet_docker_work_loop_audit_task:
+        type: int
+        default: 0
+        description: Task id asserted positive when enabled and passed as C(WORK_LOOP_AUDIT_TASK).
+      hatchet_docker_work_loop_max_runs:
+        type: int
+        default: 2
+        description: Concurrent run cap passed as C(WORK_LOOP_MAX_RUNS).
+      hatchet_docker_work_loop_agent_timeout_s:
+        type: int
+        default: 900
+        description: Timeout in seconds passed as C(WORK_LOOP_AGENT_TIMEOUT_S).
+      hatchet_docker_work_loop_secrets:
+        type: dict
+        default: {}
+        no_log: true
+        description: Mapping providing work-loop client, router, Hindsight, and secret-store login credentials.
+      hatchet_docker_work_loop_openbao_addr:
+        type: str
+        description: Secret-store address asserted non-empty and passed as C(OPENBAO_ADDR).
+      hatchet_docker_work_loop_skip_topics:
+        type: str
+        description: Regular expression asserted non-empty and passed as C(WORK_LOOP_SKIP_TOPICS).
+      hatchet_docker_work_loop_hindsight_url:
+        type: str
+        default: ""
+        description: Memory API URL passed as C(WORK_LOOP_HINDSIGHT_URL); empty disables memory lookup.
+      hatchet_docker_work_loop_hindsight_shared_bank:
+        type: str
+        default: homelab-shared
+        description: Shared memory bank name passed as C(WORK_LOOP_HINDSIGHT_SHARED_BANK).

@@ -109,7 +109,7 @@ holds one judgment's `prompt` and `[schema]`. The worker reads and writes Vikunj
 
 Everything that follows a rule is code. `dispatch` hands the ready tasks with the highest priority, then the oldest, to
 OpenHands while fewer runs than the limit are open; a run without a result counts as open for 75 minutes, then
-`dev-job` blocks its task with a comment. `audit` sets
+`dev-job` blocks its task with a comment. A task that Vikunja shows as blocked by an open task waits. `audit` sets
 the limit: it starts at 2, rises by one while 7 of the last 10 reviewed pull requests passed, falls to 1 below 5 of 10,
 and never exceeds `hatchet_docker_work_loop_max_runs`. It also asks once on every stale task: a run without a result
 after 75 minutes, a pull request that has waited for more than a day, or a ready task without a change for seven days. Its

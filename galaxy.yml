@@ -1,7 +1,7 @@
 ---
 namespace: jacobpevans
 name: ci
-version: 0.18.0  # x-release-please-version
+version: 0.19.0  # x-release-please-version
 readme: README.md
 authors:
   - jpe-ansible
@@ -18,6 +18,8 @@ tags:
   - ansible
   - infrastructure
 repository: https://github.com/jpe-ansible/ansible-collection-ci
+documentation: https://github.com/jpe-ansible/ansible-collection-ci
+homepage: https://github.com/jpe-ansible/ansible-collection-ci
 issues: https://github.com/jpe-ansible/ansible-collection-ci/issues
 build_ignore:
   - "*.tar.gz"

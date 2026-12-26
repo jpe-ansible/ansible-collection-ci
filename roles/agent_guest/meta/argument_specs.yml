@@ -1,0 +1,240 @@
+---
+argument_specs:
+  main:
+    short_description: Converge a pooled Debian LXC into an autonomous AI agent guest
+    description:
+      - Resolves the residual deny policy from a pinned nix-ai flake, configures egress proxy wiring,
+        installs agent CLIs and OpenBao Agent, and runs a Vikunja-backed job runner.
+      - Deploys standalone Cribl Edge to tail CLI transcripts to Cribl Stream.
+      - >-
+        Not checked at the start, because the value comes from the inventory or the run: agent_guest_bao_addr,
+        agent_guest_claude_settings, agent_guest_cribl_ports, agent_guest_cribl_stream_host,
+        agent_guest_log_routing, agent_guest_no_proxy, agent_guest_no_proxy_default, agent_guest_otel_endpoint,
+        agent_guest_proxy_env, agent_guest_proxy_host, agent_guest_proxy_port, agent_guest_proxy_url,
+        agent_guest_task_env.
+    options:
+      # Identity
+      agent_guest_user:
+        type: str
+        default: agent
+        description: Non-root user account created to own agent configs and run jobs.
+      agent_guest_uid:
+        type: int
+        default: 1000
+        description: Numeric uid and gid assigned to O(agent_guest_user).
+      agent_guest_home:
+        type: path
+        description: Home directory for O(agent_guest_user), defaulting to C(/home/<agent_guest_user>).
+      agent_guest_config_dir:
+        type: path
+        default: /etc/agent-guest
+        description: Directory holding OpenBao Agent config and rendered environment files.
+
+      # Egress proxy
+      agent_guest_loopback_no_proxy:
+        type: str
+        default: localhost,127.0.0.1,::1
+        description: Comma-separated loopback entries kept out of proxy routing.
+      agent_guest_apt_proxy_conf:
+        type: path
+        default: /etc/apt/apt.conf.d/01-agent-guest-proxy
+        description: Apt proxy configuration file written in guest-wide mode or removed in service-scoped mode.
+      agent_guest_profile_proxy_script:
+        type: path
+        default: /etc/profile.d/agent-guest-proxy.sh
+        description: Login-shell proxy script written in guest-wide mode or removed in service-scoped mode.
+      agent_guest_systemd_proxy_conf:
+        type: path
+        default: /etc/systemd/system.conf.d/10-agent-guest-proxy.conf
+        description: Systemd DefaultEnvironment drop-in written in guest-wide mode or removed in service-scoped mode.
+      agent_guest_proxy_system_wide:
+        type: bool
+        default: true
+        description: >-
+          Writes guest-wide proxy configs when true, or removes them and renders
+          O(agent_guest_proxy_environment_file).
+      agent_guest_proxy_environment_file:
+        type: path
+        default: /etc/agent-guest-proxy.env
+        description: Proxy environment file rendered when O(agent_guest_proxy_system_wide) is false.
+
+      # CLI toolchain
+      agent_guest_apt_packages:
+        type: list
+        elements: str
+        default:
+          - ca-certificates
+          - curl
+          - git
+          - gpg
+          - jq
+          - nodejs
+          - npm
+          - python3
+          - ripgrep
+          - tar
+        description: Base apt packages installed by C(tasks/toolchain.yml).
+      agent_guest_npm_clis:
+        type: list
+        elements: str
+        default:
+          - "@anthropic-ai/claude-code"
+          - "@openai/codex"
+        description: Global npm packages installed at latest version under O(agent_guest_npm_prefix).
+      agent_guest_npm_prefix:
+        type: path
+        default: /usr/local
+        description: Prefix used for global npm CLI installs and the prefix-scoped C(npmrc).
+      agent_guest_claude_bin:
+        type: path
+        description: Path to the Claude CLI binary, defaulting under O(agent_guest_npm_prefix).
+      agent_guest_codex_bin:
+        type: path
+        description: Path to the Codex CLI binary, defaulting under O(agent_guest_npm_prefix).
+      agent_guest_agy_bin:
+        type: path
+        description: Path to the per-user Antigravity CLI binary installed in O(agent_guest_home).
+      agent_guest_gh_keyring:
+        type: path
+        default: /etc/apt/keyrings/githubcli.asc
+        description: Destination keyring file for the GitHub CLI apt repository.
+      agent_guest_gitleaks_version:
+        type: str
+        default: "8.30.1"
+        description: Gitleaks release version used to construct O(agent_guest_gitleaks_url).
+      agent_guest_gitleaks_url:
+        type: str
+        description: Download URL for the gitleaks release tarball extracted into C(/usr/local/bin).
+
+      # Autonomous config mirror
+      agent_guest_policy_flake_ref:
+        type: str
+        default: "github:dryvist/nix-ai/v8"
+        description: Pinned flake reference evaluated by C(nix eval) on localhost for the deny policy.
+      agent_guest_policy_attr:
+        type: str
+        default: "lib.profiles.autonomous.residualDeny"
+        description: Flake attribute evaluated to populate the residual deny prefix list.
+      agent_guest_gemini_policy_path:
+        type: path
+        description: Path to the rendered Gemini policy TOML file under O(agent_guest_home).
+      agent_guest_gemini_settings:
+        type: dict
+        description: Settings JSON rendered to C(.gemini/settings.json) referencing O(agent_guest_gemini_policy_path).
+
+      # Dispatch queue (Vikunja)
+      agent_guest_vikunja_url:
+        type: str
+        description: Base Vikunja URL; non-empty enables C(agent-queue.timer).
+      agent_guest_vikunja_project:
+        type: str
+        default: "AI Jobs"
+        description: Vikunja project name polled as the task queue.
+      agent_guest_profile_label:
+        type: str
+        default: "profile:ai-proxied"
+        description: Label scoping which queue tasks this guest claims.
+      agent_guest_poll_interval:
+        type: str
+        default: 2min
+        description: Systemd timer interval for polling the queue.
+      agent_guest_task_max_sec:
+        type: int
+        default: 3600
+        description: Per-job wall-clock limit rendered as systemd C(RuntimeMaxSec).
+      agent_guest_task_memory_max:
+        type: str
+        default: 6G
+        description: Per-job memory limit rendered as systemd C(MemoryMax).
+      agent_guest_task_cpu_quota:
+        type: str
+        default: 300%
+        description: Per-job CPU quota rendered as systemd C(CPUQuota).
+      agent_guest_task_default_base:
+        type: str
+        default: develop
+        description: Default base branch used by the job runner.
+      agent_guest_worker_script:
+        type: path
+        default: /usr/local/bin/agent-task
+        description: Destination path for the rendered job runner script, checked with C(--self-check).
+      agent_guest_repo_allowlist:
+        type: list
+        elements: str
+        default:
+          - "dryvist/*"
+          - "JacobPEvans-OG/*"
+        description: Fnmatch patterns for repositories the job runner may clone and push to.
+
+      # Result push (ntfy)
+      agent_guest_ntfy_topic:
+        type: str
+        default: "ai-jobs"
+        description: Topic appended to the ntfy URL; empty disables push notifications.
+      agent_guest_ntfy_url:
+        type: str
+        description: Full ntfy endpoint URL rendered into the job runner environment.
+
+      # OpenBao Agent
+      agent_guest_openbao_version:
+        type: str
+        default: "2.7.3"
+        description: OpenBao package version used to build O(agent_guest_openbao_deb_url).
+      agent_guest_openbao_deb_url:
+        type: str
+        description: Download URL for the OpenBao Debian package installed in C(tasks/toolchain.yml).
+      agent_guest_bao_bin:
+        type: path
+        default: /usr/bin/bao
+        description: Path to the OpenBao binary used by the systemd units.
+      agent_guest_approle_dir:
+        type: path
+        description: Directory holding out-of-band AppRole credentials, defaulting under O(agent_guest_config_dir).
+      agent_guest_github_token_path:
+        type: str
+        default: github/token/agent-guest
+        description: OpenBao secrets path read by OpenBao Agent for per-job GitHub tokens.
+      agent_guest_claude_token_path:
+        type: str
+        default: secret/data/ai/saas/claude
+        description: OpenBao KV v2 path read by OpenBao Agent for Claude headless tokens.
+
+      # Telemetry and queue credential
+      agent_guest_codex_otel_enabled:
+        type: bool
+        default: false
+        description: Enables the C([otel]) block in the rendered Codex C(config.toml) template.
+      agent_guest_vikunja_token:
+        type: str
+        no_log: true
+        description: Vikunja API token rendered into C(agent-guest.env); defaults to C(VIKUNJA_API_TOKEN).
+
+      # Session log shipping (Cribl Edge)
+      agent_guest_cribl_catalog_path:
+        type: path
+        description: Path to C(cribl.json) resolved via C(first_found) from C(COLLECTIONS_PATHS).
+      agent_guest_cribl_catalog:
+        type: dict
+        description: Parsed JSON content of O(agent_guest_cribl_catalog_path).
+      agent_guest_cribl_version:
+        type: str
+        description: Cribl Edge version read from O(agent_guest_cribl_catalog).
+      agent_guest_cribl_tarball_url:
+        type: str
+        description: Download URL for the Cribl Edge tarball extracted to C(/opt).
+      agent_guest_cribl_install_dir:
+        type: path
+        default: /opt/cribl
+        description: Installation directory and home path for the Cribl Edge service user.
+      agent_guest_cribl_user:
+        type: str
+        default: cribl
+        description: System user that owns Cribl Edge files and runs the service.
+      agent_guest_cribl_group:
+        type: str
+        default: cribl
+        description: System group created for O(agent_guest_cribl_user).
+      agent_guest_cribl_service_name:
+        type: str
+        default: cribl-edge
+        description: Systemd unit name enabled and started for Cribl Edge.

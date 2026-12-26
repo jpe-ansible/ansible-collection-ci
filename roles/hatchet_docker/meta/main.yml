@@ -5,7 +5,7 @@ galaxy_info:
     Self-hosted Hatchet batch workflow control plane using the Hatchet
     dashboard and engine images, Docker Compose, and the shared PostgreSQL cluster.
   license: MIT
-  min_ansible_version: "2.14"
+  min_ansible_version: "2.21"
   platforms:
     - name: Debian
       versions:
