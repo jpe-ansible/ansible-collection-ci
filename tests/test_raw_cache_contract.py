@@ -28,7 +28,7 @@ def test_raw_cache_follows_https_redirects_and_uses_the_origin_url_cache_key():
     config = (ROLE / "templates" / "raw-cache.conf.j2").read_text()
     tasks = yaml.safe_load((ROLE / "tasks" / "main.yml").read_text())
 
-    assert "proxy_cache_path {{ raw_cache_cache_dir }}" in config
+    assert "proxy_cache_path {{ raw_cache_cache_dir }}/metadata" in config
     assert "max_size={{ raw_cache_cache_max_size }}" in config
     assert "map $request_uri $raw_cache_request_url {" in config
     assert "~^/{{ item.name }}(/.*)$ {{ item.upstream | regex_replace('/+$', '') }}$1;" in config
@@ -75,20 +75,26 @@ def test_raw_cache_key_inspection_runs_in_check_mode_once_the_key_is_on_disk():
 def test_raw_cache_sizes_proxy_buffers_for_release_redirect_headers():
     config = (ROLE / "templates" / "raw-cache.conf.j2").read_text()
 
-    assert config.count("proxy_buffer_size 32k;") == 2
-    assert config.count("proxy_buffers 8 32k;") == 2
+    assert config.count("proxy_buffer_size 32k;") == 4
+    assert config.count("proxy_buffers 8 32k;") == 4
 
 
 def test_raw_cache_directory_belongs_to_the_nginx_worker_user():
     tasks = yaml.safe_load((ROLE / "tasks" / "main.yml").read_text())
-    directory = next(task for task in tasks if task.get("name") == "Create bounded raw_cache directory")
+    directory = next(task for task in tasks if task.get("name") == "Create raw_cache storage directories")
 
     assert directory["ansible.builtin.file"]["owner"] == "nginx"
     assert directory["ansible.builtin.file"]["group"] == "nginx"
+    assert directory["loop"] == [
+        "{{ raw_cache_cache_dir }}",
+        "{{ raw_cache_cache_dir }}/metadata",
+        "{{ raw_cache_cache_dir }}/releases",
+        "{{ raw_cache_cache_dir }}/proxy_temp",
+    ]
 
 
 def test_raw_cache_verifies_upstream_chains_up_to_depth_three():
     config = (ROLE / "templates" / "raw-cache.conf.j2").read_text()
 
-    assert config.count("proxy_ssl_verify on;") == 2
-    assert config.count("proxy_ssl_verify_depth 3;") == 2
+    assert config.count("proxy_ssl_verify on;") == 4
+    assert config.count("proxy_ssl_verify_depth 3;") == 4

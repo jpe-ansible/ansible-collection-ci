@@ -14,11 +14,23 @@ argument_specs:
       raw_cache_cache_dir:
         type: str
         default: /var/cache/raw-cache
-        description: Directory that holds the bounded proxy cache.
+        description: Root directory for the bounded metadata cache and persistent versioned files.
       raw_cache_cache_max_size:
         type: str
         default: 20g
         description: Size ceiling of the proxy cache.
+      raw_cache_cache_valid:
+        type: str
+        default: 60m
+        description: Maximum freshness period for cached non-versioned responses.
+      raw_cache_cache_inactive:
+        type: str
+        default: 100y
+        description: Inactivity period before cached files can be removed.
+      raw_cache_not_found_cache_valid:
+        type: str
+        default: 10m
+        description: Freshness period for cached not-found responses.
       raw_cache_resolvers:
         type: list
         elements: str

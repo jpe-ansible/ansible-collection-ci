@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.5](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.22.4...v0.22.5) (2026-12-26)
+
+
+### Bug Fixes
+
+* **cache:** refresh metadata and retain versioned files ([#125](https://github.com/jpe-ansible/ansible-collection-ci/issues/125)) ([8621012](https://github.com/jpe-ansible/ansible-collection-ci/commit/86210122f8669dd5c61c492f64cf06502923c901))
+
 ## [0.22.4](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.22.3...v0.22.4) (2026-12-26)
 
 

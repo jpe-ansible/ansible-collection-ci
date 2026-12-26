@@ -1,0 +1,34 @@
+---
+- name: Render and verify devpi-server service
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - "{{ playbook_dir }}/../../../roles/devpi_server/defaults/main.yml"
+  vars:
+    ansible_become: false
+    _fixture_dir: "{{ render_tmp }}"
+    ansible_architecture: x86_64
+    _service_hardening_template: "{{ playbook_dir }}/../../../roles/_shared/templates/systemd-service-hardening.conf.j2"
+  tasks:
+    - name: Create devpi-server configuration fixture directory
+      ansible.builtin.file:
+        path: "{{ _fixture_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Render devpi-server service
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../../roles/devpi_server/templates/devpi-server.service.j2"
+        dest: "{{ _fixture_dir }}/devpi-server.service"
+        mode: "0644"
+
+    - name: Read rendered devpi-server service
+      ansible.builtin.slurp:
+        src: "{{ _fixture_dir }}/devpi-server.service"
+      register: _devpi_server_unit
+
+    - name: Assert devpi-server mirror refresh setting
+      ansible.builtin.assert:
+        that:
+          - "'--mirror-cache-expiry 600' in (_devpi_server_unit.content | b64decode)"

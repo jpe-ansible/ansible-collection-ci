@@ -87,14 +87,19 @@
     path: /etc/nginx/sites-enabled/default
     state: absent
 
-# The nginx.org package runs workers as nginx, and nginx takes ownership of its cache path on load.
-- name: Create bounded raw_cache directory
+# The nginx.org package runs workers as nginx, and nginx stores cache files as its worker user.
+- name: Create raw_cache storage directories
   ansible.builtin.file:
-    path: "{{ raw_cache_cache_dir }}"
+    path: "{{ item }}"
     state: directory
     owner: nginx
     group: nginx
     mode: "0750"
+  loop:
+    - "{{ raw_cache_cache_dir }}"
+    - "{{ raw_cache_cache_dir }}/metadata"
+    - "{{ raw_cache_cache_dir }}/releases"
+    - "{{ raw_cache_cache_dir }}/proxy_temp"
 
 - name: Install raw_cache nginx configuration
   ansible.builtin.template:
