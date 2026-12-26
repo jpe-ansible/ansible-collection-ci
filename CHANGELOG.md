@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.19.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.18.0...v0.19.0) (2026-12-26)
+
+
+### Features
+
+* **hatchet_docker:** start a task only when nothing open blocks it ([#100](https://github.com/jpe-ansible/ansible-collection-ci/issues/100)) ([ad7b907](https://github.com/jpe-ansible/ansible-collection-ci/commit/ad7b90774caf74a8a820da642554dec95e496d84))
+* meet the Ansible collection requirements ([#96](https://github.com/jpe-ansible/ansible-collection-ci/issues/96)) ([e735d53](https://github.com/jpe-ansible/ansible-collection-ci/commit/e735d539f7c45854c3c122d07c8e03b03cf4eac4))
+
+
+### Bug Fixes
+
+* **agent-sandbox:** end the installed dispatcher with a line break ([#99](https://github.com/jpe-ansible/ansible-collection-ci/issues/99)) ([a767164](https://github.com/jpe-ansible/ansible-collection-ci/commit/a7671640126db23d8780d3ddc744c0aa0b55387c))
+
 ## [0.18.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.17.0...v0.18.0) (2026-12-25)
 
 
