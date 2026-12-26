@@ -75,8 +75,8 @@ wrapper exports git_mirror_sync_success and
 git_mirror_sync_last_success_timestamp_seconds through the node_exporter
 textfile collector.
 
-The initial converge performs a sync. With `git_mirror_probe_repository` set, it also
-fetches that repository from both trees. The recurring timer records failures in the metrics file
+The initial converge starts a sync and does not wait for its end. With `git_mirror_probe_repository`
+set, it waits up to five minutes per tree until that repository can be fetched. The recurring timer records failures in the metrics file
 and preserves the last successful timestamp.
 
 ## Usage
