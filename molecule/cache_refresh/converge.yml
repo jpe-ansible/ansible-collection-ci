@@ -106,9 +106,14 @@
       args:
         creates: /run/nginx.pid
 
+    - name: Reload Nginx with the validated cache configuration
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded
+
     - name: Request an uncached versioned Node.js checksum list through raw_cache
       ansible.builtin.uri:
-        url: "http://{{ ansible_default_ipv4.address }}:{{ raw_cache_port }}/nodejs_dist/dist/v24.1.2/SHASUMS256.txt"
+        url: "http://{{ ansible_facts['default_ipv4']['address'] }}:{{ raw_cache_port }}/nodejs_dist/dist/v24.1.2/SHASUMS256.txt"
         method: GET
         status_code: 200
         return_content: true
