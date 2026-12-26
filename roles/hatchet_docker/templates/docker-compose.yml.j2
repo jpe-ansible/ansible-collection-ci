@@ -128,7 +128,7 @@ services:
       - -c
       - >-
         python -m pip install --no-cache-dir
-        "hatchet-sdk=={{ hatchet_docker_work_loop_sdk_version }}" &&
+        "hatchet-sdk=={{ hatchet_docker_work_loop_sdk_version }}"
         "slack_sdk=={{ hatchet_docker_work_loop_slack_sdk_version }}" &&
         python worker.py
     restart: {{ hatchet_docker_restart_policy }}
