@@ -57,6 +57,11 @@ def test_incomplete_or_unsafe_inputs_stop_the_role(changes):
     assert not _accepts(**changes)
 
 
+def test_first_run_needs_no_finished_sync():
+    link = _task("Create a node_exporter textfile link for Git mirror metrics")["ansible.builtin.file"]
+    assert link["force"] and _task("Start the initial Git mirror sync")["ansible.builtin.systemd"]["no_block"]
+
+
 def test_sync_keeps_tokens_out_of_git_remotes():
     script = (ROLE / "templates/git-mirror-sync.sh.j2").read_text()
     assert 'git clone --mirror "https://github.com/$full_name.git"' in script
