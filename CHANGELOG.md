@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.22.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.21.0...v0.22.0) (2026-12-26)
+
+
+### Features
+
+* **hatchet_docker:** give every development job its own run of 15 minutes ([#112](https://github.com/jpe-ansible/ansible-collection-ci/issues/112)) ([dd5b0f7](https://github.com/jpe-ansible/ansible-collection-ci/commit/dd5b0f7d5b4d9c7937059f8b24bb098c95a33831))
+* **hatchet_docker:** run at most four development job checks at the same time ([#114](https://github.com/jpe-ansible/ansible-collection-ci/issues/114)) ([b0c4a84](https://github.com/jpe-ansible/ansible-collection-ci/commit/b0c4a849551f50c7e30ec5ee57f4fd87fcfabab3))
+* **hatchet_docker:** take the approval of a coding task from a Slack button ([#109](https://github.com/jpe-ansible/ansible-collection-ci/issues/109)) ([0869555](https://github.com/jpe-ansible/ansible-collection-ci/commit/08695554d2596bf9fd61511f014f7ebc1c7e61ba))
+
 ## [0.21.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.20.0...v0.21.0) (2026-12-26)
 
 
