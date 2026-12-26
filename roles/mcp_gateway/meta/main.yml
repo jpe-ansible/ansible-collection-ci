@@ -7,7 +7,7 @@ galaxy_info:
     connecting to its own bespoke set of MCP servers. Pip-installed, SQLite
     state.
   license: Apache-2.0
-  min_ansible_version: "2.15"
+  min_ansible_version: "2.21"
   platforms:
     - name: Debian
       versions:

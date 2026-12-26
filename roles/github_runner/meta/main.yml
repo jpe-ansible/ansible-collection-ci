@@ -3,7 +3,7 @@ galaxy_info:
   author: JacobPEvans
   description: Ephemeral org-level GitHub Actions runners on a Docker host
   license: Apache-2.0
-  min_ansible_version: "2.15"
+  min_ansible_version: "2.21"
 
   platforms:
     - name: Debian

@@ -25,6 +25,10 @@ Ansible collection for CI runners, agent sandboxes and build caches. Galaxy name
 `roles/_shared` is not a role. It holds the systemd hardening template that `devpi_server`,
 `openhands` and `verdaccio_cache` read by relative path.
 
+## Tested with
+
+- `ansible-core` 2.21 and 2.22
+
 ## Install
 
 ```yaml
@@ -46,6 +50,13 @@ roles:
     version: "v3.6.4"
 ```
 
+To build and install locally:
+
+```bash
+ansible-galaxy collection build
+ansible-galaxy collection install ./jacobpevans-ci-*.tar.gz
+```
+
 ## Use
 
 ```yaml
@@ -53,6 +64,14 @@ roles:
   roles:
     - role: jacobpevans.ci.github_runner
 ```
+
+## Support and contributing
+
+Report issues on [GitHub Issues](https://github.com/jpe-ansible/ansible-collection-ci/issues).
+This collection follows the [Ansible Code of Conduct](https://docs.ansible.com/ansible/latest/community/code_of_conduct.html).
+Releases follow semantic versioning; see [CHANGELOG.md](CHANGELOG.md) for release notes.
+See the [Ansible collection contributor guide](https://docs.ansible.com/projects/ansible/latest/community/collection_contributors/collection_requirements.html)
+for publishing requirements.
 
 ## Licence
 
