@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.6](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.22.5...v0.22.6) (2026-12-26)
+
+
+### Bug Fixes
+
+* **git_mirror:** write the agent's token mode as a number ([#132](https://github.com/jpe-ansible/ansible-collection-ci/issues/132)) ([e6c7a23](https://github.com/jpe-ansible/ansible-collection-ci/commit/e6c7a234f850a8ab894f7fbf6016a0cd5563ef86))
+
 ## [0.22.5](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.22.4...v0.22.5) (2026-12-26)
 
 
