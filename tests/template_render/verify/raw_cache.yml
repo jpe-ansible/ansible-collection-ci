@@ -14,6 +14,12 @@
       - name: github_releases
         upstream: https://github.com
   tasks:
+    - name: Create raw_cache configuration fixture directory
+      ansible.builtin.file:
+        path: "{{ _fixture_dir }}"
+        state: directory
+        mode: "0755"
+
     - name: Render raw_cache nginx configuration
       ansible.builtin.template:
         src: "{{ playbook_dir }}/../../../roles/raw_cache/templates/raw-cache.conf.j2"
@@ -44,9 +50,12 @@
           - "'proxy_cache_key $raw_cache_request_url' in (_raw_cache_config.content | b64decode)"
           - "'error_page 301 302 303 307 308 = @raw_cache_follow;' in (_raw_cache_config.content | b64decode)"
           - "'max_size=20g' in (_raw_cache_config.content | b64decode)"
+          - "'root /var/cache/raw-cache/releases;' in (_raw_cache_config.content | b64decode)"
+          - "'try_files $uri @raw_cache_store_release;' in (_raw_cache_config.content | b64decode)"
+          - "'proxy_store on;' in (_raw_cache_config.content | b64decode)"
+          - "'proxy_temp_path /var/cache/raw-cache/proxy_temp 1 2;' in (_raw_cache_config.content | b64decode)"
           - "'inactive=100y' in (_raw_cache_config.content | b64decode)"
           - "'proxy_cache_valid 200 60m;' in (_raw_cache_config.content | b64decode)"
-          - "'proxy_cache_valid 200 100y;' in (_raw_cache_config.content | b64decode)"
           - "'proxy_cache_valid 404 10m;' in (_raw_cache_config.content | b64decode)"
           - >-
             'proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;'

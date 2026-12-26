@@ -11,7 +11,7 @@ map $request_uri $raw_cache_request_url {
     default "";
 }
 
-proxy_cache_path {{ raw_cache_cache_dir }} levels=1:2 keys_zone=raw_cache:20m max_size={{ raw_cache_cache_max_size }} inactive={{ raw_cache_cache_inactive }} use_temp_path=off;
+proxy_cache_path {{ raw_cache_cache_dir }}/metadata levels=1:2 keys_zone=raw_cache:20m max_size={{ raw_cache_cache_max_size }} inactive={{ raw_cache_cache_inactive }} use_temp_path=off;
 
 log_format raw_cache '$remote_addr $request_method $uri $status $body_bytes_sent $request_time $upstream_cache_status';
 access_log syslog:server=unix:/dev/log,tag=raw_cache_access,severity=info raw_cache;
@@ -20,6 +20,7 @@ error_log syslog:server=unix:/dev/log,tag=raw_cache_error,severity=warn;
 server {
     listen {{ raw_cache_bind_address }}:{{ raw_cache_port }} default_server;
     server_name _;
+    root {{ raw_cache_cache_dir }}/releases;
 
     recursive_error_pages on;
 
@@ -36,6 +37,14 @@ server {
         limit_except GET HEAD {
             deny all;
         }
+        try_files $uri @raw_cache_store_release;
+    }
+
+    location @raw_cache_store_release {
+        internal;
+        if ($raw_cache_request_url = "") {
+            return 404;
+        }
         resolver {{ raw_cache_resolvers | join(' ') }} valid=300s ipv6=off;
         resolver_timeout 5s;
         proxy_pass $raw_cache_request_url;
@@ -47,14 +56,9 @@ server {
         proxy_buffer_size 32k;
         proxy_buffers 8 32k;
         proxy_set_header Connection "";
-        proxy_cache raw_cache;
-        proxy_cache_key $raw_cache_request_url;
-        proxy_cache_lock on;
-        proxy_cache_revalidate on;
-        proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
-        proxy_ignore_headers X-Accel-Expires Expires Cache-Control;
-        proxy_cache_valid 200 {{ raw_cache_release_cache_valid }};
-        proxy_cache_valid 404 {{ raw_cache_not_found_cache_valid }};
+        proxy_store on;
+        proxy_store_access user:rw group:rw all:r;
+        proxy_temp_path {{ raw_cache_cache_dir }}/proxy_temp 1 2;
         proxy_intercept_errors on;
         error_page 301 302 303 307 308 = @raw_cache_follow_release;
     }
@@ -103,14 +107,9 @@ server {
         proxy_buffer_size 32k;
         proxy_buffers 8 32k;
         proxy_set_header Connection "";
-        proxy_cache raw_cache;
-        proxy_cache_key $raw_cache_request_url;
-        proxy_cache_lock on;
-        proxy_cache_revalidate on;
-        proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
-        proxy_ignore_headers X-Accel-Expires Expires Cache-Control;
-        proxy_cache_valid 200 {{ raw_cache_release_cache_valid }};
-        proxy_cache_valid 404 {{ raw_cache_not_found_cache_valid }};
+        proxy_store on;
+        proxy_store_access user:rw group:rw all:r;
+        proxy_temp_path {{ raw_cache_cache_dir }}/proxy_temp 1 2;
         proxy_intercept_errors on;
         error_page 301 302 303 307 308 = @raw_cache_follow_release;
     }

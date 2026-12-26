@@ -1,0 +1,33 @@
+---
+- name: Render and verify apt_cacher_ng cache settings
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - "{{ playbook_dir }}/../../../roles/apt_cacher_ng/defaults/main.yml"
+  vars:
+    ansible_become: false
+    _fixture_dir: "{{ render_tmp }}"
+  tasks:
+    - name: Create apt_cacher_ng configuration fixture directory
+      ansible.builtin.file:
+        path: "{{ _fixture_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Render apt_cacher_ng configuration
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../../roles/apt_cacher_ng/templates/acng.conf.j2"
+        dest: "{{ _fixture_dir }}/acng.conf"
+        mode: "0644"
+
+    - name: Read rendered apt_cacher_ng configuration
+      ansible.builtin.slurp:
+        src: "{{ _fixture_dir }}/acng.conf"
+      register: _apt_cacher_ng_config
+
+    - name: Assert refreshed indexes and retained released files
+      ansible.builtin.assert:
+        that:
+          - "'FreshIndexMaxAge: 1' in (_apt_cacher_ng_config.content | b64decode)"
+          - "'WFilePatternEx: .*' in (_apt_cacher_ng_config.content | b64decode)"
