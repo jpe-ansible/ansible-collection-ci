@@ -130,6 +130,10 @@ hatchet_docker_work_loop_image: >-
   python:3.13.18-slim-trixie@sha256:8babce8949bb000dab731bfbba037feafc24364b72a509d4d7ef925dd4ac8fac
 # renovate: datasource=pypi depName=hatchet-sdk
 hatchet_docker_work_loop_sdk_version: "2.1.1"
+# renovate: datasource=pypi depName=slack-sdk
+hatchet_docker_work_loop_slack_sdk_version: "3.53.0"
+# Slack user id allowed to approve work-loop tasks; empty disables Socket Mode.
+hatchet_docker_work_loop_operator_slack_user: ""
 hatchet_docker_work_loop_router_base_url: "https://llm.{{ ingress_domain }}/v1"
 # Router alias that answers every judgment. It stays on local models, because task text is private.
 hatchet_docker_work_loop_model: review-local

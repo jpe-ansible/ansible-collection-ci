@@ -10,6 +10,7 @@ import os
 import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from threading import Thread
 from typing import Any
 from uuid import uuid4
 
@@ -18,6 +19,7 @@ from github_audit import PR_URL, count_outcomes, pull_state
 from hatchet_sdk import ConcurrencyStrategy, Context, Hatchet
 from hindsight import retain
 from router_io import decide, emit, load_entries
+from slack_ok import listen, save
 from task_item import approved, change, compare, find, label_titles, list_ids, notes, read_tasks, run_item, similar
 
 HERE = Path(__file__).resolve().parent
@@ -203,6 +205,18 @@ def fanout_item(input: dict[str, Any], ctx: Context) -> dict:
 
 
 @hatchet.task(
+    name="work-loop-approve",
+    input_validator=dict[str, Any],
+    concurrency=ConcurrencyStrategy(expression="'work-loop-approve'", max_runs=1, strategy="GROUP_ROUND_ROBIN"),
+    schedule_timeout=timedelta(hours=12),
+    execution_timeout=timedelta(minutes=5),
+    retries=3,
+)
+def approve(input: dict[str, Any], ctx: Context) -> None:
+    save(input)
+
+
+@hatchet.task(
     name="fanout-snapshot",
     input_validator=dict[str, Any],
     execution_timeout=timedelta(minutes=10),
@@ -270,8 +284,10 @@ fanouts = [fan_out(name, entry) for name, entry in FANOUTS.items()]
 
 
 def main() -> None:
-    workflows = [dispatch, audit, dev_job_run, fanout_item, fanout_snapshot, *fanouts]
+    workflows = [dispatch, audit, dev_job_run, fanout_item, fanout_snapshot, approve, *fanouts]
     worker = hatchet.worker("work-loop-worker", workflows=workflows, slots=12)
+    if os.environ.get("WORK_LOOP_OPERATOR_SLACK_USER"):
+        Thread(target=listen, args=(lambda click: approve.run(click, wait_for_result=False),), daemon=True).start()
     worker.start()
 
 
