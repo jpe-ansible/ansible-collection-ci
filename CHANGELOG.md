@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.22.4](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.22.3...v0.22.4) (2026-12-26)
+
+
+### Bug Fixes
+
+* **git_mirror:** finish the first run before the first sync ([#127](https://github.com/jpe-ansible/ansible-collection-ci/issues/127)) ([d290012](https://github.com/jpe-ansible/ansible-collection-ci/commit/d290012aa5178ae10181c2390af2b49e8ae209e0))
+* **github_runner_arc:** give Docker networks the packet size of the pod network ([#126](https://github.com/jpe-ansible/ansible-collection-ci/issues/126)) ([b9d920f](https://github.com/jpe-ansible/ansible-collection-ci/commit/b9d920f9effbabc4b5b3cfd552884672c1b67652))
+
 ## [0.22.3](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.22.2...v0.22.3) (2026-12-26)
 
 
