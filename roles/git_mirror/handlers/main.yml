@@ -23,3 +23,8 @@
     state: restarted
     daemon_reload: true
   ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Reload git-gate SSH access
+  ansible.builtin.service:
+    name: ssh
+    state: reloaded

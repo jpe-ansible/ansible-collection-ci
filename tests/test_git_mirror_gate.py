@@ -5,9 +5,11 @@ import os
 import shutil
 import subprocess
 
+from jinja2 import Environment
 import pytest
+import yaml
 
-from git_mirror_gate_support import BRANCH, HEX, KEY, KEY_BLOCK, REPOSITORY, RULES, SECRET, branches, gate, git, publish, push, pushed  # noqa: F401
+from git_mirror_gate_support import BRANCH, GATE, HEX, KEY, KEY_BLOCK, REPOSITORY, RULES, SECRET, branches, gate, git, publish, push, pushed  # noqa: F401
 
 pytestmark = pytest.mark.skipif(not shutil.which("gitleaks") and "CI" not in os.environ, reason="gitleaks is not installed")
 
@@ -152,3 +154,18 @@ def test_a_key_only_fetches_and_pushes_and_gets_the_newest_default_branch(gate, 
     assert (result.returncode == 0, command in result.stdout and command != "") == (served, served), result.stderr
     newest = git(gate / "github" / REPOSITORY, "rev-parse", "HEAD").stdout
     assert (git(gate / "gate" / f"{REPOSITORY}.git", "rev-parse", "HEAD").stdout == newest) == served
+
+
+def test_the_gate_and_root_may_sign_in_beside_another_list(tmp_path):
+    """The guest's own SSH setup allows only root. sshd adds the gate's line to it."""
+    tasks = yaml.safe_load((GATE / "tasks/gate.yml").read_text())
+    line = next(t["ansible.builtin.copy"]["content"] for t in tasks if "sshd_config.d" in str(t))
+    line = Environment().from_string(line).render(git_mirror_gate_user="git-gate")
+    key = tmp_path / "key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key], check=True)
+    config = tmp_path / "sshd_config"
+    for others in ("AllowUsers root\n", ""):
+        config.write_text(f"HostKey {key}\n{line}\n{others}")
+        sshd = shutil.which("sshd") or "/usr/sbin/sshd"
+        shown = subprocess.run([sshd, "-T", "-f", config], check=True, capture_output=True, text=True).stdout.lower()
+        assert {"allowusers root", "allowusers git-gate"} <= set(shown.splitlines())

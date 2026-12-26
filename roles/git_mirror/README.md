@@ -55,9 +55,10 @@ repositories only for the configured accounts.
 5. A later attempt continues the task's branch `agent/vikunja-<task>` and takes a newer default branch in as a merge. The
    publisher stops when the branch's last commit is not its own. It keeps its commits in `published` beside the rules.
 
-The user that takes the push holds neither the rules nor a token. Each rule set must contain a rule `git-gate-control`
-that finds this name: the scan refuses everything when a rule set does not find it. The private one needs at least one more
-rule.
+The user that takes the push holds neither the rules nor a token. The role adds this user and root to sshd's `AllowUsers`.
+
+Each rule set must contain a rule `git-gate-control` that finds this name: the scan refuses everything when a rule set does
+not find it. The private one needs at least one more rule.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |

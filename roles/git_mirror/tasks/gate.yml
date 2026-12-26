@@ -225,6 +225,18 @@
     stdin: one line
   changed_when: false
 
+# sshd adds every AllowUsers line up. This one also names root, so it never locks out Ansible where it is the only one.
+- name: Let the first user sign in over SSH beside root
+  ansible.builtin.copy:
+    content: |
+      AllowUsers root {{ git_mirror_gate_user }}
+    dest: /etc/ssh/sshd_config.d/00-git-gate.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Reload git-gate SSH access
+
 # Last, so no key opens the gate before the scan has run.
 - name: Allow the keys that may push
   ansible.builtin.copy:
