@@ -59,6 +59,12 @@ def _pod_spec():
     return scale_set_task["kubernetes.core.helm"]["values"]["template"]["spec"]
 
 
+def test_docker_networks_use_the_packet_size_of_the_pod_network():
+    dind = next(c for c in _pod_spec()["initContainers"] if c["name"] == "dind")
+    args = _render_value(dind["args"], github_runner_arc_registry_mirror="")
+    assert args[-2:] == ["--mtu=1450", "--default-network-opt=bridge=com.docker.network.driver.mtu=1450"]
+
+
 def test_the_caches_reach_docker_pip_and_k3s_and_none_is_named_without_one():
     dind = next(c for c in _pod_spec()["initContainers"] if c["name"] == "dind")
     runner = _pod_spec()["containers"][0]

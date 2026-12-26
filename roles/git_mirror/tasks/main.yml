@@ -237,11 +237,13 @@
   loop: "{{ [git_mirror_public_port, git_mirror_all_port] | product(git_mirror_proxy_sources) | list }}"
   when: git_mirror_firewall_enabled | bool
 
+# The first sync writes the file, so the link may come before it.
 - name: Create a node_exporter textfile link for Git mirror metrics
   ansible.builtin.file:
     src: "{{ git_mirror_metrics_file }}"
     dest: "{{ git_mirror_node_exporter_dir }}/git_mirror.prom"
     state: link
+    force: true
     owner: root
     group: root
 
@@ -265,10 +267,12 @@
     timeout: 60
   when: git_mirror_manage_services | bool
 
-- name: Run the initial Git mirror sync
+# A first sync clones everything, which can outlast a run. The probes wait for the one repository they need.
+- name: Start the initial Git mirror sync
   ansible.builtin.systemd:
     name: git-mirror-sync.service
     state: started
+    no_block: true
     daemon_reload: true
   when:
     - git_mirror_manage_services | bool
@@ -293,6 +297,10 @@
     method: GET
     status_code: 200
     return_content: false
+  register: git_mirror_public_probe
+  until: git_mirror_public_probe is succeeded
+  retries: 30
+  delay: 10
   changed_when: false
   when:
     - git_mirror_manage_services | bool
@@ -310,6 +318,10 @@
     force_basic_auth: true
     status_code: 200
     return_content: false
+  register: git_mirror_all_probe
+  until: git_mirror_all_probe is succeeded
+  retries: 30
+  delay: 10
   changed_when: false
   no_log: true
   when:
