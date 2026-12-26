@@ -87,3 +87,9 @@ def test_credential_files_are_not_world_readable_and_pushes_are_off():
     assert (htpasswd["group"], htpasswd["mode"]) == ("www-data", "0640")
     receivepack = _task("Disable Git receive-pack for all mirror repositories")["community.general.git_config"]
     assert (receivepack["name"], receivepack["value"]) == ("http.receivepack", "false")
+
+
+def test_agent_token_mode_is_a_number():
+    """OpenBao Agent does not start when the sink mode is a quoted string."""
+    agent = (ROLE / "templates/openbao-agent.hcl.j2").read_text()
+    assert re.findall(r"^ +mode += (.+)$", agent, re.M) == ["0600"]
