@@ -21,5 +21,6 @@
 - name: Fail when the one-shot container exited non-zero for {{ hatchet_docker_oneshot_label }}
   ansible.builtin.fail:
     msg: "{{ hatchet_docker_oneshot_label }} exited {{ hatchet_docker_oneshot_result.status | default('unknown') }}."
-  when: (hatchet_docker_oneshot_result.status | default(-1) | int) != 0
+  # Check mode starts no container, so there is no exit code to judge.
+  when: (hatchet_docker_oneshot_result.status | default(0 if ansible_check_mode else -1) | int) != 0
   run_once: true

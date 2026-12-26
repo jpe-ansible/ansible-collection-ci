@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.22.0...v0.22.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **hatchet_docker:** pass the one-shot report in check mode ([#116](https://github.com/jpe-ansible/ansible-collection-ci/issues/116)) ([261c401](https://github.com/jpe-ansible/ansible-collection-ci/commit/261c401d7fcd12e324e7212ddbdca595ef09878d))
+
 ## [0.22.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.21.0...v0.22.0) (2026-12-26)
 
 
