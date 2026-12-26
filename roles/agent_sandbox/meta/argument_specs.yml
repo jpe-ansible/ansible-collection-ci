@@ -2,6 +2,15 @@
 argument_specs:
   main:
     short_description: Configure isolated agent execution with controlled egress and job dispatch.
+    description:
+      - >-
+        These defaults depend on gathered facts, inventory, or runtime variables and are not checked when the role
+        starts: agent_sandbox_zcode_web_bind_address, agent_sandbox_dispatch_otel_resource_attributes,
+        agent_sandbox_dispatch_bao_addr, agent_sandbox_router_host, agent_sandbox_dispatch_router_base_url,
+        agent_sandbox_dispatch_vikunja_url, agent_sandbox_dispatch_zammad_url,
+        agent_sandbox_zcode_web_ingress_source_ips, agent_sandbox_cribl_stream_address,
+        agent_sandbox_cribl_s2s_port, agent_sandbox_egress_domains,
+        agent_sandbox_ci_resolver_vikunja_url, agent_sandbox_ci_resolver_zammad_url.
     options:
       agent_sandbox_operator_user:
         type: str
@@ -186,9 +195,6 @@ argument_specs:
       agent_sandbox_dispatch_image:
         type: str
         description: Container image used to run dispatcher jobs.
-      agent_sandbox_dispatch_otel_resource_attributes:
-        type: dict
-        description: OpenTelemetry resource attributes added to dispatcher job telemetry.
       agent_sandbox_dispatch_image_pull_timeout:
         type: int
         description: Maximum seconds allowed to pull a new dispatcher job image.
@@ -241,24 +247,9 @@ argument_specs:
       agent_sandbox_dispatch_alert_env_file:
         type: path
         description: Environment file used by the dispatcher notification service.
-      agent_sandbox_dispatch_bao_addr:
-        type: str
-        description: URL of the OpenBao service used by dispatcher jobs.
-      agent_sandbox_router_host:
-        type: str
-        description: Hostname of the model router used by dispatcher jobs.
-      agent_sandbox_dispatch_router_base_url:
-        type: str
-        description: Base API URL of the model router used by dispatcher jobs.
       agent_sandbox_dispatch_vikunja_project:
         type: int
         description: Project identifier that receives dispatcher job results.
-      agent_sandbox_dispatch_vikunja_url:
-        type: str
-        description: API base URL used by dispatcher jobs to submit results.
-      agent_sandbox_dispatch_zammad_url:
-        type: str
-        description: API base URL used by dispatcher jobs to submit support requests.
       agent_sandbox_dispatch_repo_denylist:
         type: str
         description: Comma-separated repository owners that dispatcher jobs must refuse.
@@ -270,10 +261,6 @@ argument_specs:
         type: list
         elements: str
         description: Exact repositories that trusted local jobs may access when private.
-      agent_sandbox_zcode_web_ingress_source_ips:
-        type: list
-        elements: str
-        description: Source addresses permitted to reach the web coding service.
       agent_sandbox_bridge:
         type: str
         description: Host bridge interface used for agent container traffic.
@@ -316,12 +303,6 @@ argument_specs:
       agent_sandbox_cribl_stream_host:
         type: str
         description: Stream service hostname used by session log shipping.
-      agent_sandbox_cribl_stream_address:
-        type: str
-        description: Stream service address used by session log shipping.
-      agent_sandbox_cribl_s2s_port:
-        type: int
-        description: Stream S2S port used by session log shipping.
       agent_sandbox_cribl_ports:
         type: dict
         description: Stream frontend port for each supported command-line client.
@@ -329,9 +310,6 @@ argument_specs:
         type: list
         elements: dict
         description: Released Cribl packs and pipelines installed for session log shipping.
-      agent_sandbox_egress_domains:
-        type: dict
-        description: Grouped domain allowlist used by the egress proxy.
       agent_sandbox_extra_egress_domains:
         type: list
         elements: str
@@ -411,15 +389,9 @@ argument_specs:
       agent_sandbox_ci_resolver_vikunja_project:
         type: int
         description: Project identifier that receives CI resolver results.
-      agent_sandbox_ci_resolver_vikunja_url:
-        type: str
-        description: API base URL used by the CI resolver to submit results.
       agent_sandbox_ci_resolver_zammad_group:
         type: str
         description: Support group that receives CI resolver reports.
-      agent_sandbox_ci_resolver_zammad_url:
-        type: str
-        description: API base URL used by the CI resolver to submit support requests.
       agent_sandbox_ci_resolver_learn_on_calendar:
         type: str
         description: Systemd calendar expression for the CI resolver learning timer.
