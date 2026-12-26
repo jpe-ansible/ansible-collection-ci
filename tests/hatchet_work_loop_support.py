@@ -164,8 +164,10 @@ def work_loop(monkeypatch):
 
 @pytest.fixture
 def loop(work_loop, monkeypatch):
-    """Run one loop workflow against a fake Vikunja and a fake model."""
+    """Run one loop workflow, and every job it starts, against a fake Vikunja and a fake model."""
     monkeypatch.setenv("WORK_LOOP_DISPATCH_PAUSED", "false")
+    started = []
+    work_loop.dev_job_item.run = lambda job, wait_for_result: started.append(job)
 
     def run(name, vikunja, **judgments):
         module = sys.modules["task_item"]
@@ -173,7 +175,17 @@ def loop(work_loop, monkeypatch):
         module.label_id.cache_clear()
         run.model = FakeModel(judgments)
         monkeypatch.setattr(work_loop, "decide", run.model)
-        return getattr(work_loop, name)({}, FakeContext())
+        started.clear()
+        result = getattr(work_loop, name)({}, FakeContext())
+        if "started" not in result:
+            return result
+        jobs = {}
+        for job in started:
+            try:
+                jobs[job["id"]] = work_loop.dev_job_item(job, FakeContext())["outcome"]
+            except KeyError:  # the fake model has no answer
+                jobs[job["id"]] = "error"
+        return {"jobs": jobs}
 
     run.module = work_loop
     return run
