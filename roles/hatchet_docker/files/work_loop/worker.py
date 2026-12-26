@@ -18,7 +18,7 @@ from github_audit import PR_URL, count_outcomes, pull_state
 from hatchet_sdk import ConcurrencyStrategy, Context, Hatchet
 from hindsight import retain
 from router_io import decide, emit, load_entries
-from task_item import change, compare, find, label_titles, list_ids, notes, read_tasks, run_item, similar
+from task_item import approved, change, compare, find, label_titles, list_ids, notes, read_tasks, run_item, similar
 
 HERE = Path(__file__).resolve().parent
 SETTINGS = {
@@ -79,7 +79,7 @@ def next_limit(limit: int, passed: int, reviewed: int) -> int:
 
 
 def dispatch_steps(ctx: Context, run: str) -> dict:
-    """Hand the highest-priority, then oldest, ready tasks to OpenHands while fewer runs than the limit are open.
+    """Hand approved, highest-priority, then oldest, ready tasks to OpenHands while fewer runs than the limit are open.
 
     Nothing starts while MAX_IN_REVIEW finished pull requests wait for a reader.
     """
@@ -88,6 +88,7 @@ def dispatch_steps(ctx: Context, run: str) -> dict:
     ready = [task for task in ready if "dev-job:blocked" not in label_titles(task)]
     # A step waits until every task that Vikunja shows as blocking it is done.
     ready = [task for task in ready if all(other["done"] for other in (task.get("related_tasks") or {}).get("blocked") or [])]
+    ready = [task for task in ready if approved(task)]
     ready.sort(key=lambda task: (-task["priority"], task["created"]))
     in_review = len(find("done = false && labels in {review}"))
     free = current_limit() - len(running) if in_review < MAX_IN_REVIEW else 0

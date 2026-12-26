@@ -53,6 +53,7 @@
     hatchet_docker_work_loop_fanout_limit: 4
     hatchet_docker_work_loop_vikunja_url: https://VIKUNJA_HOST
     hatchet_docker_work_loop_vikunja_token: render-vikunja-token-placeholder
+    hatchet_docker_work_loop_vikunja_user: render-loop-account
     hatchet_docker_work_loop_openhands_project: 1
     hatchet_docker_work_loop_repo_allowlist: render/repo
     hatchet_docker_work_loop_audit_task: 2
@@ -211,6 +212,7 @@
           - "'WORK_LOOP_ROUTER_KEY: \"render-router-key-placeholder\"' in _work_loop_compose"
           - _work_loop_compose.count('render-vikunja-token-placeholder') == 1
           - "'WORK_LOOP_VIKUNJA_TOKEN: \"render-vikunja-token-placeholder\"' in _work_loop_compose"
+          - "'WORK_LOOP_VIKUNJA_USER: \"render-loop-account\"' in _work_loop_compose"
           - _work_loop_compose.count('render-hindsight-key-placeholder') == 1
           - "'WORK_LOOP_HINDSIGHT_KEY: \"render-hindsight-key-placeholder\"' in _work_loop_compose"
         fail_msg: A work-loop placeholder secret rendered outside its own environment line.
