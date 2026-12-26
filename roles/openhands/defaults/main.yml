@@ -216,7 +216,7 @@ openhands_vikunja_task_project_id: 0
 # The dispatch comment holds the attempt ID the prompt needs, and only a comment event carries a comment.
 openhands_vikunja_task_event: task.comment.created
 # The tracker account whose dispatch comments start a run.
-openhands_vikunja_task_dispatcher: svc-agent-pepper
+openhands_vikunja_task_dispatcher: svc-agent-loop
 # Approved repositories, comma-separated owner/name; the store must hold a token set for each.
 # Every run also gets the list as OPENHANDS_REPO_ALLOWLIST.
 openhands_vikunja_task_repo_allowlist: ""

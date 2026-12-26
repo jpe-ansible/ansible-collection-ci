@@ -325,7 +325,7 @@ argument_specs:
         description: Webhook event name that triggers the Vikunja task automation.
       openhands_vikunja_task_dispatcher:
         type: str
-        default: svc-agent-pepper
+        default: svc-agent-loop
         description: Tracker account expected in dispatch comments.
       openhands_vikunja_task_repo_allowlist:
         type: str
