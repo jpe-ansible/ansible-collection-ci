@@ -1,4 +1,5 @@
 from pathlib import Path
+import os
 import subprocess
 import tempfile
 import unittest
@@ -33,6 +34,7 @@ def _git(repository, *arguments, check=False):
         capture_output=True,
         text=True,
         check=check,
+        env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull},
     )
 
 
@@ -45,8 +47,6 @@ def _commit(repository, message):
         "user.name=CI Resolver Fixture",
         "-c",
         "user.email=ci-resolver@example.invalid",
-        "-c",
-        "commit.gpgsign=false",
         "commit",
         "--message",
         message,
@@ -140,12 +140,7 @@ class AgentSandboxCiResolverContract(unittest.TestCase):
             _git(source, "init", "--quiet", "-b", "main")
             (source / "a.md").write_text("one")
             _commit(source, "the first workbook entry")
-            subprocess.run(
-                ["git", "clone", "--quiet", "--depth", "1", f"file://{source}", str(clone)],
-                capture_output=True,
-                text=True,
-                check=True,
-            )
+            _git(temp_dir, "clone", "--quiet", "--depth", "1", f"file://{source}", str(clone), check=True)
             (clone / "learned.md").write_text("learned while detached")
             (source / "a.md").write_text("two")
             (source / "learned.md").write_text("from main")
