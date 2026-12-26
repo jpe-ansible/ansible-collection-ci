@@ -91,6 +91,7 @@
         dest: /etc/nginx/conf.d/raw-cache.conf
         remote_src: true
         mode: "0644"
+      notify: Reload Nginx
 
     - name: Validate Nginx cache configuration
       ansible.builtin.command:
@@ -106,10 +107,8 @@
       args:
         creates: /run/nginx.pid
 
-    - name: Reload Nginx with the validated cache configuration
-      ansible.builtin.service:
-        name: nginx
-        state: reloaded
+    - name: Reload a changed cache configuration before the request
+      ansible.builtin.meta: flush_handlers
 
     - name: Request an uncached versioned Node.js checksum list through raw_cache
       ansible.builtin.uri:
@@ -135,3 +134,9 @@
         that:
           - "'node-v24.1.0-linux-x64.tar.xz' in _raw_cache_version_request.content"
           - _raw_cache_version_file.stat.exists
+
+  handlers:
+    - name: Reload Nginx
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded
