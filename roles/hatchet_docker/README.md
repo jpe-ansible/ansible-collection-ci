@@ -104,8 +104,8 @@ it reads from OpenBao.
 The worker reads GitHub with a token it mints from the set `work-loop-read`, which only reads. No workflow picks up a
 task whose title or description matches `hatchet_docker_work_loop_skip_topics`.
 
-Set `hatchet_docker_work_loop_operator_slack_user` to the approving Slack user id (by default from
-`WORK_LOOP_OPERATOR_SLACK_USER`) to start the Socket Mode listener. It records `Yes`, `Yes, first`, and `Never` clicks
+Set `hatchet_docker_work_loop_operator_slack_user` to the approving Slack user id to start the Socket Mode listener.
+It records `Yes`, `Yes, first`, and `Never` clicks
 on posted task cards in Vikunja; posting those cards is handled separately.
 
 Every judgment is one request to `hatchet_docker_work_loop_model`, bound to a JSON schema. Each file in `decisions/`

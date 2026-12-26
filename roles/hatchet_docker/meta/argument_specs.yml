@@ -147,7 +147,7 @@ argument_specs:
       hatchet_docker_work_loop_operator_slack_user:
         type: str
         description: >-
-          Slack user id allowed to approve tasks; defaults from C(WORK_LOOP_OPERATOR_SLACK_USER). Empty disables
+          Slack user id allowed to approve tasks. Empty disables
           Socket Mode.
       hatchet_docker_work_loop_model:
         type: str
