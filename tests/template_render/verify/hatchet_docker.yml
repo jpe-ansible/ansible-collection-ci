@@ -206,7 +206,10 @@
           - >-
             _work_loop_compose_yaml.services['hatchet-work-loop'].environment.WORK_LOOP_OPERATOR_SLACK_USER
             == 'render-operator-slack-user'
-          - "'slack_sdk==render-slack-sdk-version' in _work_loop_compose"
+          - >-
+            _work_loop_compose_yaml.services['hatchet-work-loop'].command[2]
+            == 'python -m pip install --no-cache-dir "hatchet-sdk==' ~ hatchet_docker_work_loop_sdk_version
+            ~ '" "slack_sdk==render-slack-sdk-version" && python worker.py'
         fail_msg: The work-loop worker service is missing or renders non-string environment values.
 
     - name: Assert the work-loop placeholder secrets appear only on their own env lines

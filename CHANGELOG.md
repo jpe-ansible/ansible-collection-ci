@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.2](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.22.1...v0.22.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* **hatchet_docker:** install both worker packages with one command ([#119](https://github.com/jpe-ansible/ansible-collection-ci/issues/119)) ([b543708](https://github.com/jpe-ansible/ansible-collection-ci/commit/b543708ca89729a631c5eb00032728c97345deed))
+
 ## [0.22.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.22.0...v0.22.1) (2026-12-26)
 
 
