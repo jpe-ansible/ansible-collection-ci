@@ -1,0 +1,70 @@
+---
+argument_specs:
+  main:
+    short_description: Configure the herdr server environment and verify its services.
+    options:
+      herdr_server_flake_ref:
+        type: str
+        required: true
+        description: Caller-supplied flake reference used to converge the server.
+      herdr_server_host_attr:
+        type: str
+        required: true
+        description: System attribute selected from the supplied flake.
+      herdr_server_user:
+        type: str
+        description: Account that owns the server environment files.
+      herdr_server_state_dir:
+        type: path
+        description: Directory that stores server state.
+      herdr_server_env_file:
+        type: path
+        description: Environment file used by the server service.
+      herdr_server_model_base_url:
+        type: str
+        required: true
+        description: Base URL used by the agent CLIs for model requests.
+      herdr_server_model_api_key:
+        type: str
+        no_log: true
+        description: Credential used by the agent CLIs for model requests.
+      herdr_server_anthropic_api_key:
+        type: str
+        no_log: true
+        description: Optional direct provider credential.
+      herdr_server_openai_api_key:
+        type: str
+        no_log: true
+        description: Optional direct provider credential.
+      herdr_server_extra_env:
+        type: dict
+        description: Additional key and value pairs for the server environment file.
+      herdr_server_deploy_enabled:
+        type: bool
+        description: Whether to converge and verify the server services.
+      herdr_server_hail_env_file:
+        type: path
+        description: Environment file used by the bridge service.
+      herdr_server_hail_slack_bot_token:
+        type: str
+        no_log: true
+        description: Optional credential for the bridge bot.
+      herdr_server_hail_slack_app_token:
+        type: str
+        no_log: true
+        description: Optional credential for the bridge app.
+      herdr_server_hail_slack_channel:
+        type: str
+        description: Optional channel used by the bridge.
+      herdr_server_hail_slack_allowed_users:
+        type: str
+        description: Optional comma-separated member allowlist.
+      herdr_server_hail_extra_env:
+        type: dict
+        description: Additional key and value pairs for the bridge environment file.
+      herdr_server_socket_path:
+        type: path
+        description: Control socket used by the server status probe.
+      herdr_server_orca_port:
+        type: int
+        description: Port checked for the companion service.

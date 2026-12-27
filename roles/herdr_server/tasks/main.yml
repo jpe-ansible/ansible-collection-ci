@@ -1,0 +1,86 @@
+---
+# The deployment creates the user, state directory and units before the
+# environment files are written.
+
+- name: Converge the guest from its flake
+  when: herdr_server_deploy_enabled | bool
+  ansible.builtin.include_role:
+    name: jacobpevans.platform.nixos_deploy
+  vars:
+    nixos_deploy_flake_ref: "{{ herdr_server_flake_ref }}"
+    nixos_deploy_host_attr: "{{ herdr_server_host_attr }}"
+
+- name: Deploy the herdr environment file
+  ansible.builtin.template:
+    src: herdr-env.j2
+    dest: "{{ herdr_server_env_file }}"
+    owner: "{{ herdr_server_user }}"
+    group: "{{ herdr_server_user }}"
+    mode: "0600"
+  no_log: true
+  notify: Restart herdr
+
+- name: Deploy the herdr-hail environment file
+  ansible.builtin.template:
+    src: herdr-hail-env.j2
+    dest: "{{ herdr_server_hail_env_file }}"
+    owner: "{{ herdr_server_user }}"
+    group: "{{ herdr_server_user }}"
+    mode: "0600"
+  no_log: true
+  notify: Restart herdr-hail
+
+- name: Report that the bridge is inert without Slack tokens
+  ansible.builtin.debug:
+    msg: >-
+      herdr-hail will run without a Slack connection until
+      herdr_server_hail_slack_bot_token and herdr_server_hail_slack_app_token
+      are supplied by the caller.
+  when: >-
+    herdr_server_hail_slack_bot_token | length == 0
+    or herdr_server_hail_slack_app_token | length == 0
+
+- name: Ensure herdr is running
+  ansible.builtin.systemd_service:
+    name: herdr
+    state: started
+    enabled: true
+    daemon_reload: true
+  when: herdr_server_deploy_enabled | bool
+  tags:
+    - molecule-notest
+
+- name: Apply any pending restart before verifying
+  ansible.builtin.meta: flush_handlers
+
+- name: Verify the herdr server answers its own CLI
+  ansible.builtin.command: herdr status
+  become: true
+  become_user: "{{ herdr_server_user }}"
+  environment:
+    HERDR_SOCKET_PATH: "{{ herdr_server_socket_path }}"
+  changed_when: false
+  register: herdr_server_status
+  retries: 5
+  delay: 3
+  until: herdr_server_status.rc == 0
+  when: herdr_server_deploy_enabled | bool
+  tags:
+    - molecule-notest
+
+- name: Ensure orca-server is running
+  ansible.builtin.systemd_service:
+    name: orca-server
+    state: started
+    enabled: true
+  when: herdr_server_deploy_enabled | bool
+  tags:
+    - molecule-notest
+
+- name: Verify orca-server accepts connections
+  ansible.builtin.wait_for:
+    port: "{{ herdr_server_orca_port }}"
+    timeout: 30
+  when: herdr_server_deploy_enabled | bool
+  tags:
+    - molecule-notest

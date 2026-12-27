@@ -1,0 +1,22 @@
+---
+# The caller supplies environment-specific references, origins and credentials.
+
+herdr_remote_user: herdr-remote
+herdr_remote_state_dir: /var/lib/herdr-remote
+herdr_remote_env_file: "{{ herdr_remote_state_dir }}/.env"
+
+herdr_remote_bind_host: "0.0.0.0"
+herdr_remote_bind_port: 8375
+
+# The relay accepts browser requests only from the supplied origin.
+herdr_remote_trusted_origins: "https://{{ herdr_remote_hostname }}"
+
+herdr_remote_relay_token: ""
+
+herdr_remote_tunnel_enabled: false
+
+herdr_remote_extra_env: {}
+
+# Disable deployment to exercise configuration rendering without managing
+# services on the target.
+herdr_remote_deploy_enabled: true
