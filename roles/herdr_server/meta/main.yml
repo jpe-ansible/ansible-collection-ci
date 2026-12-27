@@ -1,0 +1,16 @@
+---
+galaxy_info:
+  author: JacobPEvans
+  description: Configure the herdr server environment and verify its services
+  license: Apache-2.0
+  min_ansible_version: "2.21"
+  platforms:
+    - name: Debian
+      versions:
+        - bookworm
+        - trixie
+  galaxy_tags:
+    - herdr
+    - agent
+    - nixos
+dependencies: []

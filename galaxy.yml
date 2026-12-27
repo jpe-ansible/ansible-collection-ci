@@ -14,6 +14,7 @@ dependencies:
   community.docker: "*"
   community.general: "*"
   kubernetes.core: "*"
+  jacobpevans.platform: "*"
 tags:
   - ansible
   - infrastructure
