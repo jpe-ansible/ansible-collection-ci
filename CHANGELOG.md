@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.22.6...v0.23.0) (2026-12-27)
+
+
+### Features
+
+* **roles:** add herdr server and remote ([#135](https://github.com/jpe-ansible/ansible-collection-ci/issues/135)) ([1c6a742](https://github.com/jpe-ansible/ansible-collection-ci/commit/1c6a742225da06c5010257b8b8012583a9de69e0))
+
 ## [0.22.6](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.22.5...v0.22.6) (2026-12-26)
 
 
