@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.23.0...v0.23.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **hatchet_docker:** reject mixed-revision check pages ([#139](https://github.com/jpe-ansible/ansible-collection-ci/issues/139)) ([6833fc4](https://github.com/jpe-ansible/ansible-collection-ci/commit/6833fc4572a283260d0861095c25f247b7628c70))
+
 ## [0.23.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.22.6...v0.23.0) (2026-12-27)
 
 
