@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.23.3...v0.24.0) (2026-12-27)
+
+
+### Features
+
+* **agent_guest:** manage the admin login of Cribl Edge ([#150](https://github.com/jpe-ansible/ansible-collection-ci/issues/150)) ([03bd8b7](https://github.com/jpe-ansible/ansible-collection-ci/commit/03bd8b7acb7f80773a2841faa094200c7d897ee8))
+
 ## [0.23.3](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.23.2...v0.23.3) (2026-12-27)
 
 

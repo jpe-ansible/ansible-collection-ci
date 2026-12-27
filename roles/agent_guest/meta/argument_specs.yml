@@ -238,3 +238,8 @@ argument_specs:
         type: str
         default: cribl-edge
         description: Systemd unit name enabled and started for Cribl Edge.
+      agent_guest_cribl_admin_password:
+        type: str
+        default: ""
+        no_log: true
+        description: Password that replaces the vendor default admin login of Cribl Edge; empty changes nothing.
