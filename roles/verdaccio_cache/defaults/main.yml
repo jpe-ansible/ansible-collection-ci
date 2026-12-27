@@ -1,5 +1,7 @@
 ---
+# renovate: datasource=npm depName=verdaccio
 verdaccio_cache_version: "6.11.1"
+# renovate: datasource=node-version depName=node versioning=node
 verdaccio_cache_node_version: "22.23.4"
 verdaccio_cache_dependency_cutoff: "2026-11-04T00:00:00Z"
 # Versions younger than this many days stay hidden from every client.
