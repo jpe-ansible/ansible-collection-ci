@@ -104,12 +104,16 @@ def read_pull(owner: str, repo: str, number: str) -> dict:
     """Read a pull request with its reviews, its threads and, as `checks`, every check on its head."""
     variables = {"owner": owner, "repo": repo, "number": int(number), "after": None}
     checks: list[dict] = []
+    head = None
     while True:
         token = read_token(int(time.time() // 1800))
         reply = http_json("https://api.github.com/graphql", token, {"query": PULL, "variables": variables})
         if reply.get("errors"):
             raise RuntimeError(f"GitHub did not answer the pull request query: {reply['errors'][0]['message']}")
         pull = reply["data"]["repository"]["pullRequest"]
+        if head is not None and head != pull["headRefOid"]:
+            raise ValueError("Pull request head changed between pages")
+        head = pull["headRefOid"]
         rollup = pull["commits"]["nodes"][0]["commit"]["statusCheckRollup"]
         if rollup:
             checks += rollup["contexts"]["nodes"]
