@@ -73,6 +73,36 @@ def test_outcomes_count_only_pull_requests_that_have_a_review(work_loop, monkeyp
     assert audit.count_outcomes([("o", "r", number) for number in conclusions], FakeContext()) == (1, 2)
 
 
+def test_check_pages_from_different_heads_are_unknown(work_loop, monkeypatch):
+    audit = sys.modules["github_audit"]
+    checks = [check(f"optional-{number}") for number in range(98)] + [check(), REVIEW, VERDICT]
+    heads = []
+
+    def graphql(_url, _token, body):
+        start = int(body["variables"]["after"] or 0)
+        head = "abc" if start == 0 else "def"
+        heads.append(head)
+        contexts = {
+            "nodes": checks[start:start + 100],
+            "pageInfo": {"hasNextPage": start == 0, "endCursor": "100"},
+        }
+        pull = {
+            "state": "OPEN", "isDraft": False, "headRefOid": head, "baseRefName": "develop",
+            "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN",
+            "reviewThreads": {"nodes": []}, "latestOpinionatedReviews": {"nodes": []},
+            "commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": contexts}}}]},
+        }
+        return {"data": {"repository": {"pullRequest": pull}}}
+
+    required = {"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": "ci"}]}}
+    monkeypatch.setattr(audit, "read_token", lambda _half_hour: "t")
+    monkeypatch.setattr(audit, "http_json", graphql)
+    monkeypatch.setattr(audit, "github_json", lambda _path: [required])
+
+    assert audit.pull_state("o", "r", "3") == ("unknown", [], "")
+    assert heads == ["abc", "def"]
+
+
 @pytest.mark.parametrize(("pull", "state", "reasons"), [
     ({}, "success", []),
     ({"mergeStateStatus": "BLOCKED", "rules": [{"type": "update"}]}, "success", []),
