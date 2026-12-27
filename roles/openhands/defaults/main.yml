@@ -14,6 +14,7 @@ openhands_canvas_install_timeout: 900
 # architecture the same way verdaccio_cache pins its runtime. The major must
 # match openhands_node_version; bump both together by hand, like verdaccio_cache.
 openhands_node_major: 24
+# renovate: datasource=node-version depName=node versioning=node
 openhands_node_version: "24.18.0"
 openhands_node_arch: >-
   {{ {'x86_64': 'x64', 'aarch64': 'arm64'}[ansible_architecture] }}
