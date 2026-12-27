@@ -236,7 +236,8 @@
 # `docker run --env-file` refuses a missing file, and the agent writes this
 # one only once it can read the Splunk bucket. An empty placeholder keeps the
 # fleet starting either way; the e2e job checks the values and fails on its
-# own when they are absent. force: false so a rendered file is never blanked.
+# own when they are absent. A rendered file is blanked only when no path is
+# declared, because the agent then no longer manages it.
 - name: Ensure the e2e environment file exists before the agent renders it
   ansible.builtin.copy:
     content: ""
@@ -244,7 +245,7 @@
     owner: root
     group: root
     mode: "0600"
-    force: false
+    force: "{{ github_runner_e2e_secret_path | length == 0 }}"
 
 # Resolve the image's runner identity at converge time. The image entrypoint
 # supports running as this named account; using its actual IDs also lets the
