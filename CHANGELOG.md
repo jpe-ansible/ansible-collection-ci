@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.24.0...v0.24.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **github_runner:** hide the e2e environment file task output ([#154](https://github.com/jpe-ansible/ansible-collection-ci/issues/154)) ([ab70712](https://github.com/jpe-ansible/ansible-collection-ci/commit/ab707129963cb912435c3b92cb621e635cc9e0d0))
+
 ## [0.24.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.23.3...v0.24.0) (2026-12-27)
 
 
