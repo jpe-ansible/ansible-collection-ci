@@ -246,6 +246,7 @@
     group: root
     mode: "0600"
     force: "{{ github_runner_e2e_secret_path | length == 0 }}"
+  no_log: true
 
 # Resolve the image's runner identity at converge time. The image entrypoint
 # supports running as this named account; using its actual IDs also lets the
