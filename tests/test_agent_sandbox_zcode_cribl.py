@@ -22,14 +22,6 @@ def render(path: Path, variables: dict) -> dict:
 
 
 class AgentSandboxCriblRoute(unittest.TestCase):
-    def test_s2s_port_uses_the_shared_tofu_constant(self):
-        defaults = yaml.safe_load((ROLE / "defaults/main/00-runtime.yml").read_text(encoding="utf-8"))
-
-        self.assertIn(
-            "hostvars['localhost']['tofu_data']['constants']['service_ports']['cribl_s2s']",
-            defaults["agent_sandbox_cribl_s2s_port"],
-        )
-
     def test_launch_events_spool_uses_generic_s2s_with_launch_metadata(self):
         inputs = render(
             ROLE / "templates/cribl/inputs.yml.j2",

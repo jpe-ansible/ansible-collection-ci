@@ -1,10 +1,10 @@
 """Tag paths of the github_runner converge: runner_prune_now,
 runner_remove_containers and runner_container_audit.
 
-`ansible-playbook --list-tasks` cannot expand the dynamic include_role of a play, so the first class runs
+`ansible-playbook --list-tasks` cannot expand the dynamic include_role of a play, so one test runs
 tests/runner_tag_paths/fixture_playbook.yml, which has the same tag structure
-with debug markers, and asserts which markers each `--tags` run prints. The
-second class asserts the real role carries exactly the fixture's
+with debug markers, and asserts which markers each `--tags` run prints. A
+second test asserts the real role carries exactly the fixture's
 tags, so the run proves what the real converge selects.
 """
 
@@ -15,6 +15,7 @@ import subprocess
 import tempfile
 import unittest
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,33 +36,20 @@ def _markers(tags, *extra):
     return {line.split('"MARKER:', 1)[1].split('"', 1)[0] for line in out.splitlines() if '"MARKER:' in line}
 
 
-class TagPaths(unittest.TestCase):
-    def test_converge_runs_the_audit_and_never_the_reclaim(self):
-        self.assertEqual(_markers("github_runner"), {"CONVERGE_RAN", "AUDIT_RAN"})
-
-    def test_untagged_run_runs_the_audit_and_never_the_reclaim(self):
-        self.assertEqual(_markers("all"), {"CONVERGE_RAN", "AUDIT_RAN"})
-
-    def test_converge_plus_runner_prune_now_runs_the_reclaim_too(self):
-        self.assertEqual(
-            _markers("github_runner,runner_prune_now"),
-            {"CONVERGE_RAN", "PRUNE_RAN", "AUDIT_RAN"},
-        )
-
-    def test_runner_prune_now_alone_runs_only_the_reclaim(self):
-        self.assertEqual(_markers("runner_prune_now"), {"PRUNE_RAN"})
-
-    def test_runner_container_audit_alone_runs_only_the_audit(self):
-        self.assertEqual(_markers("runner_container_audit"), {"AUDIT_RAN"})
-
-    def test_runner_remove_containers_alone_runs_only_the_removal(self):
-        self.assertEqual(_markers("runner_remove_containers"), {"REMOVE_RAN"})
-
-    def test_removal_plus_audit_runs_both(self):
-        self.assertEqual(
-            _markers("runner_remove_containers,runner_container_audit"), {"REMOVE_RAN", "AUDIT_RAN"}
-        )
-
+@pytest.mark.parametrize(
+    ("tags", "markers"),
+    [
+        ("github_runner", {"CONVERGE_RAN", "AUDIT_RAN"}),
+        ("all", {"CONVERGE_RAN", "AUDIT_RAN"}),
+        ("github_runner,runner_prune_now", {"CONVERGE_RAN", "PRUNE_RAN", "AUDIT_RAN"}),
+        ("runner_prune_now", {"PRUNE_RAN"}),
+        ("runner_container_audit", {"AUDIT_RAN"}),
+        ("runner_remove_containers", {"REMOVE_RAN"}),
+        ("runner_remove_containers,runner_container_audit", {"REMOVE_RAN", "AUDIT_RAN"}),
+    ],
+)
+def test_each_tag_selection_runs_exactly_its_own_tasks(tags, markers):
+    assert _markers(tags) == markers
 
 
 def _load(path):

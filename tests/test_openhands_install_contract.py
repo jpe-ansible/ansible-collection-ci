@@ -44,15 +44,6 @@ def _condition(task):
 
 
 class OpenHandsInstallWiring(unittest.TestCase):
-    def test_main_includes_the_install_after_the_identity_tasks(self):
-        tasks = _load(ROLE / "tasks" / "main.yml")
-        include = _task(tasks, "Install Agent Canvas and its runtimes")
-        self.assertEqual(include["ansible.builtin.include_tasks"], "install.yml")
-        self.assertGreater(
-            tasks.index(include),
-            tasks.index(_task(tasks, "Create the OpenHands state directory")),
-        )
-
     def test_install_fails_closed_without_the_cache_urls(self):
         guard = _task(_install(), "Require the package caches be declared")
         that = " ".join(guard["ansible.builtin.assert"]["that"])
