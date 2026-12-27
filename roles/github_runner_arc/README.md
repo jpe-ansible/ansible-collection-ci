@@ -95,6 +95,9 @@ An example play with two scale sets. Put the collection's namespace and name bef
             memory_limit: 12Gi
             work_volume:
               sizeLimit: 40Gi
+            docker_volume:
+              medium: Memory
+              sizeLimit: 4Gi
 ```
 
 ## Switch it off

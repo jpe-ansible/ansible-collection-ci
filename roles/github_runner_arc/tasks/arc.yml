@@ -135,11 +135,12 @@
                 initialDelaySeconds: 0
                 failureThreshold: 24
                 periodSeconds: 5
-              volumeMounts:
-                - name: work
-                  mountPath: /home/runner/_work
-                - name: dind-sock
-                  mountPath: /var/run
+              # Without docker_volume the image keeps Docker's data in its own volume on the data disk.
+              volumeMounts: >-
+                {{ [{'name': 'work', 'mountPath': '/home/runner/_work'},
+                    {'name': 'dind-sock', 'mountPath': '/var/run'}]
+                   + ([{'name': 'docker', 'mountPath': '/var/lib/docker'}]
+                      if item.docker_volume is defined else []) }}
           containers:
             - name: runner
               image: "{{ github_runner_arc_runner_image }}"
@@ -191,6 +192,8 @@
               emptyDir: {}
             - name: work
               emptyDir: "{{ item.work_volume | default({}) }}"
+            - name: docker
+              emptyDir: "{{ item.docker_volume | default({}) }}"
   loop: "{{ github_runner_arc_scale_sets }}"
   loop_control:
     label: "{{ item.name }}"

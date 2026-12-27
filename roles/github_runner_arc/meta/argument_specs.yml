@@ -197,6 +197,11 @@ argument_specs:
           work_volume:
             type: dict
             description: Kubernetes C(emptyDir) settings of the job work directory, such as C(sizeLimit).
+          docker_volume:
+            type: dict
+            description:
+              - Kubernetes C(emptyDir) settings of the Docker data directory, such as C(medium) and C(sizeLimit).
+              - Unset, Docker's data stays on the data disk.
       github_runner_arc_registry_mirror:
         type: str
         default: ""

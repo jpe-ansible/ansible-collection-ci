@@ -65,6 +65,19 @@ def test_docker_networks_use_the_packet_size_of_the_pod_network():
     assert args[-2:] == ["--mtu=1450", "--default-network-opt=bridge=com.docker.network.driver.mtu=1450"]
 
 
+def test_docker_data_moves_to_the_volume_a_scale_set_names():
+    dind = next(c for c in _pod_spec()["initContainers"] if c["name"] == "dind")
+    volume = next(v for v in _pod_spec()["volumes"] if v["name"] == "docker")
+    memory = {"medium": "Memory", "sizeLimit": "4Gi"}
+
+    def mounts(item):
+        return {m["name"]: m["mountPath"] for m in _render_value(dind["volumeMounts"], item=item)}
+
+    assert mounts({"docker_volume": memory})["docker"] == "/var/lib/docker"
+    assert _render_value(volume["emptyDir"], item={"docker_volume": memory}) == memory
+    assert mounts({}) == {"work": "/home/runner/_work", "dind-sock": "/var/run"}
+
+
 def test_the_caches_reach_docker_pip_and_k3s_and_none_is_named_without_one():
     dind = next(c for c in _pod_spec()["initContainers"] if c["name"] == "dind")
     runner = _pod_spec()["containers"][0]
