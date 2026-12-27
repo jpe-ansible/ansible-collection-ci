@@ -55,6 +55,15 @@
       ],
       "groupName": "OpenHands",
       "automerge": false
+    },
+    {
+      "description": "A checksum, a cutoff date or a major stands beside each of these versions: a reviewed merge moves them together.",
+      "matchDepNames": [
+        "ai-openshell/openshell",
+        "node",
+        "verdaccio"
+      ],
+      "automerge": false
     }
   ]
 }

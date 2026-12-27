@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.3](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.23.2...v0.23.3) (2026-12-27)
+
+
+### Bug Fixes
+
+* **renovate:** track every version pin ([#148](https://github.com/jpe-ansible/ansible-collection-ci/issues/148)) ([ec5f163](https://github.com/jpe-ansible/ansible-collection-ci/commit/ec5f163730cc34cec246c3035ef9316a02c42bfa))
+
 ## [0.23.2](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.23.1...v0.23.2) (2026-12-27)
 
 

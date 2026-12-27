@@ -1,4 +1,5 @@
 ---
+# renovate: datasource=pypi depName=devpi-server
 devpi_server_version: "6.21.0"
 devpi_server_mirror_cache_expiry: 600
 devpi_server_port: 3141
