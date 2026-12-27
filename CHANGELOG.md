@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.2](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.23.1...v0.23.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* **github_runner:** empty the e2e environment file without a path ([#145](https://github.com/jpe-ansible/ansible-collection-ci/issues/145)) ([7669e4a](https://github.com/jpe-ansible/ansible-collection-ci/commit/7669e4ae4741258dec1394ca310f3d8ae3fec1ec))
+
 ## [0.23.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.23.0...v0.23.1) (2026-12-27)
 
 
