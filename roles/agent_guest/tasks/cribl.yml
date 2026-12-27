@@ -100,3 +100,12 @@
     state: started
     enabled: true
     daemon_reload: true
+
+- name: Replace the vendor default admin login of Cribl Edge
+  ansible.builtin.include_role:
+    name: dryvist.homelab.cribl_edge
+    tasks_from: admin_password
+  vars:
+    cribl_edge_api_port: 9420
+    cribl_edge_admin_password: "{{ agent_guest_cribl_admin_password }}"
+  when: agent_guest_cribl_admin_password | length > 0
