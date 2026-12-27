@@ -39,4 +39,4 @@ release that provides this role must be available before deploying this role.
 | herdr_server_deploy_enabled | No | Enables deployment and runtime checks. |
 
 Other variables set file paths, ownership and the companion service check.
-Their defaults are documented in meta/argument_specs.yml.
+Their descriptions are listed in meta/argument_specs.yml.

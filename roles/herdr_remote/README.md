@@ -37,4 +37,4 @@ release that provides this role must be available before deploying this role.
 | herdr_remote_deploy_enabled | No | Enables deployment and runtime checks. |
 
 Other variables set the bind address, port, file paths and ownership. Their
-defaults are documented in meta/argument_specs.yml.
+descriptions are listed in meta/argument_specs.yml.

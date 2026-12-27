@@ -29,6 +29,8 @@ class HerdrRemoteContract(unittest.TestCase):
             "https://{{ herdr_remote_hostname }}",
         )
         self.assertEqual(defaults["herdr_remote_relay_token"], "")
+        self.assertIs(defaults["herdr_remote_tunnel_enabled"], False)
+        self.assertIs(defaults["herdr_remote_deploy_enabled"], True)
         self.assertNotIn("lookup('env'", str(defaults))
         self.assertNotIn("groups[", str(defaults))
         self.assertNotIn("hostvars", str(defaults))
@@ -42,6 +44,7 @@ class HerdrRemoteContract(unittest.TestCase):
             deploy["ansible.builtin.include_role"]["name"],
             "jacobpevans.platform.nixos_deploy",
         )
+        self.assertEqual(deploy["when"], "herdr_remote_deploy_enabled | bool")
         env_task = next(task for task in tasks if task["name"] == "Deploy the herdr-remote environment file")
         self.assertEqual(env_task["ansible.builtin.template"]["mode"], "0600")
         self.assertTrue(env_task["no_log"])

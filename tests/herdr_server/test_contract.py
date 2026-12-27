@@ -26,6 +26,7 @@ class HerdrServerContract(unittest.TestCase):
 
         self.assertEqual(defaults["herdr_server_model_api_key"], "")
         self.assertEqual(defaults["herdr_server_hail_slack_bot_token"], "")
+        self.assertIs(defaults["herdr_server_deploy_enabled"], True)
         self.assertNotIn("lookup('env'", str(defaults))
 
         tasks = _load(ROLE / "tasks/main.yml")
