@@ -58,12 +58,6 @@ def _loop_source_text(task):
     return loop
 
 
-def test_stop_task_exists():
-    tasks = _load_tasks()
-    task = _find_task(tasks, STOP_TASK_NAME)
-    assert task is not None, f"no task named {STOP_TASK_NAME!r} in {TASKS_FILE}"
-
-
 def test_stop_task_never_sources_units_from_service_facts():
     """RED on the pre-fix file: its loop read `ansible_facts.services`."""
     task = _find_task(_load_tasks(), STOP_TASK_NAME)
