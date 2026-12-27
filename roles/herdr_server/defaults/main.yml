@@ -1,0 +1,32 @@
+---
+# The caller supplies environment-specific references and credentials. Secret
+# values are written only to mode-0600 environment files.
+
+herdr_server_user: herdr
+herdr_server_state_dir: /var/lib/herdr
+herdr_server_env_file: "{{ herdr_server_state_dir }}/.env"
+
+herdr_server_model_api_key: ""
+herdr_server_anthropic_api_key: ""
+herdr_server_openai_api_key: ""
+
+# Extra KEY: value pairs written verbatim into the EnvironmentFile.
+herdr_server_extra_env: {}
+
+# Disable deployment to exercise configuration rendering without managing
+# services on the target.
+herdr_server_deploy_enabled: true
+
+# herdr-hail runs beside the server and reads its local control socket.
+herdr_server_hail_env_file: "{{ herdr_server_state_dir }}/hail.env"
+
+herdr_server_hail_slack_bot_token: ""
+herdr_server_hail_slack_app_token: ""
+herdr_server_hail_slack_channel: ""
+herdr_server_hail_slack_allowed_users: ""
+
+herdr_server_hail_extra_env: {}
+
+# Control socket used by the server status probe.
+herdr_server_socket_path: /run/herdr/herdr.sock
+herdr_server_orca_port: 6768

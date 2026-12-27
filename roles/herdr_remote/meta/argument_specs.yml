@@ -1,0 +1,52 @@
+---
+argument_specs:
+  main:
+    short_description: Configure the herdr-remote environment and verify its service.
+    options:
+      herdr_remote_flake_ref:
+        type: str
+        required: true
+        description: Caller-supplied flake reference used to converge the relay.
+      herdr_remote_host_attr:
+        type: str
+        required: true
+        description: System attribute selected from the supplied flake.
+      herdr_remote_user:
+        type: str
+        description: Account that owns the relay environment file.
+      herdr_remote_state_dir:
+        type: path
+        description: Directory that stores relay state.
+      herdr_remote_env_file:
+        type: path
+        description: Environment file used by the relay service.
+      herdr_remote_bind_host:
+        type: str
+        description: Address on which the relay listens.
+      herdr_remote_bind_port:
+        type: int
+        description: Port on which the relay listens.
+      herdr_remote_hostname:
+        type: str
+        required: true
+        description: Hostname used to construct the browser origin.
+      herdr_remote_trusted_origins:
+        type: str
+        description: Allowed browser origins.
+      herdr_remote_relay_token:
+        type: str
+        no_log: true
+        description: Optional bearer credential for the relay.
+      herdr_remote_remotes:
+        type: str
+        required: true
+        description: Comma-separated runtime targets supplied by the caller.
+      herdr_remote_tunnel_enabled:
+        type: bool
+        description: Whether the optional tunnel is enabled.
+      herdr_remote_extra_env:
+        type: dict
+        description: Additional key and value pairs for the relay environment file.
+      herdr_remote_deploy_enabled:
+        type: bool
+        description: Whether to converge and verify the relay service.
