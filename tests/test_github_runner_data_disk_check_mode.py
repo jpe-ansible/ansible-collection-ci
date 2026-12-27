@@ -92,8 +92,6 @@ class GitHubRunnerDataDiskCheckMode(unittest.TestCase):
                 with self.subTest(task=task.get("name")):
                     self.assertIsNot(task.get("check_mode"), False)
 
-                    self.assertIsNot(task.get("check_mode"), False)
-
 
 if __name__ == "__main__":
     unittest.main()
