@@ -131,42 +131,41 @@ one file, `files/work_loop/fanout/<name>.toml`, which becomes the workflow `fano
 | Key | Purpose |
 | --- | --- |
 | `filter` | Vikunja filter that lists the tasks, the highest priority first, then the newest; `{title}` stands for that label's id |
-| `include_nulls` | Optional; `true` also lists tasks whose filtered field is empty |
 | `limit` | Most tasks per run |
 | `show` | Task fields the model sees; `project` and `labels` are given by name, and today's date comes last |
-| `fill` | Task fields the run writes, each only while it is empty |
-| `add_labels` | Answer keys that hold label titles to add; labels must exist and are never removed |
-| `similar` | Optional; how many older open tasks with a similar title the model also sees, as `similar_tasks` |
+| `add_labels` | Answer keys that hold label titles to add, as in `size` for `size:3`; a label of that kind already there stays |
+| `similar` | Optional; how many older open tasks with a similar title the model also sees, with the open epics |
 | `crons`, `events` | Optional triggers |
 | `prompt`, `[schema]` | The fixed prompt and the JSON schema of the answer |
-| `[check]` | Optional second question with its own `prompt` and `schema` that asks for facts, each with an `answer` |
-
-With `[check]`, the first true fact in `values` gives a value, or `otherwise` when none is true. When it equals the first
-answer's `field`, the item is written as answered. When not, the task gets only the label `label`. This doubles the model
-calls.
 
 An entry with `similar` reads every open task once per run. Each item offers the model up to that many older open tasks
 whose title shares the rarest words with its own, as `similar_tasks` after the task's fields and before the date. When the
-answer's `duplicate_of` names one of them and the two questions agree, the item adds `check:duplicate` and, as its last
-write, a comment that names that task. Nothing is closed: a person or a session decides.
+answer's `duplicate_of` names one of them, the item adds `check:duplicate` and, as its last write, a comment that names
+that task. Nothing is closed: a person or a session decides. The model also sees `epics`, the label and title of every
+card labelled `epic` and `epic:<name>`, and may answer one of these labels as `epic`.
 
-`triage` runs by itself every hour at minute 26 and takes 75 tasks per run. A task without a priority gets one, plus
-`gpu:yes` or `gpu:no`, `size:small`, `size:medium` or `size:large`, and `needs:info` or `check:stale` where they apply.
-When the two questions disagree, `check:priority` stands in place of these; `check:duplicate` marks a task that may repeat
-an older one. These labels have to exist in Vikunja before the first run.
+`triage` starts by hand and takes 75 tasks per run. A task without a job size gets one of
+`size:1`, `size:2`, `size:3`, `size:5`, `size:8` and `size:13`, plus its epic if one fits, `gpu:yes` or `gpu:no`, and
+`needs:info` or `check:stale` where they apply; `check:duplicate` marks a task that may repeat an older one. These labels
+have to exist in Vikunja before the first run, and the worker's account has to see them.
 
-The run input takes `ids` or `limit` to choose tasks. `dry_run: true` asks the model about every chosen task, also one
-whose `fill` fields are set, and writes nothing. Only a dry run may also set `filter` in place of the entry's own: with a
-filter for tasks that have a priority, it shows where the model would answer differently. The run returns each item's
-answer.
+`work-loop-score` starts by hand and asks no model. It gives each open task with a job size the priority
+that follows from its urgency score: (value + time criticality + risk) / job size. Value and risk are the labels
+`value:N` and `risk:N` of the task or else of its epic's card; time criticality comes from the due date. Without a value
+or risk the priority is 0. `files/work_loop/urgency_score.py` holds the scales and bands. Epic cards, tasks with subtasks
+and tasks without a job size keep their priority. The input `dry_run: true` returns the stored and the computed priority
+of each task that would change, and writes nothing.
+
+The run input takes `ids` or `limit` to choose tasks. `dry_run: true` asks the model about every chosen task and writes
+nothing. Only a dry run may also set `filter` in place of the entry's own: with a filter for tasks that have an epic, it
+shows where the model would answer differently. The run returns each item's answer.
 
 To start a run by hand, converge with `--tags hatchet_fanout_run`. It starts a dry run of `triage`; set
 `hatchet_fanout_run_entry` and `hatchet_fanout_run_input` for another one. Each item logs its answer as one
 `fanout-item` line.
 
 The run stores every field of each task before and after (`fanout-snapshot`), compares them, and returns each changed
-field with both values. It fails when an item failed or when a field changed that no item reports it wrote. A second run
-skips every task whose `fill` fields are set.
+field with both values. It fails when an item failed or when a field changed that no item reports it wrote.
 
 Runs of one entry queue, so a large backlog is many runs of `limit` tasks. Hatchet accepts 4 MiB per message, which
 bounds the stored copy of one run; a copy over that size fails the run before its first write. A run also fails when

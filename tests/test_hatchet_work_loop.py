@@ -188,10 +188,10 @@ def test_a_run_that_names_a_duplicate_offers_the_candidates_and_reports_every_wr
         {"id": 3, "title": "Nightly backup of the photo server fails with disk full"},
         {"id": 4, "title": "Closed photo backup", "done": True, "priority": 5},
     )
-    check = work_loop.FANOUTS["triage"]["check"]
-    facts = {name: {"words": "", "answer": name == "broken"} for name in check["schema"]["properties"]}
-    judged = {"triage": {"priority": 3, "gpu": "gpu:no", "size": "size:small", "labels": [], "duplicate_of": 3}}
-    model = FakeModel({**judged, "triage-check": facts})
+    vikunja.add(5, labels=["epic", "epic:photos"], title="Photos")
+    model = FakeModel(
+        {"triage": {"gpu": "gpu:no", "size": "size:3", "epic": "epic:photos", "labels": [], "duplicate_of": 3}}
+    )
     monkeypatch.setattr(module, "api", vikunja)
     monkeypatch.setattr(module, "decide", model)
     snapshot, one, offered = work_loop.fanout_snapshot, work_loop.fanout_item, []
@@ -207,14 +207,13 @@ def test_a_run_that_names_a_duplicate_offers_the_candidates_and_reports_every_wr
     monkeypatch.setattr(
         work_loop, "fanout_item", SimpleNamespace(create_bulk_run_item=lambda input: input, aio_run_many=run_items)
     )
-    result = asyncio.run(work_loop.fanouts[1]({"ids": [7, 4]}, ctx))
+    result = asyncio.run(work_loop.fanouts[1]({"ids": [7]}, ctx))
     older = [{"id": 3, "title": "Nightly backup of the photo server fails with disk full"}]
-    # A listed task that is no longer open is offered nothing and, its priority set, is not asked.
-    assert [(item["id"], item["similar"]) for item in offered] == [(7, older), (4, [])]
-    assert [name for name, _data in model.asked] == ["triage", "triage-check"] and model.asked[0][1]["similar_tasks"] == older
-    assert result["changed"] == {"7": {"labels": [[], ["check:duplicate", "gpu:no", "size:small"]], "priority": [0, 3]}}
+    assert [(item["id"], item["similar"], item["epics"]) for item in offered] == [(7, older, {"epic:photos": "Photos"})]
+    assert [name for name, _data in model.asked] == ["triage"] and model.asked[0][1]["similar_tasks"] == older
+    assert result["changed"] == {"7": {"labels": [[], ["check:duplicate", "epic:photos", "gpu:no", "size:3"]]}}
     assert vikunja.texts(7) == [f"Possible duplicate of #3: {older[0]['title']}. Sorting closes nothing; a person or a session decides."]
-    assert result["written"] == 1 and vikunja.titles(4) == set() and vikunja.texts(4) == []
+    assert result["written"] == 1 and vikunja.texts(4) == []
 
 
 def test_the_labels_a_duplicate_run_writes_are_expected_by_the_comparison(work_loop):
@@ -234,10 +233,10 @@ def test_every_catalog_entry_has_a_closed_schema_and_no_unfilled_setting(work_lo
         assert schema["required"] == list(schema["properties"])
         assert not any(placeholder in entry["prompt"] for placeholder in SETTING_PLACEHOLDERS)
     for entry in work_loop.FANOUTS.values():
-        assert set(entry["fill"] + entry["add_labels"]) <= set(entry["schema"]["properties"])
+        assert set(entry["add_labels"]) <= set(entry["schema"]["properties"])
 
 
-def test_a_filter_names_labels_by_title_and_lists_empty_fields_only_when_asked(work_loop, monkeypatch):
+def test_a_filter_names_labels_by_title(work_loop, monkeypatch):
     listed, module, vikunja = [], sys.modules["task_item"], LoopVikunja()
 
     def api(path, body=None, method=None):
@@ -251,9 +250,9 @@ def test_a_filter_names_labels_by_title_and_lists_empty_fields_only_when_asked(w
     for name in ("coding", "triage"):
         module.list_ids(work_loop.FANOUTS[name], 50)
     coding, triage = listed
-    assert "labels+not+in+103%2C+108%2C+101%2C+110" in coding and "filter_include_nulls=false" in coding
+    assert "labels+not+in+103%2C+108%2C+101%2C+110" in coding
     assert "sort_by=priority&sort_by=id&order_by=desc&order_by=desc" in coding
-    assert "filter_include_nulls=true" in triage
+    assert triage.count("%2C+") == 7  # three projects and six sizes
 
 
 def test_no_search_returns_a_task_on_a_topic_that_belongs_to_a_person(loop):

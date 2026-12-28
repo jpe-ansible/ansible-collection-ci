@@ -20,7 +20,7 @@ from hatchet_sdk import ConcurrencyStrategy, Context, Hatchet
 from hindsight import retain
 from router_io import decide, emit, load_entries
 from slack_ok import listen, save
-from task_item import approved, change, compare, find, label_titles, list_ids, notes, read_tasks, run_item, similar
+from task_item import approved, change, compare, find, label_titles, list_ids, notes, offers, read_tasks, rescore, run_item
 
 HERE = Path(__file__).resolve().parent
 SETTINGS = {
@@ -221,7 +221,8 @@ def dev_job_item(input: dict[str, Any], ctx: Context) -> dict:
     backoff_max=timedelta(minutes=2),
 )
 def fanout_item(input: dict[str, Any], ctx: Context) -> dict:
-    result = run_item(FANOUTS[input["entry"]], int(input["id"]), input.get("dry_run", False), input.get("similar", []))
+    options = {"dry_run": input.get("dry_run", False), "candidates": input.get("similar", []), "epics": input.get("epics")}
+    result = run_item(FANOUTS[input["entry"]], int(input["id"]), **options)
     emit(ctx, {"event": "fanout-item", "entry": input["entry"], **result})
     return result
 
@@ -239,6 +240,21 @@ def approve(input: dict[str, Any], ctx: Context) -> None:
 
 
 @hatchet.task(
+    name="work-loop-score",
+    input_validator=dict[str, Any],
+    concurrency=ConcurrencyStrategy(expression="'work-loop-score'", max_runs=1, strategy="GROUP_ROUND_ROBIN"),
+    execution_timeout=timedelta(minutes=15),
+    retries=0,
+)
+def score(input: dict[str, Any] | None, ctx: Context) -> dict:
+    """Give every sized open task the priority its urgency score maps to. No model call; `dry_run` writes nothing."""
+    dry_run = (input or {}).get("dry_run", False)
+    changes = rescore(dry_run)
+    emit(ctx, {"event": "score", "dry_run": dry_run, "changed": len(changes)})
+    return {"changed": {str(task_id): both for task_id, both in changes.items()}}
+
+
+@hatchet.task(
     name="fanout-snapshot",
     input_validator=dict[str, Any],
     execution_timeout=timedelta(minutes=10),
@@ -253,7 +269,7 @@ def fan_out(name: str, entry: dict):
     """Register one catalog entry as a workflow.
 
     Its input may name `ids`, or a `limit` in place of the entry's own. `dry_run` asks the model about every listed
-    task, also one whose fields are set, and writes nothing. Only a dry run may replace the entry's `filter`.
+    task and writes nothing. Only a dry run may replace the entry's `filter`.
     """
 
     @hatchet.task(
@@ -280,12 +296,9 @@ def fan_out(name: str, entry: dict):
         before = await fanout_snapshot.aio_run({"ids": ids, "when": "before"})
         inputs = [{"entry": name, "id": task_id, "dry_run": given.get("dry_run", False)} for task_id in ids]
         if "similar" in entry:
-            # Every item compares its task's title with the same open tasks, so they are read once per run.
-            open_tasks = await asyncio.to_thread(find, "done = false", 10000)
-            by_id = {task["id"]: task for task in open_tasks}
+            offered = await asyncio.to_thread(offers, ids, entry["similar"])
             for item in inputs:
-                task = by_id.get(item["id"])
-                item["similar"] = similar(task, open_tasks, entry["similar"]) if task else []
+                item.update(offered[item["id"]])
         results = await fanout_item.aio_run_many(
             [fanout_item.create_bulk_run_item(input=item) for item in inputs], return_exceptions=True
         )
@@ -306,7 +319,7 @@ fanouts = [fan_out(name, entry) for name, entry in FANOUTS.items()]
 
 
 def main() -> None:
-    workflows = [dispatch, audit, dev_job_run, dev_job_item, fanout_item, fanout_snapshot, approve, *fanouts]
+    workflows = [dispatch, audit, dev_job_run, dev_job_item, fanout_item, fanout_snapshot, approve, score, *fanouts]
     worker = hatchet.worker("work-loop-worker", workflows=workflows, slots=12)
     if os.environ.get("WORK_LOOP_OPERATOR_SLACK_USER"):
         Thread(target=listen, args=(lambda click: approve.run(click, wait_for_result=False),), daemon=True).start()
