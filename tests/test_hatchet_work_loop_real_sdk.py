@@ -86,13 +86,13 @@ def test_work_loop_workflows_use_the_pinned_real_sdk(monkeypatch):
 
         workflows = (
             (worker.fanouts[0], "fanout-coding", [], []),
-            (worker.fanouts[1], "fanout-triage", ["26 * * * *"], []),
+            (worker.fanouts[1], "fanout-triage", [], []),
             (worker.dispatch, "work-loop-dispatch", ["3-59/10 * * * *"], []),
             (worker.dev_job_run, "work-loop-dev-job", ["9-59/10 * * * *"], []),
             (worker.dev_job_item, "work-loop-dev-job-item", [], []),
             (worker.audit, "work-loop-audit", ["11 */2 * * *"], []),
             (worker.approve, "work-loop-approve", [], []),
-            (worker.score, "work-loop-score", ["41 * * * *"], []),
+            (worker.score, "work-loop-score", [], []),
         )
         for workflow, name, crons, events in workflows:
             config = workflow._config

@@ -2,8 +2,6 @@
 # repeat. The model estimates only these; work-loop-score computes the priority from them. Left out: 54 maintenance windows,
 # 55 AI job queue and 90 OpenHands trigger project.
 filter = "done = false && project not in 54, 55, 90 && labels not in {size:1}, {size:2}, {size:3}, {size:5}, {size:8}, {size:13}"
-# Once an hour, between the runs of the loop itself.
-crons = ["26 * * * *"]
 show = ["title", "description", "project", "labels", "due_date", "created", "updated"]
 add_labels = ["gpu", "epic", "size", "labels"]
 # The model also sees up to this many older open tasks with a similar title, and may name one as the original.
