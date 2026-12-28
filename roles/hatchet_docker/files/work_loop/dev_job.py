@@ -34,7 +34,7 @@ def job_state(task: dict) -> dict:
     for note in notes(task["id"]):
         text = note["text"]
         if text.startswith("openhands:dispatch "):
-            line, _, plan = text.partition(EARLIER_MARK)[0].partition("\n")
+            line, dummy, plan = text.partition(EARLIER_MARK)[0].partition("\n")
             return {**task, **after, "dispatch": line, "plan": plan.strip(), "dispatched_at": note["created"]}
         if text.startswith(("openhands:done", "openhands:failed", "openhands:reconcile ")):
             after.setdefault("changed_at", note["created"])

@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from hatchet_work_loop_support import LoopVikunja, approval, loop, utc, work_loop  # noqa: F401
+from hatchet_work_loop_support import LoopVikunja, approval, utc
 
 PLAN = "dev-job plan:\nrepo: o/r\n1. Add the pack &amp; test it."
 DISPATCH = f"<pre>openhands:dispatch task=7 attempt=a\n{PLAN}</pre>"
@@ -240,7 +240,7 @@ def test_checks_that_turn_during_the_verdict_leave_the_job_pending(loop, github)
 ])
 def test_a_failed_run_blocks_the_job_once_with_its_reason(loop, result, reason):
     vikunja = LoopVikunja(job(DISPATCH, result))
-    for _ in range(2):
+    for dummy in range(2):
         assert loop("dev_job_run", vikunja) == {"jobs": {7: "blocked"}}
     assert vikunja.texts(7)[0] == f"openhands:reconcile task=7 attempt=a head=none status=blocked reason={reason}"
     assert len(vikunja.texts(7)) == 3 and "dev-job:blocked" in vikunja.titles(7)

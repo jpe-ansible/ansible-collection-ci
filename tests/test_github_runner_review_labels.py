@@ -97,7 +97,7 @@ def test_openbao_agent_separates_static_and_arc_enterprise_tokens():
                      "github_runner_arc_enterprise_name": "example-enterprise"}
     arc_rendered = _render(AGENT, arc_variables)
     token_templates = [block for block in arc_rendered.split("template {")[1:]
-                      if "ACCESS_TOKEN=" in block]
+                       if "ACCESS_TOKEN=" in block]
     static_template = next(block for block in token_templates
                            if 'destination          = "/etc/github-runner/access-token.env"' in block)
     arc_template = next(block for block in token_templates

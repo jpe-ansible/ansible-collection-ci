@@ -1,6 +1,6 @@
 """The audit's list of blocked tasks."""
 
-from hatchet_work_loop_support import LoopVikunja, loop, work_loop  # noqa: F401
+from hatchet_work_loop_support import LoopVikunja
 
 
 def test_audit_names_each_blocked_task_with_its_reason_and_date(loop):

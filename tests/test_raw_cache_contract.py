@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Contract checks for the Nginx raw download cache role."""
 
 from pathlib import Path

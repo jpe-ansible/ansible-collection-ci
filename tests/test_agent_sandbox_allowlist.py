@@ -143,5 +143,6 @@ class OperatorAllowlistDomainValidation(unittest.TestCase):
         self.assertIn("DisableForwarding yes", sshd_template)
         self.assertIn("PermitTTY no", sshd_template)
 
+
 if __name__ == "__main__":
     unittest.main()

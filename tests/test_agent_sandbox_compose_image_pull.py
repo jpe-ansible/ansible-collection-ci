@@ -44,7 +44,7 @@ def resolve_variables(zcode_enabled: bool) -> dict:
     templar = Templar(loader=DataLoader())
     templar.available_variables = variables
     # Defaults reference each other; resolve the ones that need no host facts.
-    for _ in range(3):
+    for dummy in range(3):
         for key, value in list(variables.items()):
             if isinstance(value, str) and "{{" in value:
                 try:

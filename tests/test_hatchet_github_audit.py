@@ -5,7 +5,7 @@ from urllib.error import HTTPError
 
 import pytest
 
-from hatchet_work_loop_support import FakeContext, work_loop  # noqa: F401
+from hatchet_work_loop_support import FakeContext
 
 
 def check(name="ci", conclusion="SUCCESS", id=1, run=1, workflow="CI", suite="COMPLETED"):

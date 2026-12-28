@@ -70,7 +70,7 @@ def test_sync_keeps_tokens_out_of_git_remotes():
 
 
 def test_only_the_all_tree_asks_for_a_login():
-    _, public_vhost, all_vhost = (ROLE / "templates/git-mirror.conf.j2").read_text().split("<VirtualHost")
+    dummy, public_vhost, all_vhost = (ROLE / "templates/git-mirror.conf.j2").read_text().split("<VirtualHost")
     assert "git_mirror_public_port" in public_vhost
     assert "AuthType Basic" not in public_vhost
     assert "git_mirror_all_port" in all_vhost
