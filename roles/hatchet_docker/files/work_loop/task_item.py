@@ -4,6 +4,7 @@ priority that follows from a task's labels and due date."""
 import hashlib
 import os
 import re
+import time
 from collections import Counter
 from datetime import UTC, date, datetime
 from functools import lru_cache
@@ -21,9 +22,16 @@ NO_DATE = "0001-01-01T00:00:00Z"
 
 
 def api(path: str, body: dict | None = None, method: str | None = None) -> Any:
-    """Call the Vikunja REST API with the work loop's token."""
+    """Call the Vikunja REST API with the work loop's token. At the request limit, wait until its window ends."""
     base = os.environ["VIKUNJA_URL"].rstrip("/") + "/api/"
-    return http_json(base + path, os.environ["WORK_LOOP_VIKUNJA_TOKEN"], body, method)
+    while True:
+        try:
+            return http_json(base + path, os.environ["WORK_LOOP_VIKUNJA_TOKEN"], body, method)
+        except HTTPError as error:
+            if error.code != 429:
+                raise
+            # Vikunja refuses before it writes, so sending the request again is safe.
+            time.sleep(max(1, int(error.headers["X-RateLimit-Reset"]) + 1 - time.time()))
 
 
 def find(text: str, limit: int = 500, sort: tuple = ("id",)) -> list[dict]:

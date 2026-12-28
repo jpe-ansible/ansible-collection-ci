@@ -168,6 +168,8 @@ To start a run by hand, converge with `--tags hatchet_fanout_run`. It starts a d
 The run stores every field of each task before and after (`fanout-snapshot`), compares them, and returns each changed
 field with both values. It fails when an item failed or when a field changed that no item reports it wrote.
 
+A run that reaches Vikunja's request limit for its login waits until the limit's window ends and goes on.
+
 Runs of one entry queue, so a large backlog is many runs of `limit` tasks. Hatchet accepts 4 MiB per message, which
 bounds the stored copy of one run; a copy over that size fails the run before its first write. A run also fails when
 Vikunja applies a write but its reply is lost: the task then holds a value that no item reports.

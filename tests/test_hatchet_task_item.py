@@ -252,3 +252,21 @@ def test_compare_separates_reported_writes_from_other_changes(work_loop):  # noq
     after[0]["description"] = ""
     assert compare(before, after, {7: {"priority": 3}})[1] == {"7": {"description": ["keep", ""]}}
     assert "7" in compare(before, before, {7: {"priority": 3}})[1]
+
+
+def test_a_refused_request_is_sent_again_when_the_limit_window_ends(work_loop, monkeypatch):  # noqa: F811
+    module, waits = sys.modules["task_item"], []
+    replies = [HTTPError("v1/tasks/7", 429, "", {"X-RateLimit-Reset": "1030"}, None), {"id": 7}]
+
+    def http_json(*_args):
+        reply = replies.pop(0)
+        if isinstance(reply, HTTPError):
+            raise reply
+        return reply
+
+    monkeypatch.setenv("VIKUNJA_URL", "http://vikunja")
+    monkeypatch.setenv("WORK_LOOP_VIKUNJA_TOKEN", "fixture")
+    monkeypatch.setattr(module, "http_json", http_json)
+    monkeypatch.setattr(module, "time", SimpleNamespace(time=lambda: 1000, sleep=waits.append))
+    assert module.api("v1/tasks/7") == {"id": 7}
+    assert waits == [31]
