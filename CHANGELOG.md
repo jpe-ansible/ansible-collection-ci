@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.25.0...v0.26.0) (2026-12-28)
+
+
+### Features
+
+* **hatchet_docker:** triage and score the backlog every hour ([#160](https://github.com/jpe-ansible/ansible-collection-ci/issues/160)) ([3296471](https://github.com/jpe-ansible/ansible-collection-ci/commit/32964719edf15c35ac58194744692aed62fee058))
+
 ## [0.25.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.24.1...v0.25.0) (2026-12-28)
 
 
