@@ -32,12 +32,15 @@ def test_decide_sends_the_fixed_prompt_first_and_binds_the_answer_to_the_schema(
 
     assert router_io.decide(entry, {"id": 7}) == {"verdict": "pass", "reason": "none"}
 
-    # No sampling value: the model's own defaults fit its thinking mode.
+    # No sampling value unless the entry sets one: the model's own defaults fit its thinking mode.
     assert set(sent[0]) == {"model", "max_tokens", "messages", "response_format"}
     assert sent[0]["model"] == "judge-model"
     assert [message["role"] for message in sent[0]["messages"]] == ["system", "user"]
     assert sent[0]["messages"][1]["content"] == '{"id": 7}'
     assert sent[0]["response_format"]["json_schema"]["schema"] == entry["schema"]
+
+    router_io.decide({**entry, "temperature": 0.2}, {"id": 7})
+    assert sent[1]["temperature"] == 0.2
 
 
 def test_dispatch_takes_the_highest_priority_then_the_oldest_and_comments_last(loop):
