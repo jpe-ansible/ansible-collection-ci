@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.24.1...v0.25.0) (2026-12-28)
+
+
+### Features
+
+* **hatchet_docker:** compute task priority from job size, epic and due date ([#157](https://github.com/jpe-ansible/ansible-collection-ci/issues/157)) ([655d397](https://github.com/jpe-ansible/ansible-collection-ci/commit/655d397b28eda6f6c304d67604e553d87ca911e5))
+
 ## [0.24.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.24.0...v0.24.1) (2026-12-27)
 
 
