@@ -1,10 +1,11 @@
-"""Vikunja reads and writes of the work loop, and one fan-out item: ask the model about one task, fill its empty fields."""
+"""Vikunja reads and writes of the work loop, one fan-out item, which asks the model about one task and labels it, and the
+priority that follows from a task's labels and due date."""
 
 import hashlib
 import os
 import re
 from collections import Counter
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from functools import lru_cache
 from html import escape, unescape
 from itertools import count
@@ -13,9 +14,10 @@ from urllib.error import HTTPError
 from urllib.parse import quote, urlencode
 
 from router_io import decide, http_json
+from urgency_score import label_number, priority_band, urgency_score
 
 PAGE = 50
-EMPTY = (None, "", 0, [], "0001-01-01T00:00:00Z")
+NO_DATE = "0001-01-01T00:00:00Z"
 
 
 def api(path: str, body: dict | None = None, method: str | None = None) -> Any:
@@ -24,14 +26,14 @@ def api(path: str, body: dict | None = None, method: str | None = None) -> Any:
     return http_json(base + path, os.environ["WORK_LOOP_VIKUNJA_TOKEN"], body, method)
 
 
-def find(text: str, limit: int = 500, nulls: bool = False, sort: tuple = ("id",)) -> list[dict]:
+def find(text: str, limit: int = 500, sort: tuple = ("id",)) -> list[dict]:
     """Return up to `limit` tasks that match a Vikunja filter, newest first. `{title}` in it stands for that label's id.
 
     A task whose title or description matches WORK_LOOP_SKIP_TOPICS is left out: those belong to a person.
     """
     skip = re.compile(os.environ["WORK_LOOP_SKIP_TOPICS"], re.IGNORECASE)
     wanted = re.sub(r"\{([^}]+)\}", lambda match: str(label_id(match[1])), text)
-    query = {"filter": wanted, "filter_include_nulls": str(nulls).lower(), "sort_by": sort, "order_by": ["desc"] * len(sort)}
+    query = {"filter": wanted, "sort_by": sort, "order_by": ["desc"] * len(sort)}
     tasks: list[dict] = []
     for page in count(1):
         batch = api(f"v1/tasks?{urlencode({**query, 'page': page, 'per_page': PAGE}, doseq=True)}") or []
@@ -42,7 +44,7 @@ def find(text: str, limit: int = 500, nulls: bool = False, sort: tuple = ("id",)
 
 def list_ids(entry: dict, limit: int) -> list[int]:
     """Return the ids of up to `limit` tasks that match the entry's filter, the highest priority first, then the newest."""
-    tasks = find(entry["filter"], limit, entry.get("include_nulls", False), sort=("priority", "id"))
+    tasks = find(entry["filter"], limit, sort=("priority", "id"))
     return [task["id"] for task in tasks]
 
 
@@ -144,70 +146,108 @@ def change(task_id: int, add=(), remove=(), values: dict | None = None, comment:
         api(f"v1/tasks/{task_id}/comments", {"comment": comment}, "PUT")
 
 
-def view(entry: dict, task: dict, candidates: list[dict] = ()) -> dict:
+def epic_cards(tasks: list[dict]) -> dict[str, dict]:
+    """Return each epic's card by its `epic:<name>` label. A card also carries the label `epic`; its tasks do not."""
+    titles = {task["id"]: label_titles(task) for task in tasks}
+    return {
+        title: task for task in tasks if "epic" in titles[task["id"]]
+        for title in titles[task["id"]] if title.startswith("epic:")
+    }
+
+
+def offers(ids: list[int], count: int) -> dict[int, dict]:
+    """Return what each listed task's question offers: up to `count` similar older tasks, and every open epic."""
+    # Every item compares its task's title with the same open tasks, so they are read once per run.
+    open_tasks = find("done = false", 10000)
+    by_id = {task["id"]: task for task in open_tasks}
+    epics = {label: card["title"] for label, card in sorted(epic_cards(open_tasks).items())}
+    return {
+        number: {"similar": similar(by_id[number], open_tasks, count) if number in by_id else [], "epics": epics}
+        for number in ids
+    }
+
+
+def rank(tasks: list[dict], today: date) -> dict[int, list[int]]:
+    """Return the stored and the computed priority of each sized task where the two differ.
+
+    A task takes the value and risk of its one epic unless it carries its own. Without them it is unscored: priority 0.
+    Epics and tasks with subtasks hold no work of their own and are left out.
+    """
+    cards, changes = epic_cards(tasks), {}
+    for task in tasks:
+        own = label_titles(task)
+        size = label_number(own, "size")
+        if size is None or "epic" in own or (task.get("related_tasks") or {}).get("subtask"):
+            continue
+        epics = [cards[title] for title in own if title in cards]
+        titles = own + (label_titles(epics[0]) if len(epics) == 1 else [])
+        due = task.get("due_date") or NO_DATE
+        days = None if due == NO_DATE else (datetime.fromisoformat(due).astimezone(UTC).date() - today).days
+        score = urgency_score(label_number(titles, "value"), label_number(titles, "risk"), size, days, "Won't" in titles)
+        stored, computed = task.get("priority") or 0, priority_band(score)
+        if stored != computed:
+            changes[task["id"]] = [stored, computed]
+    return changes
+
+
+def rescore(dry_run: bool) -> dict[int, list[int]]:
+    """Write the computed priority of every open task where it differs, unless the run is dry; return what `rank` found."""
+    changes = rank(find("done = false", 10000), datetime.now(UTC).date())
+    if not dry_run:
+        for task_id, (_stored, computed) in changes.items():
+            patch(task_id, {"priority": computed})
+    return changes
+
+
+def view(entry: dict, task: dict, candidates: list[dict] = (), epics: dict[str, str] | None = None) -> dict:
     """Return the task fields the model sees, with names for the project and labels, and today's date last.
 
-    An entry with `similar` also gets the offered older tasks as `similar_tasks`, before the date.
+    An entry with `similar` also gets the open epics first, equal for every task of a run, and the offered older tasks as
+    `similar_tasks` before the date.
     """
     named = {**task, "project": project_title(task["project_id"]), "labels": label_titles(task)}
     seen = {name: named.get(name) for name in entry["show"]}
     if "similar" in entry:
-        seen["similar_tasks"] = list(candidates)
+        seen = {"epics": epics or {}, **seen, "similar_tasks": list(candidates)}
     return {**seen, "today": f"{datetime.now(UTC):%Y-%m-%d}"}
 
 
-def answered_labels(entry: dict, answer: dict) -> set[str]:
-    """Collect the label titles from the answer keys the entry names; a key holds one title or a list."""
+def answered_labels(entry: dict, answer: dict, present: set[str]) -> set[str]:
+    """Collect the label titles from the answer keys the entry names; a key holds one title or a list.
+
+    A key whose kind of label the task already has, such as `size:` for `size`, adds nothing: a person's choice stays.
+    """
     titles: set[str] = set()
     for key in entry.get("add_labels", []):
-        titles.update([answer[key]] if isinstance(answer[key], str) else answer[key])
+        if not any(title.startswith(f"{key}:") for title in present):
+            titles.update([answer[key]] if isinstance(answer[key], str) else answer[key])
     return titles
 
 
-def ask(entry: dict, data: dict) -> dict:
-    """Ask the entry's question, and its second one if it has any: only a value that both give is kept."""
-    answer = decide(entry, data)
-    check = entry.get("check")
-    if not check:
-        return answer
-    facts = decide({"name": f"{entry['name']}-check", **check}, data)
-    value = next((value for fact, value in check["values"].items() if facts[fact]["answer"]), check["otherwise"])
-    kept = {} if value == answer[check["field"]] else {
-        check["field"]: None, **dict.fromkeys(entry["add_labels"], check["label"]), "first": answer
-    }
-    return {**answer, **kept, "facts": facts}
-
-
-def run_item(entry: dict, task_id: int, dry_run: bool = False, candidates: list[dict] = ()) -> dict:
-    """Fill the entry's empty fields and add its labels on one task, then name the older task it may repeat; return the
-    answer and the values written."""
+def run_item(
+    entry: dict, task_id: int, dry_run: bool = False, candidates: list[dict] = (), epics: dict[str, str] | None = None
+) -> dict:
+    """Add the entry's labels to one task, then name the older task it may repeat; return the answer and what was written."""
     task = api(f"v1/tasks/{task_id}")
-    if entry["fill"] and not dry_run and not any(task.get(name) in EMPTY for name in entry["fill"]):
-        return {"id": task_id, "wrote": {}}
-    answer = ask(entry, view(entry, task, candidates))
+    answer = decide(entry, view(entry, task, candidates, epics))
+    # Only an open epic the run offered can be the task's epic.
+    if "epic" in answer and answer["epic"] not in (epics or {}):
+        answer = {**answer, "epic": []}
     if dry_run:
         return {"id": task_id, "wrote": {}, "answer": answer}
-    # The model call takes seconds, so the task is read again: a value someone set meanwhile stays.
-    current = api(f"v1/tasks/{task_id}")
-    values = {
-        name: answer[name] for name in entry["fill"] if current.get(name) in EMPTY and answer.get(name) not in EMPTY
-    }
-    wrote: dict[str, Any] = dict(values)
-    present, answered = set(label_titles(current)), answered_labels(entry, answer)
-    # Only a task the run offered can be the original, and only an answer the second question kept: that one has no `first`.
+    # The model call takes seconds, so the task is read again: a label someone set meanwhile stays.
+    present = set(label_titles(api(f"v1/tasks/{task_id}")))
+    answered = answered_labels(entry, answer, present)
+    # Only a task the run offered can be the original.
     original = answer.get("duplicate_of", 0)
-    original = original if original in [other["id"] for other in candidates] and "first" not in answer else 0
+    original = original if original in [other["id"] for other in candidates] else 0
     if original:
         answered.add("check:duplicate")
-    new_labels = {title: label_id(title) for title in sorted(answered - present)}
-    # Labels go first: the filled field takes the task out of the entry's filter, so it is written after them.
-    for number in new_labels.values():
+    # Every label is looked up before the first write. In title order `size:` comes last, which ends the task's triage.
+    for number in [label_id(title) for title in sorted(answered - present)]:
         api(f"v1/tasks/{task_id}/labels", {"label_id": number}, "PUT")
-    if answered:
-        # A retry reports the labels its first attempt added, so the run can account for them.
-        wrote["labels"] = sorted(present | answered)
-    if values:
-        patch(task_id, values)
+    # A retry reports the labels its first attempt added, so the run can account for them.
+    wrote = {"labels": sorted(present | answered)} if answered else {}
     # The comment comes after every write it describes, and a task that is already marked gets no second one.
     if original and "check:duplicate" not in present:
         title = escape(next(other["title"] for other in candidates if other["id"] == original), quote=False)

@@ -3,7 +3,7 @@
 import asyncio
 import copy
 import sys
-from pathlib import Path
+from datetime import date
 from types import SimpleNamespace
 from urllib.error import HTTPError
 
@@ -11,9 +11,9 @@ import pytest
 
 from hatchet_work_loop_support import FakeContext, work_loop  # noqa: F401
 
-ROOT = Path(__file__).resolve().parents[1]
-ENTRY = {"name": "triage", "show": ["title", "project", "labels"], "fill": ["priority"], "add_labels": ["gpu", "labels"]}
-ANSWER = {"priority": 3, "gpu": "gpu:no", "labels": []}
+ENTRY = {"name": "triage", "show": ["title", "project", "labels"], "add_labels": ["gpu", "size", "epic", "labels"]}
+ANSWER = {"gpu": "gpu:no", "size": "size:3", "epic": "", "labels": []}
+ADDED = ["gpu:no", "size:3"]
 CANDIDATES = [{"id": 1, "title": "Nightly backup of the photo server fails with disk full"}, {"id": 2, "title": "Move the photo server"}]
 DUPLICATE = "Possible duplicate of #1: Nightly backup of the photo server fails with disk full. Sorting closes nothing; a person or a session decides."
 
@@ -21,7 +21,7 @@ DUPLICATE = "Possible duplicate of #1: Nightly backup of the photo server fails 
 class FakeVikunja:
     def __init__(self, **task):
         self.task = {"id": 7, "title": "t", "description": "keep", "priority": 0, "labels": None, "project_id": 2, **task}
-        self.labels = {"gpu:no": 3, "needs:info": 4}
+        self.labels = {"gpu:no": 3, "needs:info": 4, "size:3": 6, "epic:photos": 8}
         self.writes, self.comments = [], []
         self.patch_error = None
 
@@ -65,19 +65,18 @@ def item(work_loop, monkeypatch):  # noqa: F811
     return run
 
 
-def test_item_fills_the_empty_field_and_a_second_run_writes_nothing(item):
+def test_item_adds_the_answered_labels_and_writes_the_size_last(item):
     vikunja = FakeVikunja()
-    result = item(vikunja, {"priority": 3, "gpu": "gpu:no", "labels": ["needs:info"]})
-    assert result["wrote"] == {"priority": 3, "labels": ["gpu:no", "needs:info"]}
+    result = item(vikunja, {**ANSWER, "epic": "epic:photos", "labels": ["needs:info"]}, epics={"epic:photos": "Photos"})
+    assert result["wrote"] == {"labels": ["epic:photos", "gpu:no", "needs:info", "size:3"]}
     assert list(vikunja.seen) == ["title", "project", "labels", "today"] and vikunja.seen["project"] == "Lab"
-    assert vikunja.writes[-1] == ("PATCH", "v2/tasks/7", {"priority": 3})
-    vikunja.writes.clear()
+    assert [body for _, _, body in vikunja.writes] == [{"label_id": number} for number in (8, 3, 4, 6)]
 
-    def model_is_not_called():
-        raise AssertionError("a filled task needs no model call")
 
-    assert item(vikunja, model_is_not_called) == {"id": 7, "wrote": {}}
-    assert vikunja.writes == []
+@pytest.mark.parametrize("answered", ["", "none", "epic:closed"])
+def test_an_epic_the_run_did_not_offer_is_dropped(item, answered):
+    vikunja = FakeVikunja()
+    assert item(vikunja, {**ANSWER, "epic": answered}, epics={"epic:photos": "Photos"})["wrote"] == {"labels": ADDED}
 
 
 @pytest.mark.usefixtures("work_loop")
@@ -101,19 +100,20 @@ def test_a_named_candidate_adds_the_duplicate_label_and_one_comment_last(item, m
     monkeypatch.setitem(ENTRY, "similar", 8)
     vikunja, answer = FakeVikunja(), {**ANSWER, "duplicate_of": 1}
     vikunja.labels["check:duplicate"] = 5
-    assert item(vikunja, answer, candidates=CANDIDATES)["wrote"] == {"priority": 3, "labels": ["check:duplicate", "gpu:no"]}
-    assert list(vikunja.seen) == ["title", "project", "labels", "similar_tasks", "today"]
-    assert vikunja.seen["similar_tasks"] == CANDIDATES
+    epics = {"epic:photos": "Photos"}
+    assert item(vikunja, answer, candidates=CANDIDATES, epics=epics)["wrote"] == {"labels": ["check:duplicate", *ADDED]}
+    assert list(vikunja.seen) == ["epics", "title", "project", "labels", "similar_tasks", "today"]
+    assert vikunja.seen["similar_tasks"] == CANDIDATES and vikunja.seen["epics"] == epics
     assert vikunja.comments == [DUPLICATE]
-    assert [method for method, _, _ in vikunja.writes] == ["PUT", "PUT", "PATCH", "PUT"]
+    assert [method for method, _, _ in vikunja.writes] == ["PUT"] * 4
     assert vikunja.writes[-1][1] == "v1/tasks/7/comments"
 
 
 def test_an_answer_that_names_no_candidate_adds_neither_label_nor_comment(item, monkeypatch):
     monkeypatch.setitem(ENTRY, "similar", 8)
     vikunja = FakeVikunja()
-    assert item(vikunja, {**ANSWER, "duplicate_of": 99}, candidates=CANDIDATES)["wrote"] == {"priority": 3, "labels": ["gpu:no"]}
-    assert vikunja.comments == [] and vikunja.writes[-1][0] == "PATCH"
+    assert item(vikunja, {**ANSWER, "duplicate_of": 99}, candidates=CANDIDATES)["wrote"] == {"labels": ADDED}
+    assert vikunja.comments == []
 
 
 def test_a_task_already_marked_as_a_duplicate_gets_no_second_comment(item, monkeypatch):
@@ -121,64 +121,24 @@ def test_a_task_already_marked_as_a_duplicate_gets_no_second_comment(item, monke
     vikunja = FakeVikunja(labels=[{"id": 3, "title": "gpu:no"}, {"id": 5, "title": "check:duplicate"}])
     vikunja.labels["check:duplicate"] = 5
     wrote = item(vikunja, {**ANSWER, "duplicate_of": 1}, candidates=CANDIDATES)["wrote"]
-    assert wrote == {"priority": 3, "labels": ["check:duplicate", "gpu:no"]}
-    assert vikunja.comments == [] and [method for method, _, _ in vikunja.writes] == ["PATCH"]
-
-
-def test_an_entry_without_similar_sees_no_candidates_and_writes_as_before(item):
-    vikunja = FakeVikunja()
-    assert item(vikunja, ANSWER, candidates=CANDIDATES)["wrote"] == {"priority": 3, "labels": ["gpu:no"]}
-    assert list(vikunja.seen) == ["title", "project", "labels", "today"] and vikunja.comments == []
+    assert wrote == {"labels": ["check:duplicate", *ADDED]}
+    assert vikunja.comments == [] and [body for _, _, body in vikunja.writes] == [{"label_id": 6}]
 
 
 def test_a_dry_run_with_a_candidate_writes_nothing(item, monkeypatch):
     monkeypatch.setitem(ENTRY, "similar", 8)
     vikunja, answer = FakeVikunja(), {**ANSWER, "duplicate_of": 1}
     vikunja.labels["check:duplicate"] = 5
-    assert item(vikunja, answer, dry_run=True, candidates=CANDIDATES) == {"id": 7, "wrote": {}, "answer": answer}
+    assert item(vikunja, answer, dry_run=True, candidates=CANDIDATES) == {
+        "id": 7, "wrote": {}, "answer": {**answer, "epic": []}
+    }
     assert vikunja.writes == [] and vikunja.comments == []
-
-
-def test_no_duplicate_is_written_when_the_second_question_disagrees(item, monkeypatch):
-    entry = sys.modules["router_io"].load_entries(ROOT / "roles/hatchet_docker/files/work_loop/fanout", {})["triage"]
-    monkeypatch.setitem(ENTRY, "check", entry["check"])
-    monkeypatch.setitem(ENTRY, "similar", 8)
-    facts = {name: {"words": "", "answer": False} for name in entry["check"]["schema"]["properties"]}
-    answers, vikunja = iter([{**ANSWER, "duplicate_of": 1}, facts]), FakeVikunja()
-    vikunja.labels["check:priority"] = 5
-    assert item(vikunja, lambda: next(answers), candidates=CANDIDATES)["wrote"] == {"labels": ["check:priority"]}
-    assert vikunja.comments == []
-
-
-@pytest.mark.parametrize(
-    ("true_facts", "wrote"),
-    [
-        ({"broken"}, {"priority": 3, "labels": ["gpu:no"]}),
-        ({"broken", "only_idea"}, {"labels": ["check:priority"]}),
-        (set(), {"labels": ["check:priority"]}),
-    ],
-)
-def test_a_value_is_written_only_when_the_second_question_gives_the_same(item, monkeypatch, true_facts, wrote):
-    entry = sys.modules["router_io"].load_entries(ROOT / "roles/hatchet_docker/files/work_loop/fanout", {})["triage"]
-    monkeypatch.setitem(ENTRY, "check", entry["check"])
-    facts = {name: {"words": "", "answer": name in true_facts} for name in entry["check"]["schema"]["properties"]}
-    answers, vikunja = iter([ANSWER, facts]), FakeVikunja()
-    vikunja.labels["check:priority"] = 5
-    assert item(vikunja, lambda: next(answers))["wrote"] == wrote
-    assert vikunja.task["priority"] == wrote.get("priority", 0)
-
-
-@pytest.mark.parametrize("priority", [0, 5])
-def test_dry_run_returns_the_answer_and_writes_nothing(item, priority):
-    vikunja = FakeVikunja(priority=priority)
-    assert item(vikunja, ANSWER, dry_run=True) == {"id": 7, "wrote": {}, "answer": ANSWER}
-    assert vikunja.writes == []
 
 
 def test_a_filter_in_the_run_input_needs_a_dry_run_which_writes_nothing(work_loop, monkeypatch):  # noqa: F811
     module, vikunja, ctx = sys.modules["task_item"], FakeVikunja(priority=5), FakeContext()
     monkeypatch.setattr(module, "api", vikunja)
-    monkeypatch.setattr(module, "ask", lambda entry, data: ANSWER)
+    monkeypatch.setattr(module, "decide", lambda entry, data: dict(ANSWER))
     module.project_title.cache_clear()
     snapshot, one = work_loop.fanout_snapshot, work_loop.fanout_item
 
@@ -196,19 +156,19 @@ def test_a_filter_in_the_run_input_needs_a_dry_run_which_writes_nothing(work_loo
     with pytest.raises(ValueError, match="dry_run"):
         asyncio.run(run(given, ctx))
     result = asyncio.run(run({**given, "dry_run": True}, ctx))
-    assert result["results"] == [{"id": 7, "wrote": {}, "answer": ANSWER}] and result["changed"] == {}
+    assert result["results"] == [{"id": 7, "wrote": {}, "answer": {**ANSWER, "epic": []}}] and result["changed"] == {}
     assert "priority+%3E+0" in vikunja.listed and vikunja.writes == []
 
 
-def test_item_keeps_a_value_set_while_the_model_answered(item):
+def test_item_keeps_a_label_of_the_same_kind_set_while_the_model_answered(item):
     vikunja = FakeVikunja(labels=[{"id": 3, "title": "gpu:no"}])
 
     def answer():
-        vikunja.task["priority"] = 5
+        vikunja.task["labels"].append({"id": 9, "title": "size:8"})
         return ANSWER
 
-    assert item(vikunja, answer)["wrote"] == {"labels": ["gpu:no"]}
-    assert vikunja.task["priority"] == 5 and vikunja.writes == []
+    item(vikunja, answer)
+    assert vikunja.writes == []
 
 
 def test_item_writes_nothing_when_a_label_is_not_visible(item):
@@ -218,25 +178,52 @@ def test_item_writes_nothing_when_a_label_is_not_visible(item):
     assert vikunja.writes == []
 
 
-def test_retry_reports_the_labels_its_first_attempt_added(item):
-    vikunja = FakeVikunja()
-    vikunja.patch_error = 503
-    with pytest.raises(HTTPError):
-        item(vikunja, ANSWER)
-    vikunja.patch_error = None
-    assert item(vikunja, ANSWER)["wrote"] == {"priority": 3, "labels": ["gpu:no"]}
-    assert [method for method, _, _ in vikunja.writes] == ["PUT", "PATCH", "PATCH"]
-
-
 @pytest.mark.parametrize("code", [304, 412])
-def test_only_an_unchanged_reply_counts_as_success(item, code):
-    vikunja = FakeVikunja(labels=[{"id": 3, "title": "gpu:no"}])
+@pytest.mark.usefixtures("work_loop")
+def test_only_an_unchanged_reply_counts_as_a_written_value(monkeypatch, code):
+    module, vikunja = sys.modules["task_item"], FakeVikunja()
+    monkeypatch.setattr(module, "api", vikunja)
     vikunja.patch_error = code
     if code == 304:
-        assert item(vikunja, ANSWER)["wrote"] == {"priority": 3, "labels": ["gpu:no"]}
+        module.patch(7, {"priority": 3})
     else:
         with pytest.raises(HTTPError):
-            item(vikunja, ANSWER)
+            module.patch(7, {"priority": 3})
+
+
+def labelled(number, *titles, **fields):
+    return {"id": number, "priority": 1, "labels": [{"id": 0, "title": title} for title in titles], **fields}
+
+
+@pytest.mark.parametrize(
+    ("task", "computed"),
+    [
+        (labelled(7, "epic:photos", "size:1"), 5),  # (6 + 1 + 5) / 1
+        (labelled(7, "epic:photos", "size:3"), 3),  # 12 / 3
+        (labelled(7, "epic:photos", "size:2", due_date="2026-12-28T12:00:00Z"), 4),  # (6 + 10 + 5) / 2, without a date 12 / 2
+        (labelled(7, "epic:photos", "size:3", "risk:6", due_date="2026-12-30T23:00:00-05:00"), 3),  # 3 days in UTC: 19 / 3
+        (labelled(7, "epic:photos", "size:3", "value:10", "risk:10"), 4),  # its own numbers win: 21 / 3
+        (labelled(7, "epic:photos", "size:3", "Won't", priority=4), 1),
+        (labelled(7, "size:3"), 0),
+        (labelled(7, "epic:photos", "epic:food", "size:3"), 0),
+        (labelled(7, "epic:photos"), None),  # no size yet: its priority stays
+        (labelled(7, "epic:photos", "size:3", priority=3), None),
+        (labelled(7, "epic:photos", "size:3", related_tasks={"subtask": [{"id": 8}]}), None),
+    ],
+)
+@pytest.mark.usefixtures("work_loop")
+def test_priority_follows_from_size_epic_and_due_date(task, computed):
+    cards = [labelled(1, "epic", "epic:photos", "value:6", "risk:5", "size:1"), labelled(2, "epic", "epic:food", "value:1", "risk:1")]
+    expected = {} if computed is None else {7: [task["priority"], computed]}
+    assert sys.modules["task_item"].rank([*cards, task], date(2026, 12, 28)) == expected
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_the_score_run_writes_each_changed_priority_unless_it_is_dry(work_loop, monkeypatch, dry_run):  # noqa: F811
+    module, vikunja = sys.modules["task_item"], FakeVikunja(priority=5, labels=[{"id": 6, "title": "size:3"}])
+    monkeypatch.setattr(module, "api", vikunja)
+    assert work_loop.score({"dry_run": dry_run}, FakeContext()) == {"changed": {"7": [5, 0]}}
+    assert vikunja.writes == ([] if dry_run else [("PATCH", "v2/tasks/7", {"priority": 0})])
 
 
 def test_compare_separates_reported_writes_from_other_changes(work_loop):  # noqa: F811
