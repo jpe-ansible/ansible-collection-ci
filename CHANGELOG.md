@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.26.0...v0.26.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **hatchet_docker:** wait for the end of Vikunja's request limit window ([#163](https://github.com/jpe-ansible/ansible-collection-ci/issues/163)) ([cccf160](https://github.com/jpe-ansible/ansible-collection-ci/commit/cccf160f1e4fe7adade82b748ac7900816fddb9c))
+
 ## [0.26.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.25.0...v0.26.0) (2026-12-28)
 
 
