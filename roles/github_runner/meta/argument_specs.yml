@@ -454,6 +454,10 @@ argument_specs:
         type: str
         default: ""
         description: URL of the apt cache that the jobs use. An empty value leaves the variable out.
+      github_runner_subdomain:
+        type: str
+        default: ""
+        description: Domain of the proxied services that the jobs reach. An empty value leaves the variable out.
       github_runner_pypi_index_url:
         type: str
         default: ""

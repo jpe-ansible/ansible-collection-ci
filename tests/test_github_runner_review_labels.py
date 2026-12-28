@@ -38,6 +38,11 @@ def test_main_pool_uses_enterprise_registration_environment_when_configured():
     assert not any(line.startswith("ORG_NAME=") for line in lines)
 
 
+def test_jobs_get_the_service_domain_only_when_it_is_set():
+    assert "PROXMOX_SUBDOMAIN=apps.example.invalid" in _env(1, 0, github_runner_subdomain="apps.example.invalid")
+    assert not any(line.startswith("PROXMOX_SUBDOMAIN") for line in _env(1, 0))
+
+
 def test_per_organization_pool_keeps_organization_registration_when_enterprise_is_configured():
     lines = _env(1, 0, github_runner_enterprise_name="example-enterprise",
                  github_runner_pool={"kind": "general", "org": "example"})

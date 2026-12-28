@@ -57,6 +57,9 @@ github_runner_job_started_mount: /opt/hooks/job-started.sh
 # The apt cache handed to the jobs' own containers as APT_PROXY_URL. apt accepts
 # one proxy. Empty leaves the variable out of the env file.
 github_runner_apt_proxy_url: ""
+# The domain of the proxied services, handed to the jobs as PROXMOX_SUBDOMAIN.
+# Empty leaves the variable out of the env file.
+github_runner_subdomain: ""
 # The PyPI index URL for a job's pip. Empty leaves the pip lines out of the env
 # file.
 github_runner_pypi_index_url: ""
