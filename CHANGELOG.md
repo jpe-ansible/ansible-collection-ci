@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.27.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.26.2...v0.27.0) (2026-12-28)
+
+
+### Features
+
+* **github_runner:** hand the service domain to the jobs ([#169](https://github.com/jpe-ansible/ansible-collection-ci/issues/169)) ([ae7fb0c](https://github.com/jpe-ansible/ansible-collection-ci/commit/ae7fb0c8fd048efc9736324c8f3ec009139239be))
+
+
+### Bug Fixes
+
+* **hatchet_docker:** cap the length of one model answer ([#170](https://github.com/jpe-ansible/ansible-collection-ci/issues/170)) ([de6a398](https://github.com/jpe-ansible/ansible-collection-ci/commit/de6a398d5390730c8828f06ced13111f131db170))
+
 ## [0.26.2](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.26.1...v0.26.2) (2026-12-28)
 
 
