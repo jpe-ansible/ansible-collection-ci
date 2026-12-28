@@ -2,7 +2,7 @@
 
 import pytest
 
-from hatchet_work_loop_support import LoopVikunja, approval, loop, ready, utc, work_loop  # noqa: F401
+from hatchet_work_loop_support import LoopVikunja, approval, ready
 
 RESULT = "openhands:reconcile task=2 attempt=a head=abc status="
 

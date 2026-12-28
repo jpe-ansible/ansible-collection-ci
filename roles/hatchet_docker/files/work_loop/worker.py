@@ -43,6 +43,7 @@ DECISIONS["dev_plan"]["schema"]["properties"]["repo"]["enum"] = REPOS
 
 hatchet = Hatchet()
 
+
 def judge(kind: str, data: dict, ctx: Context, run: str) -> dict:
     """Ask the model one question from decisions/ and return its answer."""
     answer = decide(DECISIONS[kind], data)

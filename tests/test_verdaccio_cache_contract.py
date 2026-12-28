@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Contract checks for the native Verdaccio npm cache role."""
 
 from pathlib import Path

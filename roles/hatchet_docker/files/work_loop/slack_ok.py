@@ -71,7 +71,7 @@ def settle(blocks: list[dict]) -> list[dict]:
     for block in blocks:
         block_id = block.get("block_id", "")
         if block_id.startswith("task:"):
-            _, task_id, checksum = block_id.split(":", 2)
+            dummy, task_id, checksum = block_id.split(":", 2)
             task = read_tasks([int(task_id)])[0]
             status = (
                 "The text changed. It comes again in the next post."

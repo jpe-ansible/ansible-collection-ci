@@ -12,7 +12,11 @@ import pytest
 GATE = Path(__file__).resolve().parents[1] / "roles/git_mirror"
 KEY = "AKIA" + "Z7QX3WLNT5RVB2KD"
 HEX = hashlib.sha256(b"planted").hexdigest()
-KEY_BLOCK = ["-----BEGIN RSA " + "PRIVATE KEY-----", *["MIIEowIBAAKCAQEAx7Qm3v9Kq2ZpT8sLw4YbNc6RfHd1GjUe5XoViPzAyBtCnMkS"] * 196, "-----END RSA " + "PRIVATE KEY-----"]
+KEY_BLOCK = [
+    "-----BEGIN RSA " + "PRIVATE KEY-----",
+    *["MIIEowIBAAKCAQEAx7Qm3v9Kq2ZpT8sLw4YbNc6RfHd1GjUe5XoViPzAyBtCnMkS"] * 196,
+    "-----END RSA " + "PRIVATE KEY-----",
+]
 SECRET = f"apiVersion: v1\nkind: Secret\ndata:\n  sample: {KEY_BLOCK[1][:32]}\n"
 RULES = """
 [[rules]]
@@ -81,7 +85,10 @@ def gate(tmp_path, monkeypatch):
         (tools / name).chmod(0o755)
     (tmp_path / "gitconfig").write_text(
         "[user]\nname = Example\nemail = name@example.com\n[init]\ndefaultBranch = main\n"
-        f'[url "{tmp_path}/github/"]\ninsteadOf = https://github.com/\n[safe]\ndirectory = {upstream}/.git\n[uploadpack]\nallowAnySHA1InWant = true\n[core]\nexcludesFile = /dev/null\n'
+        f'[url "{tmp_path}/github/"]\n'
+        "insteadOf = https://github.com/\n"
+        f"[safe]\ndirectory = {upstream}/.git\n"
+        "[uploadpack]\nallowAnySHA1InWant = true\n[core]\nexcludesFile = /dev/null\n"
     )
     monkeypatch.setenv("GIT_CONFIG_SYSTEM", str(tmp_path / "gitconfig"))
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)

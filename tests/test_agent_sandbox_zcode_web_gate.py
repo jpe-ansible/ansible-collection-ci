@@ -48,7 +48,7 @@ def render_compose(enabled: bool, docs_enabled: bool = False) -> dict:
     templar = Templar(loader=DataLoader())
     templar.available_variables = variables
     # Defaults reference each other; resolve the ones that need no host facts.
-    for _ in range(3):
+    for dummy in range(3):
         for key, value in list(variables.items()):
             if isinstance(value, str) and "{{" in value:
                 try:
@@ -149,7 +149,7 @@ class ZcodeWebGate(unittest.TestCase):
     def test_environment_repository_passes_while_enabled(self):
         repository = "registry.example.invalid/example-agent"
         with mock.patch.dict(os.environ, {ENV_IMAGE_REPOSITORY: repository}):
-            runs, passes, _ = evaluate_image_refusal(True)
+            runs, passes, dummy = evaluate_image_refusal(True)
             image = render_compose(True)["services"]["zcode-web"]["image"]
         self.assertTrue(runs)
         self.assertTrue(passes)

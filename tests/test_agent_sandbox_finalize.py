@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from agent_sandbox_job_execution_support import bash, sources
+from agent_sandbox_job_execution_support import bash
 
 
 @pytest.mark.parametrize("write", ["false", "true"])
