@@ -2,7 +2,7 @@
 
 import yaml
 
-from agent_sandbox_job_execution_support import CHANGES, DEFAULTS, ROLE, bash, sources
+from agent_sandbox_job_execution_support import CHANGES, DEFAULTS, ROLE
 
 
 def test_default_and_mount_contract(sources):

@@ -14,14 +14,14 @@ permissions:
   pull-requests: read
 
 jobs:
-  ci:
+  collection-ci:
     permissions:
       contents: read
       pull-requests: read
-    uses: JacobPEvans/.github/.github/workflows/_ansible-ci.yml@v1
+    uses: jpe-ansible/.github/.github/workflows/_collection-ci.yml@v0
     with:
-      renovate_annotations: true
-      molecule: false
+      ansible_core_versions: '["stable-2.21", "stable-2.22"]'
+      repository_test_command: "true"
 
   changes:
     permissions:
@@ -32,7 +32,7 @@ jobs:
       molecule_scenarios: '[]'
       molecule_discover_scenarios: true
 
-  # Not the Molecule job of `ci`: agent_guest evaluates its policy with Nix on the runner.
+  # Not the Molecule job of `collection-ci`: agent_guest evaluates its policy with Nix on the runner.
   molecule:
     needs: changes
     if: ${{ needs.changes.outputs.molecule == 'true' }}
@@ -89,7 +89,7 @@ jobs:
           tests/agent_guest/test_residual_deny_contract.yml
 
   gate:
-    needs: [ci, changes, molecule, role-tests]
+    needs: [collection-ci, changes, molecule, role-tests]
     # Always runs, even on cancellation, so a failed or cancelled job fails `gate / Merge Gate`.
     if: ${{ always() }}
     permissions:
@@ -100,5 +100,6 @@ jobs:
     uses: JacobPEvans/.github/.github/workflows/_ci-gate.yml@v1
     with:
       profile: docs
+      renovate_annotations: true
       caller_jobs: ${{ toJSON(needs) }}
       caller_allowed_skips: molecule

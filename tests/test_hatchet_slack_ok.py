@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from hatchet_work_loop_support import LoopVikunja, approval, loop, utc, work_loop  # noqa: F401
+from hatchet_work_loop_support import LoopVikunja, approval
 
 
 def bare_task(task_id, labels=(), comments=(), **fields):

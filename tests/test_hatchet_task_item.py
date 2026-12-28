@@ -9,7 +9,7 @@ from urllib.error import HTTPError
 
 import pytest
 
-from hatchet_work_loop_support import FakeContext, work_loop  # noqa: F401
+from hatchet_work_loop_support import FakeContext
 
 ENTRY = {"name": "triage", "show": ["title", "project", "labels"], "add_labels": ["gpu", "size", "epic", "labels"]}
 ANSWER = {"gpu": "gpu:no", "size": "size:3", "epic": "", "labels": []}
@@ -70,7 +70,7 @@ def test_item_adds_the_answered_labels_and_writes_the_size_last(item):
     result = item(vikunja, {**ANSWER, "epic": "epic:photos", "labels": ["needs:info"]}, epics={"epic:photos": "Photos"})
     assert result["wrote"] == {"labels": ["epic:photos", "gpu:no", "needs:info", "size:3"]}
     assert list(vikunja.seen) == ["title", "project", "labels", "today"] and vikunja.seen["project"] == "Lab"
-    assert [body for _, _, body in vikunja.writes] == [{"label_id": number} for number in (8, 3, 4, 6)]
+    assert [body for dummy, dummy_2, body in vikunja.writes] == [{"label_id": number} for number in (8, 3, 4, 6)]
 
 
 @pytest.mark.parametrize("answered", ["", "none", "epic:closed"])
@@ -105,7 +105,7 @@ def test_a_named_candidate_adds_the_duplicate_label_and_one_comment_last(item, m
     assert list(vikunja.seen) == ["epics", "title", "project", "labels", "similar_tasks", "today"]
     assert vikunja.seen["similar_tasks"] == CANDIDATES and vikunja.seen["epics"] == epics
     assert vikunja.comments == [DUPLICATE]
-    assert [method for method, _, _ in vikunja.writes] == ["PUT"] * 4
+    assert [method for method, dummy, dummy_2 in vikunja.writes] == ["PUT"] * 4
     assert vikunja.writes[-1][1] == "v1/tasks/7/comments"
 
 
@@ -122,7 +122,7 @@ def test_a_task_already_marked_as_a_duplicate_gets_no_second_comment(item, monke
     vikunja.labels["check:duplicate"] = 5
     wrote = item(vikunja, {**ANSWER, "duplicate_of": 1}, candidates=CANDIDATES)["wrote"]
     assert wrote == {"labels": ["check:duplicate", *ADDED]}
-    assert vikunja.comments == [] and [body for _, _, body in vikunja.writes] == [{"label_id": 6}]
+    assert vikunja.comments == [] and [body for dummy, dummy_2, body in vikunja.writes] == [{"label_id": 6}]
 
 
 def test_a_dry_run_with_a_candidate_writes_nothing(item, monkeypatch):
@@ -180,7 +180,7 @@ def test_a_card_labelled_epic_gets_no_epic_name(item):
 def test_retry_adds_the_missing_label_and_reports_those_of_its_first_attempt(item):
     vikunja = FakeVikunja(labels=[{"id": 3, "title": "gpu:no"}])
     assert item(vikunja, ANSWER)["wrote"] == {"labels": ADDED}
-    assert [body for _, _, body in vikunja.writes] == [{"label_id": 6}]
+    assert [body for dummy, dummy_2, body in vikunja.writes] == [{"label_id": 6}]
 
 
 def test_item_writes_nothing_when_a_label_is_not_visible(item):

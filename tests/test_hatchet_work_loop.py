@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-from hatchet_work_loop_support import FakeContext, FakeModel, LoopVikunja, approval, loop, ready, utc, work_loop  # noqa: F401
+from hatchet_work_loop_support import FakeContext, FakeModel, LoopVikunja, approval, ready, utc
 
 SETTING_PLACEHOLDERS = ["{openhands_project}", "{repo_allowlist}", "{audit_task}", "{max_runs}"]
 DONE = "openhands:done https://github.com/o/r/pull/{0} task={0} attempt=a repo=o/r head=abc reason=ok"
