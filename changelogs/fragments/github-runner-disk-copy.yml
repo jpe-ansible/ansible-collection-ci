@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - github_runner - set the original data tree aside only after a complete copy onto the data disk.
