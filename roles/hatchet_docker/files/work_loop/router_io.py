@@ -64,6 +64,8 @@ def decide(entry: dict, data: dict) -> dict:
     reply = chat(
         {
             "model": os.environ["WORK_LOOP_MODEL"],
+            # The server keeps writing after a caller gives up, so an answer that runs in circles has to end there.
+            "max_tokens": 8000,
             "messages": [
                 {"role": "system", "content": entry["prompt"]},
                 {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
