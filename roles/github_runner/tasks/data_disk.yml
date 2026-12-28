@@ -128,10 +128,13 @@
         fstype: "{{ github_runner_data_fstype }}"
         state: ephemeral
 
-    - name: Copy the existing Docker tree onto the data disk
-      ansible.builtin.command:
-        cmd: cp -a /var/lib/docker/. /mnt/docker-data/
-        creates: /mnt/docker-data/image
+    - name: Copy and verify the existing Docker tree on the data disk
+      ansible.builtin.shell:
+        cmd: >-
+          cp -a /var/lib/docker/. /mnt/docker-data/
+          && diff -r /var/lib/docker /mnt/docker-data
+          && touch /mnt/docker-data/.github-runner-docker-copy-verified
+        creates: /mnt/docker-data/.github-runner-docker-copy-verified
 
     - name: Unmount the staging path
       ansible.posix.mount:
@@ -210,15 +213,13 @@
         - docker.socket
         - containerd.service
 
-    - name: Copy the existing containerd tree onto the data disk
-      ansible.builtin.command:
-        cmd: cp -a /var/lib/containerd/. /var/lib/docker/containerd/
-      register: github_runner_containerd_copy
-      changed_when: true
-      # An empty or absent source is the fresh-guest case, not a failure.
-      failed_when: >-
-        github_runner_containerd_copy.rc != 0
-        and 'No such file or directory' not in github_runner_containerd_copy.stderr
+    - name: Copy and verify the existing containerd tree on the data disk
+      ansible.builtin.shell:
+        cmd: >-
+          cp -a /var/lib/containerd/. /var/lib/docker/containerd/
+          && diff -r /var/lib/containerd /var/lib/docker/containerd
+          && touch /var/lib/docker/containerd/.github-runner-containerd-copy-verified
+        creates: /var/lib/docker/containerd/.github-runner-containerd-copy-verified
 
     - name: Set the pre-migration containerd tree aside
       ansible.builtin.command:
