@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - agent_guest - Stages all job output before checking for changes, so newly created files are committed and pushed.
