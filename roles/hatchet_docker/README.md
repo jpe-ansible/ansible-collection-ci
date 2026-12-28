@@ -135,6 +135,7 @@ one file, `files/work_loop/fanout/<name>.toml`, which becomes the workflow `fano
 | `show` | Task fields the model sees; `project` and `labels` are given by name, and today's date comes last |
 | `add_labels` | Answer keys that hold label titles to add, as in `size` for `size:3`; a label of that kind already there stays |
 | `similar` | Optional; how many older open tasks with a similar title the model also sees, with the open epics |
+| `temperature` | Optional; for answers that must repeat. Without it the model's own default applies |
 | `crons`, `events` | Optional triggers |
 | `prompt`, `[schema]` | The fixed prompt and the JSON schema of the answer |
 

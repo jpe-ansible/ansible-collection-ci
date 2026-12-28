@@ -9,6 +9,8 @@ add_labels = ["gpu", "epic", "size", "labels"]
 # The model also sees up to this many older open tasks with a similar title, and may name one as the original.
 similar = 8
 limit = 75
+# Low, so that the same task gets the same size again: a written size stays.
+temperature = 0.2
 
 prompt = """
 You sort the backlog of one person's home lab. You get one open task and answer with JSON only.
