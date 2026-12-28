@@ -241,6 +241,8 @@ def approve(input: dict[str, Any], ctx: Context) -> None:
 
 @hatchet.task(
     name="work-loop-score",
+    # After the hourly triage.
+    on_crons=["41 * * * *"],
     input_validator=dict[str, Any],
     concurrency=ConcurrencyStrategy(expression="'work-loop-score'", max_runs=1, strategy="GROUP_ROUND_ROBIN"),
     execution_timeout=timedelta(minutes=15),

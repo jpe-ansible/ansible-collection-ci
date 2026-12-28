@@ -144,16 +144,17 @@ answer's `duplicate_of` names one of them, the item adds `check:duplicate` and, 
 that task. Nothing is closed: a person or a session decides. The model also sees `epics`, the label and title of every
 card labelled `epic` and `epic:<name>`, and may answer one of these labels as `epic`.
 
-`triage` starts by hand and takes 75 tasks per run. A task without a job size gets one of
+`triage` runs by itself every hour at minute 26 and takes 75 tasks per run. A task without a job size gets one of
 `size:1`, `size:2`, `size:3`, `size:5`, `size:8` and `size:13`, plus its epic if one fits, `gpu:yes` or `gpu:no`, and
 `needs:info` or `check:stale` where they apply; `check:duplicate` marks a task that may repeat an older one. These labels
 have to exist in Vikunja before the first run, and the worker's account has to see them.
 
-`work-loop-score` starts by hand and asks no model. It gives each open task with a job size the priority
+`work-loop-score` runs every hour at minute 41 and asks no model. It gives each open task with a job size the priority
 that follows from its urgency score: (value + time criticality + risk) / job size. Value and risk are the labels
 `value:N` and `risk:N` of the task or else of its epic's card; time criticality comes from the due date. Without a value
 or risk the priority is 0. `files/work_loop/urgency_score.py` holds the scales and bands. Epic cards, tasks with subtasks
-and tasks without a job size keep their priority. The input `dry_run: true` returns the stored and the computed priority
+and tasks without a job size keep their priority. Both leave out the projects a person ranks.
+The input `dry_run: true` returns the stored and the computed priority
 of each task that would change, and writes nothing.
 
 The run input takes `ids` or `limit` to choose tasks. `dry_run: true` asks the model about every chosen task and writes

@@ -232,6 +232,17 @@ def test_the_score_run_writes_each_changed_priority_unless_it_is_dry(work_loop, 
     assert vikunja.writes == ([] if dry_run else [("PATCH", "v2/tasks/7", {"priority": 0})])
 
 
+def test_triage_and_score_leave_out_the_projects_a_person_ranks(work_loop, monkeypatch):  # noqa: F811
+    module, filters = sys.modules["task_item"], []
+    monkeypatch.setattr(module, "find", lambda text, *_, **__: filters.append(text) or [])
+    module.rescore(dry_run=True)
+    module.list_ids(work_loop.FANOUTS["triage"], 1)
+    assert len(filters) == 2
+    for text in filters:
+        left_out = text.split("project not in ")[1].split(" &&")[0].split(", ")
+        assert {"7", "9", "19", "22", "69"} <= set(left_out)
+
+
 def test_compare_separates_reported_writes_from_other_changes(work_loop):  # noqa: F811
     compare = sys.modules["task_item"].compare
     linked = {"id": 9, "priority": 0}

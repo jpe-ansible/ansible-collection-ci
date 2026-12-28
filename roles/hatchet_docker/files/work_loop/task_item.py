@@ -192,7 +192,8 @@ def rank(tasks: list[dict], today: date) -> dict[int, list[int]]:
 
 def rescore(dry_run: bool) -> dict[int, list[int]]:
     """Write the computed priority of every open task where it differs, unless the run is dry; return what `rank` found."""
-    changes = rank(find("done = false", 10000), datetime.now(UTC).date())
+    # A person ranks the tasks of these projects.
+    changes = rank(find("done = false && project not in 7, 9, 19, 22, 69", 10000), datetime.now(UTC).date())
     if not dry_run:
         for task_id, (_stored, computed) in changes.items():
             patch(task_id, {"priority": computed})
