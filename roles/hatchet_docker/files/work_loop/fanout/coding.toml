@@ -3,7 +3,6 @@
 # callers outside the trusted set.
 filter = "done = false && priority >= 2 && project not in 54, 55, 90 && labels not in {dev-job}, {coding:no}, {openhands}, {from:untrusted}"
 show = ["title", "description", "project", "labels"]
-fill = []
 add_labels = ["coding"]
 limit = 50
 
