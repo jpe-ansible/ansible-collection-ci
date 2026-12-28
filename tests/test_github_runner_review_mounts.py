@@ -57,6 +57,7 @@ def test_the_rendered_review_pool_unit_names_no_host_mount_and_reads_its_slot_fi
     ))
     assert SOCKET not in unit
     assert "--group-add" not in unit
+    assert DEFAULTS["github_runner_e2e_env_file"] not in unit
     assert "_diag \\" not in unit
     assert "EnvironmentFile=/etc/github-runner/runner.env-review-example-%i.mounts" in unit
     assert "    $RUNNER_HOST_MOUNTS \\" in unit
