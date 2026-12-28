@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.3](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.27.2...v0.27.3) (2026-12-28)
+
+
+### Bug Fixes
+
+* **apt_cacher_ng:** allow the Audiobookshelf package source ([#179](https://github.com/jpe-ansible/ansible-collection-ci/issues/179)) ([ed4ca58](https://github.com/jpe-ansible/ansible-collection-ci/commit/ed4ca58eb6a10bcda81061bcef6e1c431ed926fc))
+
 ## [0.27.2](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.27.1...v0.27.2) (2026-12-28)
 
 
