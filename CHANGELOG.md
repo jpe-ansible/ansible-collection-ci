@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.27.0...v0.27.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **hatchet_docker:** give the backlog triage its own temperature ([#173](https://github.com/jpe-ansible/ansible-collection-ci/issues/173)) ([a0c67bb](https://github.com/jpe-ansible/ansible-collection-ci/commit/a0c67bba653c96dd5009091a70896dd60c0b1427))
+
 ## [0.27.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.26.2...v0.27.0) (2026-12-28)
 
 
