@@ -79,6 +79,7 @@ apt_cacher_ng_passthrough_hosts:
   - dl.packager.io        # Zammad repo redirect target
   - artifacts.elastic.co
   - deb.nodesource.com
+  - advplyr.github.io     # Audiobookshelf repo
   - developer.download.nvidia.com  # CUDA repo (GPU guests)
   - cli.github.com        # gh CLI repo (runner pool)
   - github.com            # pinned release assets (llamacpp_release download)
