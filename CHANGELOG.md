@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.2](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.27.1...v0.27.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* **hatchet_docker:** give no epic name to a card labelled epic ([#176](https://github.com/jpe-ansible/ansible-collection-ci/issues/176)) ([4294834](https://github.com/jpe-ansible/ansible-collection-ci/commit/4294834d18a5f0e42d47230e37592188f61f7c2c))
+
 ## [0.27.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.27.0...v0.27.1) (2026-12-28)
 
 
