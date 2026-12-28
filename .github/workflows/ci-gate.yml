@@ -32,7 +32,7 @@ jobs:
       molecule_scenarios: '[]'
       molecule_discover_scenarios: true
 
-  # Not the Molecule job of `ci`: agent_guest evaluates its policy with Nix on the runner.
+  # Not the Molecule job of `collection-ci`: agent_guest evaluates its policy with Nix on the runner.
   molecule:
     needs: changes
     if: ${{ needs.changes.outputs.molecule == 'true' }}
