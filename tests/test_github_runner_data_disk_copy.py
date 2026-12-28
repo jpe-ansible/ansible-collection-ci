@@ -11,8 +11,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DISK = ROOT / "roles" / "github_runner" / "tasks" / "data_disk.yml"
 MARKERS = {
-    "docker": ".github-runner-docker-copy-verified",
-    "containerd": ".github-runner-containerd-copy-verified",
+    "docker": ".github-runner-docker-copied",
+    "containerd": ".github-runner-containerd-copied",
 }
 
 
@@ -52,7 +52,7 @@ def _migration(kind, source, destination, backup):
     )
     for task in migration["block"]:
         action = _command(task)
-        for key in ("cmd", "creates"):
+        for key in ("cmd", "creates", "removes"):
             if key in action:
                 for old, new in replacements:
                     action[key] = action[key].replace(old, new)
@@ -104,17 +104,24 @@ def _populate(path):
     (path / "image" / "layer-one").write_text("layer one\n", encoding="utf-8")
     (path / "containers").mkdir()
     (path / "containers" / "config.json").write_text("{}\n", encoding="utf-8")
+    (path / "containers" / "dangling").symlink_to("missing-target")
 
 
-def _tree(path, marker_name=None):
+def _content(item):
+    if item.is_symlink():
+        return os.readlink(item)
+    return None if item.is_dir() else item.read_bytes()
+
+
+def _tree(path, *ignored):
     return {
-        item.relative_to(path).as_posix(): None if item.is_dir() else item.read_bytes()
+        item.relative_to(path).as_posix(): _content(item)
         for item in path.rglob("*")
-        if item.relative_to(path).as_posix() != marker_name
+        if item.relative_to(path).as_posix() not in ignored
     }
 
 
-def _partial_cp(directory, status):
+def _partial_cp(directory):
     binary_dir = directory / "bin"
     binary_dir.mkdir()
     stub = binary_dir / "cp"
@@ -123,14 +130,14 @@ def _partial_cp(directory, status):
         'destination="${3%/}"\n'
         'mkdir -p "$destination/image"\n'
         "printf 'layer one\\n' > \"$destination/image/layer-one\"\n"
-        f"exit {status}\n",
+        "exit 1\n",
         encoding="utf-8",
     )
     stub.chmod(0o755)
     return binary_dir
 
 
-def test_disk_migrations_retry_and_verify_before_moving_the_original(tmp_path):
+def test_disk_migrations_retry_until_the_copy_is_complete(tmp_path):
     for kind in ("docker", "containerd"):
         marker = MARKERS[kind]
 
@@ -140,11 +147,13 @@ def test_disk_migrations_retry_and_verify_before_moving_the_original(tmp_path):
         backup = complete / "backup"
         source.mkdir(parents=True)
         _populate(source)
-        shutil.copytree(source, destination)
+        shutil.copytree(source, destination, symlinks=True)
+        # A new ext4 filesystem carries this directory.
+        (destination / "lost+found").mkdir()
         result = _run(complete, kind, source, destination, backup, mount_rc=1)
         assert result.returncode == 0, result.stdout + result.stderr
         assert not source.exists()
-        assert _tree(destination, marker) == _tree(backup)
+        assert _tree(destination, marker, "lost+found") == _tree(backup)
         assert (destination / marker).is_file()
 
         retry = tmp_path / kind / "retry"
@@ -160,7 +169,7 @@ def test_disk_migrations_retry_and_verify_before_moving_the_original(tmp_path):
             destination,
             backup,
             mount_rc=1,
-            cp_dir=_partial_cp(retry, 1 if kind == "docker" else 0),
+            cp_dir=_partial_cp(retry),
         )
         assert first.returncode != 0, first.stdout + first.stderr
         assert source.is_dir()
@@ -170,7 +179,7 @@ def test_disk_migrations_retry_and_verify_before_moving_the_original(tmp_path):
         second = _run(retry, kind, source, destination, backup, mount_rc=1)
         assert second.returncode == 0, second.stdout + second.stderr
         assert not source.exists()
-        assert _tree(destination, marker) == _tree(backup)
+        assert _tree(destination, marker, "lost+found") == _tree(backup)
         assert (destination / marker).is_file()
 
         moved = tmp_path / kind / "moved"
@@ -196,3 +205,13 @@ def test_disk_migrations_retry_and_verify_before_moving_the_original(tmp_path):
         assert not backup.exists()
         assert _tree(destination) == before
         assert not (destination / marker).exists()
+
+
+def test_a_guest_without_a_containerd_tree_has_nothing_to_move(tmp_path):
+    destination = tmp_path / "destination"
+    destination.mkdir()
+    backup = tmp_path / "backup"
+    result = _run(tmp_path, "containerd", tmp_path / "source", destination, backup, mount_rc=1)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not backup.exists()
+    assert not any(destination.iterdir())
