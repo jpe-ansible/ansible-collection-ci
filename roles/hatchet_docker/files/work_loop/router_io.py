@@ -43,7 +43,7 @@ def chat(body: dict) -> str:
         os.environ["LLM_ROUTER_BASE_URL"].rstrip("/") + "/chat/completions",
         os.environ["WORK_LOOP_ROUTER_KEY"],
         body,
-        timeout=int(os.environ.get("WORK_LOOP_AGENT_TIMEOUT_S", "400")),
+        timeout=int(os.environ.get("WORK_LOOP_AGENT_TIMEOUT_S", "180")),
     )
     return reply["choices"][0]["message"]["content"]
 
@@ -72,7 +72,6 @@ def decide(entry: dict, data: dict) -> dict:
                 "type": "json_schema",
                 "json_schema": {"name": entry["name"], "strict": True, "schema": entry["schema"]},
             },
-            "temperature": 0,
         }
     )
     return json.loads(reply)
