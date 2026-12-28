@@ -66,6 +66,8 @@ def decide(entry: dict, data: dict) -> dict:
             "model": os.environ["WORK_LOOP_MODEL"],
             # The server keeps writing after a caller gives up, so an answer that runs in circles has to end there.
             "max_tokens": 8000,
+            # An entry whose answers must repeat sets its own temperature; the others keep the model's default.
+            **({"temperature": entry["temperature"]} if "temperature" in entry else {}),
             "messages": [
                 {"role": "system", "content": entry["prompt"]},
                 {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
