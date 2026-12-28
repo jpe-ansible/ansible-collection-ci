@@ -252,7 +252,7 @@ def test_a_filter_names_labels_by_title(work_loop, monkeypatch):
     coding, triage = listed
     assert "labels+not+in+103%2C+108%2C+101%2C+110" in coding
     assert "sort_by=priority&sort_by=id&order_by=desc&order_by=desc" in coding
-    assert triage.count("%2C+") == 7  # three projects and six sizes
+    assert triage.count("%2C+") == 12  # eight projects and six sizes
 
 
 def test_no_search_returns_a_task_on_a_topic_that_belongs_to_a_person(loop):
