@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.2](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.26.1...v0.26.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* **hatchet_docker:** use the model's own sampling values and a shorter limit per call ([#166](https://github.com/jpe-ansible/ansible-collection-ci/issues/166)) ([3f8c9f4](https://github.com/jpe-ansible/ansible-collection-ci/commit/3f8c9f43109994ad6b2a58d48551d5f439199693))
+
 ## [0.26.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.26.0...v0.26.1) (2026-12-28)
 
 
