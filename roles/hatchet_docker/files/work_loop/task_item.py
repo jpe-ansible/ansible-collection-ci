@@ -225,10 +225,11 @@ def answered_labels(entry: dict, answer: dict, present: set[str]) -> set[str]:
     """Collect the label titles from the answer keys the entry names; a key holds one title or a list.
 
     A key whose kind of label the task already has, such as `size:` for `size`, adds nothing: a person's choice stays.
+    Nor does `epic` on a card labelled `epic`: a second card of one epic would hide the first one's value and risk.
     """
     titles: set[str] = set()
     for key in entry.get("add_labels", []):
-        if not any(title.startswith(f"{key}:") for title in present):
+        if not any(title == key or title.startswith(f"{key}:") for title in present):
             titles.update([answer[key]] if isinstance(answer[key], str) else answer[key])
     return titles
 

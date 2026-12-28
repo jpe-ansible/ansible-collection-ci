@@ -171,6 +171,12 @@ def test_item_keeps_a_label_of_the_same_kind_set_while_the_model_answered(item):
     assert vikunja.writes == []
 
 
+def test_a_card_labelled_epic_gets_no_epic_name(item):
+    vikunja = FakeVikunja(labels=[{"id": 9, "title": "epic"}])
+    wrote = item(vikunja, {**ANSWER, "epic": "epic:photos"}, epics={"epic:photos": "Photos"})["wrote"]
+    assert wrote == {"labels": ["epic", *ADDED]}
+
+
 def test_retry_adds_the_missing_label_and_reports_those_of_its_first_attempt(item):
     vikunja = FakeVikunja(labels=[{"id": 3, "title": "gpu:no"}])
     assert item(vikunja, ANSWER)["wrote"] == {"labels": ADDED}
