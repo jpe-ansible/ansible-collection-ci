@@ -1,0 +1,2 @@
+roles/agent_guest/templates/agent-task.py.j2 shebang  # deployed program run directly on the host by python3; ansible-test allows only the env python shebang
+roles/agent_sandbox/templates/agent-allow.py.j2 shebang  # deployed program run directly on the host by python3; ansible-test allows only the env python shebang
