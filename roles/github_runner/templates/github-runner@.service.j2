@@ -104,7 +104,9 @@ ExecStart=/usr/bin/docker run \
                        or undef(hint='github_runner_container_seccomp_option must name a seccomp profile') }} \
     --env-file {{ github_runner_unit_env_file | default(github_runner_env_file) }}-%i \
     --env-file {{ github_runner_unit_token_env_file | default(github_runner_token_env_file) }} \
+{% if github_runner_unit_env_file is not defined %}
     --env-file {{ github_runner_e2e_env_file }} \
+{% endif %}
 {% if github_runner_inventory_content | default({}, true) | length > 0 %}
     --volume {{ github_runner_inventory_file }}:{{ github_runner_inventory_mount }}:ro \
 {% endif %}

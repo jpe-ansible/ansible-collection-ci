@@ -40,7 +40,7 @@ github_runner_token_path: ""
 #
 # Splunk credentials: the agent reads them from this path under the KV v2 mount
 # github_runner_kv_mount (for example apps/splunk, without the mount or
-# "data/") and every runner container reads the result as a third --env-file.
+# "data/") and main-pool containers read the result as a third --env-file.
 # Empty leaves the env file empty.
 github_runner_e2e_secret_path: ""
 github_runner_kv_mount: secret
@@ -57,6 +57,10 @@ github_runner_job_started_mount: /opt/hooks/job-started.sh
 # The apt cache handed to the jobs' own containers as APT_PROXY_URL. apt accepts
 # one proxy. Empty leaves the variable out of the env file.
 github_runner_apt_proxy_url: ""
+# The domain of the proxied services, handed to the main pool's jobs as
+# PROXMOX_SUBDOMAIN.
+# Empty leaves the variable out of the env file.
+github_runner_subdomain: ""
 # The PyPI index URL for a job's pip. Empty leaves the pip lines out of the env
 # file.
 github_runner_pypi_index_url: ""
