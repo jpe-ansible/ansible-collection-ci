@@ -70,6 +70,7 @@
     mode: '0640'
     backup: true
   notify: Restart apt-cacher-ng
+  no_log: true
 
 - name: Deploy security configuration
   ansible.builtin.template:
@@ -79,6 +80,7 @@
     group: apt-cacher-ng
     mode: '0600'
   notify: Restart apt-cacher-ng
+  no_log: true
 
 - name: Deploy backends configuration for Debian
   ansible.builtin.template:
