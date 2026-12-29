@@ -27,4 +27,14 @@ def retain(workflow: str, ctx: Context, summary: dict) -> None:
         try:
             memory_post(f"{bank}/memories", body)
         except Exception as error:  # a memory failure never blocks or changes a decision
-            emit(ctx, {"event": "memory_warning", "workflow": workflow, "run": f"{workflow}-{ctx.workflow_run_id}", "bank": bank, "operation": "retain", "error": type(error).__name__})
+            emit(
+                ctx,
+                {
+                    "event": "memory_warning",
+                    "workflow": workflow,
+                    "run": f"{workflow}-{ctx.workflow_run_id}",
+                    "bank": bank,
+                    "operation": "retain",
+                    "error": type(error).__name__,
+                },
+            )

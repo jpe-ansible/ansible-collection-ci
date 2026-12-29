@@ -288,7 +288,7 @@ class AgentSandboxCredentialContract(unittest.TestCase):
             }
 
             result = subprocess.run(
-                ["bash", str(helper_file)], env=process_env, capture_output=True, text=True
+                ["bash", str(helper_file)], env=process_env, capture_output=True, text=True, check=False
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(
@@ -303,7 +303,7 @@ class AgentSandboxCredentialContract(unittest.TestCase):
                 f"AGENT_DISPATCH_NTFY_ALERT_TOKEN={ALERT_TOKEN_FIXTURE}\n"
             )
             result = subprocess.run(
-                ["bash", str(helper_file)], env=process_env, capture_output=True, text=True
+                ["bash", str(helper_file)], env=process_env, capture_output=True, text=True, check=False
             )
             self.assertEqual(result.returncode, 78)
             self.assertFalse(marker.exists())
@@ -352,6 +352,7 @@ class AgentSandboxCredentialContract(unittest.TestCase):
                 env={"PATH": "/usr/bin:/bin", "SSH_ORIGINAL_COMMAND": "run fixture"},
                 capture_output=True,
                 text=True,
+                check=False,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(
@@ -373,6 +374,7 @@ class AgentSandboxCredentialContract(unittest.TestCase):
             cwd=ROOT,
             capture_output=True,
             text=True,
+            check=False,
         )
         output = result.stdout + result.stderr
         self.assertNotEqual(result.returncode, 0)

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """A fresh install must not let the vendor postinst start the service.
 
 Debian's apt-cacher-ng postinst calls invoke-rc.d to start the service

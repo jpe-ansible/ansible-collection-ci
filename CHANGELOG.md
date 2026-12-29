@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.4](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.27.3...v0.27.4) (2026-12-28)
+
+
+### Bug Fixes
+
+* **github_runner:** set the original tree aside only after a complete copy ([#183](https://github.com/jpe-ansible/ansible-collection-ci/issues/183)) ([3a689d2](https://github.com/jpe-ansible/ansible-collection-ci/commit/3a689d227893d294d2811706c3556fe10532245d))
+
 ## [0.27.3](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.27.2...v0.27.3) (2026-12-28)
 
 

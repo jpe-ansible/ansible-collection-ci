@@ -60,7 +60,9 @@ def task_by_name(tasks, name):
 def is_state_changing(task):
     if STATE_CHANGING_MODULES.intersection(task):
         return True
-    command = task.get("ansible.builtin.command", {}).get("cmd", "")
+    command = task.get("ansible.builtin.command", {}).get("cmd", "") or task.get(
+        "ansible.builtin.shell", {}
+    ).get("cmd", "")
     container_command = task.get("community.docker.docker_container_exec", {}).get("command", "")
     return command.startswith(
         (

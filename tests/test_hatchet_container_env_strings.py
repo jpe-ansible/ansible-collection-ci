@@ -45,7 +45,7 @@ def test_role_has_container_envs_to_check():
     assert ENVS
 
 
-@pytest.mark.parametrize(("task", "env"), ENVS, ids=[task for task, _ in ENVS])
+@pytest.mark.parametrize(("task", "env"), ENVS, ids=[task for task, dummy in ENVS])
 def test_every_container_env_value_renders_a_string(task, env):
     templar = Templar(loader=DataLoader())
     templar.available_variables = _variables()

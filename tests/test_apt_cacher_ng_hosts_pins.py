@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """The apt cache resolves its upstreams through DNS, never a hosts-file pin.
 
 A CDN name pinned in /etc/hosts outlives the node it named; nsswitch prefers

@@ -14,7 +14,7 @@ import sys
 import pytest
 import yaml
 
-from agent_sandbox_job_execution_support import CHANGES, DEFAULTS, ROLE, bash, sources
+from agent_sandbox_job_execution_support import CHANGES, ROLE, bash
 
 
 @pytest.mark.parametrize("tool,mode,write,permission,role", [

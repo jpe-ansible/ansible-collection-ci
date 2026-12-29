@@ -9,7 +9,7 @@ from jinja2 import Environment
 import pytest
 import yaml
 
-from git_mirror_gate_support import BRANCH, GATE, HEX, KEY, KEY_BLOCK, REPOSITORY, RULES, SECRET, branches, gate, git, publish, push, pushed  # noqa: F401
+from git_mirror_gate_support import BRANCH, GATE, HEX, KEY, KEY_BLOCK, REPOSITORY, RULES, SECRET, branches, git, publish, push, pushed
 
 pytestmark = pytest.mark.skipif(not shutil.which("gitleaks") and "CI" not in os.environ, reason="gitleaks is not installed")
 
@@ -102,7 +102,7 @@ def test_an_accepted_commit_is_published_with_exactly_its_files(gate):
 @pytest.mark.parametrize("moved", [False, True])
 def test_a_second_attempt_follows_the_first_one_and_takes_the_newest_base_in(gate, moved):
     upstream = gate / "github" / REPOSITORY
-    first, _ = pushed(gate, {"a.txt": "one\n"})
+    first, dummy = pushed(gate, {"a.txt": "one\n"})
     git(upstream, "fetch", "-q", gate / "work", f"{first}:refs/heads/agent/vikunja-7")
     (gate / "config/published").write_text(f"{first}\n")
     if moved:

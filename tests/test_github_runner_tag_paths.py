@@ -67,13 +67,13 @@ class RealFilesMatchTheFixture(unittest.TestCase):
         real = _load(REAL_MAIN)
         fixture = _load(FIXTURE_MAIN)
         for file_name in ("prune_now.yml", "remove_containers.yml", "container_audit.yml"):
-            _, real_task = _import(real, file_name)
-            _, fixture_task = _import(fixture, file_name)
+            dummy, real_task = _import(real, file_name)
+            dummy, fixture_task = _import(fixture, file_name)
             for key in ("tags", "when"):
                 self.assertEqual(real_task.get(key), fixture_task.get(key), f"{file_name} {key}")
 
-        prune_at, _ = _import(real, "prune_now.yml")
-        audit_at, _ = _import(real, "container_audit.yml")
+        prune_at, dummy = _import(real, "prune_now.yml")
+        audit_at, dummy = _import(real, "container_audit.yml")
         disk_at = next(i for i, t in enumerate(real) if t.get("ansible.builtin.include_tasks") == "data_disk.yml")
         self.assertLess(prune_at, disk_at, "the reclaim must run before the data-disk headroom check")
         self.assertEqual(audit_at, len(real) - 1, "the audit is the converge's last task")
@@ -109,6 +109,7 @@ def _audit(*lines, env_files=None):
             env=env,
             capture_output=True,
             text=True,
+            check=False,
         )
         rows_file = Path(stub_dir) / "rows.json"
         rows = json.loads(rows_file.read_text(encoding="utf-8")) if rows_file.exists() else None
@@ -142,22 +143,22 @@ class ContainerAudit(unittest.TestCase):
         self.assertIn("Privileged containers: buildkit", out)
 
     def test_review_slot_with_the_socket_fails(self):
-        code, out, _ = _audit(f"/github-runner-2|false|null|{SOCK}")
+        code, out, dummy = _audit(f"/github-runner-2|false|null|{SOCK}")
         self.assertNotEqual(code, 0)
         self.assertIn("Docker socket or an added group: github-runner-2", out)
 
     def test_review_pool_with_an_added_group_fails(self):
-        code, out, _ = _audit('/github-runner-review-orgx-1|false|["994"]|[]')
+        code, out, dummy = _audit('/github-runner-review-orgx-1|false|["994"]|[]')
         self.assertNotEqual(code, 0)
         self.assertIn("Docker socket or an added group: github-runner-review-orgx-1", out)
 
     def test_a_seerr_container_fails(self):
-        code, out, _ = _audit("/seerr-diag|true|null|[]")
+        code, out, dummy = _audit("/seerr-diag|true|null|[]")
         self.assertNotEqual(code, 0)
         self.assertIn("Containers named seerr-* are on the runner host: seerr-diag", out)
 
     def test_every_finding_is_reported_when_several_fail(self):
-        code, out, _ = _audit("/seerr-diag|true|null|[]", f"/github-runner-1|false|null|{SOCK}")
+        code, out, dummy = _audit("/seerr-diag|true|null|[]", f"/github-runner-1|false|null|{SOCK}")
         self.assertNotEqual(code, 0)
         self.assertIn("Privileged containers: seerr-diag", out)
         self.assertIn("1 review runner container(s)", out)
@@ -165,7 +166,7 @@ class ContainerAudit(unittest.TestCase):
         self.assertIn("Docker socket or an added group: github-runner-1", out)
 
     def test_review_runner_with_self_hosted_or_default_labels_fails(self):
-        code, out, _ = _audit(
+        code, out, dummy = _audit(
             "/github-runner-1|false|null|[]",
             "/github-runner-review-orgx-1|false|null|[]",
             "/github-runner-review-orgx-2|false|null|[]",
@@ -181,7 +182,7 @@ class ContainerAudit(unittest.TestCase):
         self.assertIn("github-runner-review-orgx-2 LABELS=missing NO_DEFAULT_LABELS=missing", out)
 
     def test_no_containers_passes(self):
-        code, out, _ = _audit()
+        code, out, dummy = _audit()
         self.assertEqual(code, 0, out)
         self.assertIn("Privileged containers: none", out)
 
@@ -212,6 +213,7 @@ def _remove(names_json):
             env=env,
             capture_output=True,
             text=True,
+            check=False,
         )
         lines = calls.read_text(encoding="utf-8").splitlines() if calls.exists() else []
     return run.returncode, run.stdout, lines

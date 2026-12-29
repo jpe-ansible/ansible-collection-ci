@@ -9,7 +9,7 @@ import os
 
 import pytest
 
-from agent_sandbox_job_execution_support import DEFAULTS, bash, sources
+from agent_sandbox_job_execution_support import DEFAULTS, bash
 
 # Stops a test that hangs; every assertion is about the exit code and the messages.
 HANG_GUARD_SECONDS = 60

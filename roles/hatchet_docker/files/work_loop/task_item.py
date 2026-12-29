@@ -67,7 +67,7 @@ def similar(task: dict, others: list[dict], count: int) -> list[dict]:
     score = {other["id"]: sum(1 / seen[word] for word in own & words[other["id"]]) for other in others}
     older = [other for other in others if other["id"] < task["id"] and score[other["id"]] > 0]
     ranked = sorted((-score[other["id"]], -other["id"], other["title"]) for other in older)
-    return [{"id": -number, "title": title} for _, number, title in ranked[:count]]
+    return [{"id": -number, "title": title} for dummy, number, title in ranked[:count]]
 
 
 def read_tasks(ids: list[int]) -> list[dict]:
