@@ -27,6 +27,9 @@
 # overrides bao-first. Never bake a backend into a default.
 
 # --- Identity ---------------------------------------------------------------
+# Name and address on the commits of a job. The inventory must set both.
+agent_guest_git_user_name: ""
+agent_guest_git_user_email: ""
 # uid 1000 + /home/agent matches the paths the nix-ai autonomous render bakes.
 # No sudo: the runner never needs root, and a job that thinks it does is a gap
 # in this role to fix, not a privilege to grant.
