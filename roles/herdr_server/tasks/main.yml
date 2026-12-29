@@ -29,16 +29,10 @@
     mode: "0600"
   no_log: true
   notify: Restart herdr-hail
-
-- name: Report that the bridge is inert without Slack tokens
-  ansible.builtin.debug:
-    msg: >-
-      herdr-hail will run without a Slack connection until
-      herdr_server_hail_slack_bot_token and herdr_server_hail_slack_app_token
-      are supplied by the caller.
-  when: >-
-    herdr_server_hail_slack_bot_token | length == 0
-    or herdr_server_hail_slack_app_token | length == 0
+  # The flake runs the bridge only on a guest that uses it, so without tokens there is no unit to restart.
+  when:
+    - herdr_server_hail_slack_bot_token | length > 0
+    - herdr_server_hail_slack_app_token | length > 0
 
 - name: Ensure herdr is running
   ansible.builtin.systemd_service:
