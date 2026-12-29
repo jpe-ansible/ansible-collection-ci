@@ -1,7 +1,7 @@
 ---
 namespace: jacobpevans
 name: ci
-version: 0.27.5  # x-release-please-version
+version: 0.27.6  # x-release-please-version
 readme: README.md
 authors:
   - jpe-ansible
@@ -10,13 +10,12 @@ license:
   - Apache-2.0
 # Exact versions are pinned in requirements.yml, which Renovate maintains.
 dependencies:
-  ansible.posix: "*"
-  community.docker: "*"
-  community.general: "*"
-  kubernetes.core: "*"
-  jacobpevans.platform: "*"
+  ansible.posix: ">=2.2.2"
+  community.docker: ">=5.4.2"
+  community.general: ">=14.1.0"
+  kubernetes.core: ">=7.0.0"
+  jacobpevans.platform: ">=0.25.2"
 tags:
-  - ansible
   - infrastructure
 repository: https://github.com/jpe-ansible/ansible-collection-ci
 documentation: https://github.com/jpe-ansible/ansible-collection-ci
@@ -27,6 +26,7 @@ build_ignore:
   - .DS_Store
   - .token-limits.yaml
   - .gitleaksignore
+  - .gitignore
   - .worktrees
   - .direnv
   - .github
@@ -39,6 +39,8 @@ build_ignore:
   - .readme-validator.yaml
   - .release-please-manifest.json
   - release-please-config.json
+  - VERSION
+  - requirements*
   - renovate.json
   - flake.nix
   - flake.lock

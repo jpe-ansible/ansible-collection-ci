@@ -13,6 +13,8 @@
     agent_guest_proxy_host: squid.molecule.invalid
     agent_guest_proxy_port: 3128
     agent_guest_no_proxy: localhost,127.0.0.1,::1,10.0.0.0/8,.molecule.invalid
+    agent_guest_git_user_name: Example Bot
+    agent_guest_git_user_email: bot@example.invalid
 
   tasks:
     - name: Include agent_guest role

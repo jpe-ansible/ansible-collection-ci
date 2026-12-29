@@ -29,6 +29,14 @@ argument_specs:
         type: path
         default: /etc/agent-guest
         description: Directory holding OpenBao Agent config and rendered environment files.
+      agent_guest_git_user_name:
+        type: str
+        default: ""
+        description: Git author name of the job commits. The role stops when it is empty.
+      agent_guest_git_user_email:
+        type: str
+        default: ""
+        description: Git author address of the job commits. The role stops when it is empty.
 
       # Egress proxy
       agent_guest_loopback_no_proxy:

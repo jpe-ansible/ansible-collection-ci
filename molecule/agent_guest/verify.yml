@@ -112,6 +112,15 @@
           - agent_guest_artifacts.results[4].stat.mode == '0640'
         fail_msg: "agent_guest runner, units or env file are missing or wrong mode"
 
+    - name: Read the git identity of the job commits
+      community.general.git_config_info:
+        scope: file
+        path: /home/agent/.gitconfig
+      register: agent_guest_git_identity
+      failed_when: >-
+        agent_guest_git_identity.config_values['user.name'] != ['Example Bot']
+        or agent_guest_git_identity.config_values['user.email'] != ['bot@example.invalid']
+
     - name: Read the agent user's group membership
       ansible.builtin.command:
         cmd: id -nG agent
