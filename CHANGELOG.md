@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.27.6](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.27.5...v0.27.6) (2026-12-29)
+
+
+### Bug Fixes
+
+* **agent_guest:** set the git identity of the job commits ([#188](https://github.com/jpe-ansible/ansible-collection-ci/issues/188)) ([c036950](https://github.com/jpe-ansible/ansible-collection-ci/commit/c03695061490b2b5edf668ea7afd2b3f3a2249f2))
+* **galaxy:** ship only the files of the collection ([#191](https://github.com/jpe-ansible/ansible-collection-ci/issues/191)) ([d1eb1a6](https://github.com/jpe-ansible/ansible-collection-ci/commit/d1eb1a6d87c6e02a6604e53f3afcf960fb673ab0))
+
 ## [0.27.5](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.27.4...v0.27.5) (2026-12-29)
 
 
