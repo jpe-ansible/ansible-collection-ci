@@ -1,0 +1,3 @@
+---
+trivial:
+  - Ship only the files that the collection needs, and name the supported systems in the README.
