@@ -200,11 +200,11 @@ def git_flow(fields, prompt, workspace, task_id):
     if not ok:
         return False, output
 
-    clean, _ = run(["git", "diff", "--quiet", "HEAD"], cwd=checkout, check=False)
+    run(["git", "add", "-A"], cwd=checkout)
+    clean, _ = run(["git", "diff", "--cached", "--quiet", "HEAD"], cwd=checkout, check=False)
     if clean:
         return True, f"{output}\n\n(no changes produced, nothing to push)"
 
-    run(["git", "add", "-A"], cwd=checkout)
     # Fail-closed: a job that generated a credential never reaches the remote.
     run(["gitleaks", "protect", "--staged", "--redact", "--no-banner"], cwd=checkout)
     run(["git", "commit", "-m", f"feat(agent): {task_id}"], cwd=checkout)
