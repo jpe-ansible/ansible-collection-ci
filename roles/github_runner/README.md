@@ -54,13 +54,6 @@ also mint from its own registration set by listing it in
   deregistered, and the token agent is stopped last (a stop must still be
   able to deregister).
 
-## Docker volume pruning
-
-The daily prune removes unused volumes that do not carry the
-`com.docker.compose.project` label, including detached named volumes. Keep a
-volume by attaching it to a container or applying that label; Compose project
-volumes already carry it.
-
 ## Inputs
 
 `github_runner_enterprise_name` selects enterprise registration for the main
