@@ -3,6 +3,14 @@
 # the autonomous policy resolved from nix-ai, and a Vikunja-driven systemd job
 # runner supervised by OpenBao Agent.
 
+- name: Require the git identity of the job commits
+  ansible.builtin.assert:
+    that:
+      - agent_guest_git_user_name | length > 0
+      - agent_guest_git_user_email | length > 0
+    fail_msg: Set agent_guest_git_user_name and agent_guest_git_user_email in the inventory.
+    quiet: true
+
 # Resolved FIRST, on the controller, so a broken policy ref stops the play
 # before a user or a CLI is installed — same ordering rationale as
 # hermes_agent's render-time asserts. The deny policy is the one piece of this
@@ -149,6 +157,8 @@
   loop:
     - { name: core.hooksPath, value: "{{ agent_guest_home }}/.githooks" }
     - { name: "credential.https://github.com.helper", value: "!gh auth git-credential" }
+    - { name: user.name, value: "{{ agent_guest_git_user_name }}" }
+    - { name: user.email, value: "{{ agent_guest_git_user_email }}" }
   loop_control:
     label: "{{ item.name }}"
 

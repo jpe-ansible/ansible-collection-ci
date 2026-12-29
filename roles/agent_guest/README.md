@@ -42,6 +42,9 @@ Summarize the open PRs and comment the top risk on each.
 With `repo`, the job runs in a throwaway clone and ends in a PR. Without it, it
 runs in the agent's home and only the output is reported.
 
+The commits carry the name and address of `agent_guest_git_user_name` and
+`agent_guest_git_user_email`. Set both in the inventory; the role stops when one is empty.
+
 The poller claims the task (assigns it to itself) and starts
 `agent-task@<task-id>.service`. Watch one:
 

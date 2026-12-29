@@ -1,0 +1,3 @@
+---
+minor_changes:
+  - agent_guest - Set the git name and address of the job commits from two variables that the inventory must set.
