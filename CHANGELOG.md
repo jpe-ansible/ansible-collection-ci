@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.7](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.27.6...v0.27.7) (2026-12-29)
+
+
+### Bug Fixes
+
+* **apt_cacher_ng:** keep the output of the password tasks out of the log ([#194](https://github.com/jpe-ansible/ansible-collection-ci/issues/194)) ([d069557](https://github.com/jpe-ansible/ansible-collection-ci/commit/d06955742d7ec990687ef07afa93435f9b8650ee))
+
 ## [0.27.6](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.27.5...v0.27.6) (2026-12-29)
 
 
