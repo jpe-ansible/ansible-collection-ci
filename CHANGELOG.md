@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.9](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.27.8...v0.27.9) (2026-12-29)
+
+
+### Bug Fixes
+
+* **herdr_server:** configure the bridge only with its credentials ([#202](https://github.com/jpe-ansible/ansible-collection-ci/issues/202)) ([6b44188](https://github.com/jpe-ansible/ansible-collection-ci/commit/6b44188e8562ff27f2d0e7499a4151f65b1551ef))
+
 ## [0.27.8](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.27.7...v0.27.8) (2026-12-29)
 
 

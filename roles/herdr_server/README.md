@@ -30,8 +30,8 @@ release that provides this role must be available before deploying this role.
 | herdr_server_model_api_key | No | Optional credential for model requests. |
 | herdr_server_anthropic_api_key | No | Optional direct provider credential. |
 | herdr_server_openai_api_key | No | Optional direct provider credential. |
-| herdr_server_hail_slack_bot_token | No | Optional bridge bot credential. |
-| herdr_server_hail_slack_app_token | No | Optional bridge app credential. |
+| herdr_server_hail_slack_bot_token | No | Bridge bot credential. The bridge is configured only when both credentials are given. |
+| herdr_server_hail_slack_app_token | No | Bridge app credential. |
 | herdr_server_hail_slack_channel | No | Optional bridge channel. |
 | herdr_server_hail_slack_allowed_users | No | Optional comma-separated member allowlist. |
 | herdr_server_extra_env | No | Additional server environment values. |
