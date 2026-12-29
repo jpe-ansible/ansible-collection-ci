@@ -43,6 +43,10 @@ class HerdrServerContract(unittest.TestCase):
             self.assertEqual(task["ansible.builtin.template"]["mode"], "0600")
             self.assertTrue(task["no_log"])
         self.assertEqual(
+            hail_task["when"],
+            [f"herdr_server_hail_slack_{name}_token | length > 0" for name in ("bot", "app")],
+        )
+        self.assertEqual(
             _load(ROLE / "handlers/main.yml")[0]["when"],
             "herdr_server_deploy_enabled | bool",
         )
