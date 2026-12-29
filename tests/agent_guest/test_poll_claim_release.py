@@ -39,4 +39,4 @@ def test_poll_releases_only_a_claim_whose_unit_did_not_start():
 
     started_calls = _poll()
     assert ("PUT", "/tasks/99/assignees", {"user_id": 23}) in started_calls
-    assert not any(method == "DELETE" for method, _, _ in started_calls)
+    assert not any(call[0] == "DELETE" for call in started_calls)
