@@ -287,12 +287,19 @@ def poll():
     user_id = api("GET", "/user").get("id")
     for task in claimable(pid):
         tid = task["id"]
+        claimed = False
         try:
             api("PUT", f"/tasks/{tid}/assignees", {"user_id": user_id})
+            claimed = True
             subprocess.run(["systemctl", "start", "--no-block",
                             f"agent-task@{tid}.service"], check=True)
             log(f"dispatched {tid}")
         except Exception as exc:  # one bad task must not stop the sweep
+            if claimed:
+                try:
+                    api("DELETE", f"/tasks/{tid}/assignees/{user_id}")
+                except Exception as release_exc:
+                    log(f"task {tid} claim release failed: {release_exc}")
             log(f"task {tid} dispatch failed: {exc}")
     return 0
 
