@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.8](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.27.7...v0.27.8) (2026-12-29)
+
+
+### Bug Fixes
+
+* **agent_guest:** release the claim of a task whose unit does not start ([#193](https://github.com/jpe-ansible/ansible-collection-ci/issues/193)) ([5f4b76e](https://github.com/jpe-ansible/ansible-collection-ci/commit/5f4b76e068215ec17fa6b9f2055aa54b565db099))
+
 ## [0.27.7](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.27.6...v0.27.7) (2026-12-29)
 
 
