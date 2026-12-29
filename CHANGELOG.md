@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.5](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.27.4...v0.27.5) (2026-12-29)
+
+
+### Bug Fixes
+
+* **agent_guest:** push the new files of a finished job ([#186](https://github.com/jpe-ansible/ansible-collection-ci/issues/186)) ([cd9a6b8](https://github.com/jpe-ansible/ansible-collection-ci/commit/cd9a6b82353938d23486ef11a2bb8dea2b4205a3))
+
 ## [0.27.4](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.27.3...v0.27.4) (2026-12-28)
 
 
