@@ -25,11 +25,12 @@ def _git(cwd, *args):
     (("new", "new.txt"), ("none", None), ("existing", "tracked.txt")),
 )
 def test_git_flow_stages_agent_output(tmp_path, monkeypatch, change, expected_file):
+    for role in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{role}_NAME", "Test")
+        monkeypatch.setenv(f"GIT_{role}_EMAIL", "test@example.invalid")
     source = tmp_path / "source"
     source.mkdir()
     _git(source, "init", "--initial-branch=develop")
-    _git(source, "config", "user.name", "Test")
-    _git(source, "config", "user.email", "test@example.invalid")
     (source / "tracked.txt").write_text("before\n")
     _git(source, "add", "tracked.txt")
     _git(source, "commit", "-m", "test: initial source")
