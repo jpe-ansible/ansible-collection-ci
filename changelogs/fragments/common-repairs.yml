@@ -1,0 +1,6 @@
+---
+bugfixes:
+  - agent_guest - Releases a task assignment when its worker unit cannot start.
+  - apt_cacher_ng - Suppresses output from secret-bearing configuration tasks.
+trivial:
+  - github_runner - Documents the daily prune volume retention policy.
