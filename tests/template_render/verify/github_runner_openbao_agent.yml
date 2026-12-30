@@ -28,7 +28,7 @@
     github_runner_openbao_role_id: "role-id-not-a-real-credential"
     github_runner_openbao_secret_id: "secret-id-not-a-real-credential"
     github_runner_kv_mount: secret
-    github_runner_e2e_secret_path: apps/splunk
+    github_runner_e2e_secret_path: apps/e2e-splunk
     github_runner_e2e_env_file: /etc/github-runner/e2e.env
 
   tasks:
@@ -183,13 +183,13 @@
     - name: Assert the e2e credentials are rendered from the one Splunk bucket
       ansible.builtin.assert:
         that:
-          - _hcl | select('search', 'secret/data/apps/splunk') | length == 1
-          - _hcl | select('search', 'SPLUNK_PASSWORD=.*Data\.data\.splunk_admin_password') | length == 1
-          - _hcl | select('search', 'SPLUNK_HEC_TOKEN=.*Data\.data\.splunk_hec_token') | length == 1
+          - _hcl | select('search', 'secret/data/apps/e2e-splunk') | length == 1
+          - _hcl | select('search', 'SPLUNK_TOKEN=.*Data\.data\.SPLUNK_TOKEN') | length == 1
+          - _hcl | select('search', 'SPLUNK_HEC_TOKEN=.*Data\.data\.SPLUNK_HEC_TOKEN') | length == 1
           - _hcl | select('search', 'destination\s*=\s*"/etc/github-runner/e2e.env"') | length == 1
         fail_msg: >-
           The agent does not render the e2e Splunk credentials from
-          secret/data/apps/splunk into the e2e env file. Those two variable
+          secret/data/apps/e2e-splunk into the e2e env file. Those two variable
           names are what tests/e2e/conftest.py reads; a KV v2 field sits under
           .Data.data, and reading any other path is both denied by the
           github-runner policy and wider than the suite needs.

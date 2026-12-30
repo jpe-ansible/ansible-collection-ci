@@ -39,8 +39,9 @@ github_runner_token_path: ""
 # e2e inputs for the self-hosted jobs.
 #
 # Splunk credentials: the agent reads them from this path under the KV v2 mount
-# github_runner_kv_mount (for example apps/splunk, without the mount or
-# "data/") and main-pool containers read the result as a third --env-file.
+# github_runner_kv_mount (for example apps/e2e-splunk, without the mount or
+# "data/"), fields SPLUNK_TOKEN and SPLUNK_HEC_TOKEN; main-pool containers read
+# the result as a third --env-file.
 # Empty leaves the env file empty.
 github_runner_e2e_secret_path: ""
 github_runner_kv_mount: secret
