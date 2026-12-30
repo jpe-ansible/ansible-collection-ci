@@ -68,7 +68,7 @@ agent_sandbox_job_source_changes:
       after: '  if [ "${AGENT_MODE:-start}" = fix ] || [ "${AGENT_JOB_GITHUB_WRITE:-false}" != true ]; then'
     - before: '      git checkout --detach "${AGENT_EXPECTED_SHA}"'
       after: '      git checkout --no-track -b "${branch}" "${AGENT_EXPECTED_SHA}" || exit $?'
-    - before: '    zcode --prompt "${AGENT_PROMPT}" --mode yolo || status=$?'
+    - before: '    zcode --prompt "${AGENT_PROMPT}" --mode yolo "${zcode_tools[@]}" || status=$?'
       after: |2-
             stall_window_seconds="${AGENT_ZCODE_REFRESH_STALL_SECONDS:-2700}"
             first_response_window_seconds="${AGENT_ZCODE_FIRST_RESPONSE_SECONDS:-300}"
@@ -124,7 +124,7 @@ agent_sandbox_job_source_changes:
                 printf 'agent-entrypoint: zcode> %s\n' "${recent_line}" >&2
               done
             }
-            coproc zcode_cli { exec zcode --prompt "${AGENT_PROMPT}" --mode yolo 2>&1; }
+            coproc zcode_cli { exec zcode --prompt "${AGENT_PROMPT}" --mode yolo "${zcode_tools[@]}" 2>&1; }
             zcode_cli_pid="${zcode_cli_PID}"
             exec {zcode_cli_output_fd}<&"${zcode_cli[0]}"
             stall_window_microseconds=$((stall_window_seconds * 1000000))
