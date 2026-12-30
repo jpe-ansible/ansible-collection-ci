@@ -87,7 +87,7 @@ agent_sandbox_zcode_web_enabled: true
 agent_sandbox_zcode_web_image: >-
   {{ (lookup('env', 'AGENT_SANDBOX_ZCODE_WEB_IMAGE_REPOSITORY')
   | default('ghcr.io/example-org/example-image', true))
-  ~ '@sha256:a638e1661915ced5eba676ec2fc139d1e2db3b86d2e6eece7ebc5cbf24f8f994' }}
+  ~ '@sha256:f08cb5e35caed3074092768789b19ddcb1eebee8c54813836f091333bf3f61ad' }}
 agent_sandbox_zcode_web_container: agent-zcode-web
 # VM inventory IPs may be FQDNs; bind to this host's IPv4 fact.
 agent_sandbox_zcode_web_bind_address: "{{ ansible_facts['default_ipv4']['address'] }}"
