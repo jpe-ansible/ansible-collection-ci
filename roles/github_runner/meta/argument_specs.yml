@@ -419,7 +419,7 @@ argument_specs:
         default: ""
         description: >-
           Path of the end-to-end test credentials below O(github_runner_kv_mount), such as
-          apps/splunk. An empty value leaves the environment file empty.
+          apps/e2e-splunk. An empty value leaves the environment file empty.
       github_runner_kv_mount:
         type: str
         default: secret
