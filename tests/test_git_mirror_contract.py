@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import re
+import subprocess
 
 from jinja2 import Environment
 import pytest
@@ -81,6 +82,33 @@ def test_single_repositories_are_read_without_a_token_into_the_public_tree():
     assert 'mirror_repo public "example-owner/example.repo"' in single
     assert '"example-owner/example.repo" >> "$workspace/public.expected"' in single
     assert "mirror_repo all" not in single
+
+
+def test_sync_keeps_listed_copies_and_removes_only_the_others(tmp_path):
+    """Run the script with a git that fails for one repository: its last copy stays and the sync goes on."""
+    environment = Environment()
+    environment.filters["bool"] = bool
+    script = environment.from_string((ROLE / "templates/git-mirror-sync.sh.j2").read_text()).render(
+        git_mirror_installations=[], git_mirror_public_repositories=["gone/kept", "owner/listed"], git_mirror_bao_bin="bao"
+    )
+    git = tmp_path / "git"
+    git.write_text('#!/bin/sh\ncase "$*" in *gone/kept*) exit 1 ;; clone*) for last; do :; done; mkdir -p "$last" ;; esac\n')
+    git.chmod(0o755)
+    public = tmp_path / "root/public"
+    for name in ("gone/kept.git", "stale/removed.git"):
+        (public / name).mkdir(parents=True)
+    (tmp_path / "token").touch()
+    names = {"METRICS_FILE": "metrics", "LAST_SUCCESS_FILE": "last", "ROOT": "root"}
+    run = subprocess.run(
+        ["bash", "-c", script],
+        env={"PATH": f"{tmp_path}:/usr/bin:/bin", "BAO_TOKEN_FILE": str(tmp_path / "token")}
+        | {f"GIT_MIRROR_{key}": str(tmp_path / value) for key, value in names.items()},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "Not updated from GitHub: gone/kept" in run.stderr
+    assert sorted(str(path.relative_to(public)) for path in public.glob("*/*")) == ["gone/kept.git", "owner/listed.git"]
 
 
 def test_only_the_all_tree_asks_for_a_login():

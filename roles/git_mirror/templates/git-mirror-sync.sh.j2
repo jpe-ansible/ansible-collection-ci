@@ -66,10 +66,10 @@ prune_tree() {
   local tree=$1
   local expected="$workspace/$tree.expected"
   local existing="$workspace/$tree.existing"
-  find "$root/$tree" -mindepth 2 -maxdepth 2 -type d -name '*.git' -printf '%P\n' | sort > "$existing"
+  (cd "$root/$tree" && find . -mindepth 2 -maxdepth 2 -type d -name '*.git') | sed 's|^\./||; s|\.git$||' | sort > "$existing"
   sort -u "$expected" -o "$expected"
   comm -23 "$existing" "$expected" | while IFS= read -r stale; do
-    [[ -z "$stale" ]] || rm -rf -- "${root:?}/$tree/$stale"
+    [[ -z "$stale" ]] || rm -rf -- "${root:?}/$tree/$stale.git"
   done
 }
 
@@ -119,7 +119,8 @@ unset GH_TOKEN GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
 
 {% for repository in git_mirror_public_repositories %}
 printf '%s\n' "{{ repository }}" >> "$workspace/public.expected"
-mirror_repo public "{{ repository }}"
+# A repository of others can vanish: its last copy stays, and the rest of the sync goes on.
+mirror_repo public "{{ repository }}" || printf 'Not updated from GitHub: %s\n' "{{ repository }}" >&2
 {% endfor %}
 
 prune_tree public
