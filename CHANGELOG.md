@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.28.0...v0.29.0) (2026-12-30)
+
+
+### Features
+
+* **git_mirror:** mirror single public repositories of other owners ([#215](https://github.com/jpe-ansible/ansible-collection-ci/issues/215)) ([0a4483a](https://github.com/jpe-ansible/ansible-collection-ci/commit/0a4483a9ceb07922c9c4f66c0e5f7b077ed5631a))
+
 ## [0.28.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.27.11...v0.28.0) (2026-12-30)
 
 
