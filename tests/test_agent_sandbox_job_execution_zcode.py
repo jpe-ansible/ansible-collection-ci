@@ -157,7 +157,7 @@ def test_zcode_starts_without_file_and_command_tools_only_for_research(sources, 
     )
 
     assert result.returncode == 0, result.stderr
-    _, _, blocked = result.stdout.partition("--disallowed-tools\n")
+    blocked = result.stdout.partition("--disallowed-tools\n")[2]
     assert ({"Bash", "Read", "Write"} <= set(blocked.split())) is (research == "1")
 
 
