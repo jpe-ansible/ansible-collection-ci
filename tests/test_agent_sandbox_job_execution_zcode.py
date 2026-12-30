@@ -17,7 +17,7 @@ HANG_GUARD_SECONDS = 60
 
 def _zcode_guard_source(sources):
     source = sources["entrypoint"]
-    start = source.index('    stall_window_seconds="${AGENT_ZCODE_REFRESH_STALL_SECONDS:-2700}"')
+    start = source.index("    zcode_tools=()")
     end = source.index("\n    ;;", start)
     return source[start:end]
 
@@ -146,6 +146,19 @@ def test_zcode_guard_removes_workspace_checkpoint_on_early_exit(sources, tmp_pat
 
     assert result.returncode != 0
     assert list(temp_dir.iterdir()) == []
+
+
+@pytest.mark.parametrize("research", ["1", ""])
+def test_zcode_starts_without_file_and_command_tools_only_for_research(sources, tmp_path, research):
+    path = _zcode_shim(tmp_path, """printf '%s\\n' "$@"\n""")
+    result = bash(
+        "status=0\n" + _zcode_guard_source(sources) + '\nexit "$status"\n', tmp_path, timeout=HANG_GUARD_SECONDS,
+        PATH=f"{path}:{os.environ['PATH']}", AGENT_PROMPT="fixture", AGENT_RESEARCH=research,
+    )
+
+    assert result.returncode == 0, result.stderr
+    _, _, blocked = result.stdout.partition("--disallowed-tools\n")
+    assert ({"Bash", "Read", "Write"} <= set(blocked.split())) is (research == "1")
 
 
 def test_zcode_workspace_change_resets_refresh_stall_timer(sources, tmp_path):
