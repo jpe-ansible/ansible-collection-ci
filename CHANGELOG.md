@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.11](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.27.10...v0.27.11) (2026-12-30)
+
+
+### Bug Fixes
+
+* **agent_sandbox:** set the settings directory in one place ([#209](https://github.com/jpe-ansible/ansible-collection-ci/issues/209)) ([6185295](https://github.com/jpe-ansible/ansible-collection-ci/commit/61852953493b206faf35257c74825ae4e4810199))
+
 ## [0.27.10](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.27.9...v0.27.10) (2026-12-30)
 
 
