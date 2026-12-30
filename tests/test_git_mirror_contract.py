@@ -84,19 +84,16 @@ def test_single_repositories_are_read_without_a_token_into_the_public_tree():
     assert "mirror_repo all" not in single
 
 
-def test_sync_keeps_listed_copies_and_removes_only_the_others(tmp_path):
-    """Run the script with a git that fails for one repository: its last copy stays and the sync goes on."""
+def _sync(tmp_path, repositories):
+    """Run the rendered script with a git that fails for the repository gone/kept."""
     environment = Environment()
     environment.filters["bool"] = bool
     script = environment.from_string((ROLE / "templates/git-mirror-sync.sh.j2").read_text()).render(
-        git_mirror_installations=[], git_mirror_public_repositories=["gone/kept", "owner/listed"], git_mirror_bao_bin="bao"
+        git_mirror_installations=[], git_mirror_public_repositories=repositories, git_mirror_bao_bin="bao"
     )
     git = tmp_path / "git"
     git.write_text('#!/bin/sh\ncase "$*" in *gone/kept*) exit 1 ;; clone*) for last; do :; done; mkdir -p "$last" ;; esac\n')
     git.chmod(0o755)
-    public = tmp_path / "root/public"
-    for name in ("gone/kept.git", "stale/removed.git"):
-        (public / name).mkdir(parents=True)
     (tmp_path / "token").touch()
     names = {"METRICS_FILE": "metrics", "LAST_SUCCESS_FILE": "last", "ROOT": "root"}
     run = subprocess.run(
@@ -105,10 +102,27 @@ def test_sync_keeps_listed_copies_and_removes_only_the_others(tmp_path):
         | {f"GIT_MIRROR_{key}": str(tmp_path / value) for key, value in names.items()},
         capture_output=True,
         text=True,
-        check=True,
     )
-    assert "Not updated from GitHub: gone/kept" in run.stderr
-    assert sorted(str(path.relative_to(public)) for path in public.glob("*/*")) == ["gone/kept.git", "owner/listed.git"]
+    public = tmp_path / "root/public"
+    return run, sorted(str(path.relative_to(public)) for path in public.glob("*/*"))
+
+
+def test_two_syncs_keep_listed_copies_and_remove_only_the_unlisted_one(tmp_path):
+    for name in ("gone/kept.git", "off/list.git"):
+        (tmp_path / "root/public" / name).mkdir(parents=True)
+    for _ in range(2):
+        run, copies = _sync(tmp_path, ["gone/kept", "owner/listed"])
+        assert run.returncode == 0, run.stderr
+        assert "Not updated from GitHub: gone/kept" in run.stderr
+        assert copies == ["gone/kept.git", "owner/listed.git"]
+
+
+def test_clean_up_refuses_to_remove_more_than_half_of_a_tree(tmp_path):
+    for name in ("a/one.git", "a/two.git"):
+        (tmp_path / "root/public" / name).mkdir(parents=True)
+    run, copies = _sync(tmp_path, ["owner/listed"])
+    assert run.returncode == 1 and "Clean-up refused" in run.stderr
+    assert copies == ["a/one.git", "a/two.git", "owner/listed.git"]
 
 
 def test_only_the_all_tree_asks_for_a_login():

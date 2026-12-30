@@ -68,9 +68,14 @@ prune_tree() {
   local existing="$workspace/$tree.existing"
   (cd "$root/$tree" && find . -mindepth 2 -maxdepth 2 -type d -name '*.git') | sed 's|^\./||; s|\.git$||' | sort > "$existing"
   sort -u "$expected" -o "$expected"
-  comm -23 "$existing" "$expected" | while IFS= read -r stale; do
-    [[ -z "$stale" ]] || rm -rf -- "${root:?}/$tree/$stale.git"
-  done
+  comm -23 "$existing" "$expected" > "$workspace/$tree.stale"
+  if (( $(wc -l < "$workspace/$tree.stale") * 2 > $(wc -l < "$existing") )); then
+    printf 'Clean-up refused: it would remove more than half of the %s tree\n' "$tree" >&2
+    return 1
+  fi
+  while IFS= read -r stale; do
+    rm -rf -- "${root:?}/$tree/${stale:?}.git"
+  done < "$workspace/$tree.stale"
 }
 
 {% for installation in git_mirror_installations %}
