@@ -33,6 +33,9 @@ git_mirror_bao_secret_id: ""
 # Each entry has owner, token_path and private_for_all.
 git_mirror_installations: []
 
+# Single public repositories of other owners, as owner/name. The sync reads them without a token into the public tree.
+git_mirror_public_repositories: []
+
 # A public repository, as owner/name, that the role fetches from both trees after
 # the sync. Empty skips the two probes.
 git_mirror_probe_repository: ""

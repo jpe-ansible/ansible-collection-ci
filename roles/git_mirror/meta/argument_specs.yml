@@ -122,6 +122,13 @@ argument_specs:
             type: bool
             required: true
             description: Whether the all tree also holds the private repositories of this account.
+      git_mirror_public_repositories:
+        type: list
+        elements: str
+        default: []
+        description:
+          - Single public repositories of other owners, as owner/name.
+          - The sync reads them without a token, and only the public tree serves them.
       git_mirror_probe_repository:
         type: str
         default: ""

@@ -22,6 +22,7 @@ VALID = {
     "git_mirror_installations": [
         {"owner": "example-org", "token_path": "github/token/example", "private_for_all": True}
     ],
+    "git_mirror_public_repositories": ["example-owner/example.repo"],
 }
 
 
@@ -51,6 +52,8 @@ def test_valid_inputs_pass():
         {"git_mirror_installations": [{"owner": 'a"; x', "token_path": "p", "private_for_all": True}]},
         {"git_mirror_installations": [{"owner": "a", "token_path": "p $(x)", "private_for_all": True}]},
         {"git_mirror_installations": [{"owner": "a", "token_path": "p"}]},
+        {"git_mirror_public_repositories": ["a/b; x"]},
+        {"git_mirror_public_repositories": ["https://github.com/a/b"]},
     ],
 )
 def test_incomplete_or_unsafe_inputs_stop_the_role(changes):
@@ -67,6 +70,17 @@ def test_sync_keeps_tokens_out_of_git_remotes():
     assert 'git clone --mirror "https://github.com/$full_name.git"' in script
     assert "https://$installation_token@github.com" not in script
     assert "GIT_CONFIG_VALUE_0" in script
+
+
+def test_single_repositories_are_read_without_a_token_into_the_public_tree():
+    environment = Environment()
+    environment.filters["bool"] = bool
+    script = environment.from_string((ROLE / "templates/git-mirror-sync.sh.j2").read_text()).render(**VALID)
+    after_owners = script.rpartition("unset GH_TOKEN GIT_CONFIG_COUNT")[2]
+    single = after_owners.partition("prune_tree public")[0]
+    assert 'mirror_repo public "example-owner/example.repo"' in single
+    assert '"example-owner/example.repo" >> "$workspace/public.expected"' in single
+    assert "mirror_repo all" not in single
 
 
 def test_only_the_all_tree_asks_for_a_login():
