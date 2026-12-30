@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.27.11...v0.28.0) (2026-12-30)
+
+
+### Features
+
+* **agent_sandbox:** run the image with a research job ([#212](https://github.com/jpe-ansible/ansible-collection-ci/issues/212)) ([46249d1](https://github.com/jpe-ansible/ansible-collection-ci/commit/46249d17cb3c71290059d9538cc23323c71cdfc1))
+
 ## [0.27.11](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.27.10...v0.27.11) (2026-12-30)
 
 
