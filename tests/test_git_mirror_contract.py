@@ -102,6 +102,7 @@ def _sync(tmp_path, repositories):
         | {f"GIT_MIRROR_{key}": str(tmp_path / value) for key, value in names.items()},
         capture_output=True,
         text=True,
+        check=False,
     )
     public = tmp_path / "root/public"
     return run, sorted(str(path.relative_to(public)) for path in public.glob("*/*"))
@@ -110,9 +111,9 @@ def _sync(tmp_path, repositories):
 def test_two_syncs_keep_listed_copies_and_remove_only_the_unlisted_one(tmp_path):
     for name in ("gone/kept.git", "off/list.git"):
         (tmp_path / "root/public" / name).mkdir(parents=True)
-    for _ in range(2):
+    for sync in ("first", "second"):
         run, copies = _sync(tmp_path, ["gone/kept", "owner/listed"])
-        assert run.returncode == 0, run.stderr
+        assert run.returncode == 0, (sync, run.stderr)
         assert "Not updated from GitHub: gone/kept" in run.stderr
         assert copies == ["gone/kept.git", "owner/listed.git"]
 
