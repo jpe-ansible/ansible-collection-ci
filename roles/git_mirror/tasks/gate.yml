@@ -5,17 +5,26 @@
       - git_mirror_gate_repositories | reject('match', '^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$') | list | length == 0
       - git_mirror_gate_authorized_keys | length > 0
       - git_mirror_gate_sources | length > 0
+      - git_mirror_bao_addr | length > 0
+      - git_mirror_bao_version | length > 0
       - git_mirror_gate_bao_role_id | length > 0
       - git_mirror_gate_bao_secret_id | length > 0
       - git_mirror_gate_rules_path | length > 0
       - git_mirror_gate_token_path | length > 0
-    fail_msg: The gate needs owner/name repositories, keys, addresses, an AppRole pair and the rules' and tokens' paths.
+    fail_msg: >-
+      The gate needs owner/name repositories, keys, addresses, OpenBao's address and release,
+      an AppRole pair and the rules' and tokens' paths.
     quiet: true
   no_log: true
 
 - name: Install the gate's packages
   ansible.builtin.apt:
-    name: [jq, sudo]
+    name: [gh, sudo]
+    state: present
+
+- name: Install the OpenBao CLI
+  ansible.builtin.apt:
+    deb: "{{ git_mirror_bao_deb_url }}"
     state: present
 
 - name: Read the installed gitleaks version
