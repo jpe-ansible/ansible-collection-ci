@@ -160,14 +160,6 @@
         group: root
         mode: "0755"
 
-    - name: Create the CI resolver configuration directory
-      ansible.builtin.file:
-        path: "{{ agent_sandbox_ci_resolver_env_file | dirname }}"
-        state: directory
-        owner: root
-        group: root
-        mode: "0755"
-
     - name: Install the CI resolver environment file
       ansible.builtin.template:
         src: ci-resolver.env.j2
