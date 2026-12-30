@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.27.10](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.27.9...v0.27.10) (2026-12-30)
+
+
+### Bug Fixes
+
+* **agent_sandbox:** run the image that shows the progress of a job ([#206](https://github.com/jpe-ansible/ansible-collection-ci/issues/206)) ([4827247](https://github.com/jpe-ansible/ansible-collection-ci/commit/482724780a9596896481b95ba7ae281d9d55bbf3))
+* **github_runner:** render the search token for the end-to-end tests ([#205](https://github.com/jpe-ansible/ansible-collection-ci/issues/205)) ([4c9c218](https://github.com/jpe-ansible/ansible-collection-ci/commit/4c9c21823d1dfde36e604ede56018aee4accba23))
+
 ## [0.27.9](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.27.8...v0.27.9) (2026-12-29)
 
 
