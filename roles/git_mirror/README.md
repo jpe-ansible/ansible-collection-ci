@@ -32,6 +32,7 @@ repositories only for the configured accounts.
 | git_mirror_bao_version | Empty | Required OpenBao release for the client package. |
 | git_mirror_bao_role_id, git_mirror_bao_secret_id | Empty | Required AppRole pair of the sync agent. |
 | git_mirror_installations | [] | Required list of `owner`, `token_path` and `private_for_all`. |
+| git_mirror_public_repositories | [] | Single public repositories of other owners, as owner/name, read without a token into /public only. |
 | git_mirror_probe_repository | Empty | Public repository, as owner/name, to fetch from both trees after the sync. |
 | git_mirror_all_username | mirror | Basic-auth username for /all. |
 | git_mirror_all_password | Empty | Required password for /all. |

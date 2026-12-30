@@ -117,5 +117,10 @@ done < "$workspace/repos.tsv"
 unset GH_TOKEN GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
 {% endfor %}
 
+{% for repository in git_mirror_public_repositories %}
+printf '%s\n' "{{ repository }}" >> "$workspace/public.expected"
+mirror_repo public "{{ repository }}"
+{% endfor %}
+
 prune_tree public
 prune_tree all
