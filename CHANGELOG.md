@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.31.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.30.1...v0.31.0) (2026-12-31)
+
+
+### Features
+
+* **git_mirror:** keep git on the newest packaged version ([#224](https://github.com/jpe-ansible/ansible-collection-ci/issues/224)) ([a5b951b](https://github.com/jpe-ansible/ansible-collection-ci/commit/a5b951b5d77368d2c3bdf6287a49492941eee332))
+
+
+### Bug Fixes
+
+* **git_mirror:** remove the retired agent ([#225](https://github.com/jpe-ansible/ansible-collection-ci/issues/225)) ([c80c14f](https://github.com/jpe-ansible/ansible-collection-ci/commit/c80c14f6281a0bd52ee51b548eb504eeea5d9ead))
+
 ## [0.30.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.30.0...v0.30.1) (2026-12-31)
 
 
