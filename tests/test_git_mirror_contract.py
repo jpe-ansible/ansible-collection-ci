@@ -131,7 +131,7 @@ def test_apache_serves_a_clone_of_a_copy_that_another_user_owns(tmp_path):
         """Hands each request to git http-backend, as Apache does."""
 
         def _answer(self):
-            path, _, query = self.path.partition("?")
+            path, query = f"{self.path}?".split("?")[:2]
             answer = subprocess.run(
                 ["git", "http-backend"],
                 input=self.rfile.read(int(self.headers.get("Content-Length") or 0)),
@@ -151,7 +151,7 @@ def test_apache_serves_a_clone_of_a_copy_that_another_user_owns(tmp_path):
                 capture_output=True,
                 check=False,
             ).stdout
-            head, _, body = answer.partition(b"\r\n\r\n")
+            head, body = answer.split(b"\r\n\r\n", 1)
             headers = dict(line.split(": ", 1) for line in head.decode().splitlines())
             self.send_response(int(headers.pop("Status", "200").split()[0]))
             for name, content in headers.items():
