@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.30.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.30.0...v0.30.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **git_mirror:** keep each owner's list of repositories for six hours ([8938477](https://github.com/jpe-ansible/ansible-collection-ci/commit/89384770fa643d1c52e527daacd60944b0ee6a4e))
+* **git_mirror:** keep the list of repositories for six hours ([#221](https://github.com/jpe-ansible/ansible-collection-ci/issues/221)) ([8938477](https://github.com/jpe-ansible/ansible-collection-ci/commit/89384770fa643d1c52e527daacd60944b0ee6a4e))
+
 ## [0.30.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.29.0...v0.30.0) (2026-12-31)
 
 
