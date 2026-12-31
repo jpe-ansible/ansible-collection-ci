@@ -11,6 +11,31 @@
       Each single public repository is given as owner/name.
     quiet: true
 
+- name: Add the Debian backports suite
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/debian-backports.sources
+    content: |
+      Types: deb
+      URIs: http://deb.debian.org/debian
+      Suites: {{ ansible_facts['distribution_release'] }}-backports
+      Components: main
+      Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+    owner: root
+    group: root
+    mode: "0644"
+
+# Backports has priority 100, so only the packages named here follow it, also in every later upgrade of the guest.
+- name: Take Git from the suite with the newest version
+  ansible.builtin.copy:
+    dest: /etc/apt/preferences.d/git-backports.pref
+    content: |
+      Package: git git-man
+      Pin: release n={{ ansible_facts['distribution_release'] }}-backports
+      Pin-Priority: 500
+    owner: root
+    group: root
+    mode: "0644"
+
 # Under --check a first install only previews, so the service steps below skip.
 - name: Install Git mirror packages
   ansible.builtin.apt:
@@ -22,6 +47,12 @@
     state: present
     update_cache: true
   register: git_mirror_packages_install
+
+- name: Keep Git on the newest packaged version
+  ansible.builtin.apt:
+    name: git
+    state: latest
+    only_upgrade: true
 
 - name: Create git-mirror group
   ansible.builtin.group:
@@ -154,6 +185,9 @@
     - git-mirror-sync.service
     - git-mirror-sync.timer
   notify: Reload git-mirror systemd units
+
+- name: Remove the retired agent
+  ansible.builtin.include_tasks: retired_agent.yml
 
 - name: Allow the reverse proxy to reach the mirror
   community.general.ufw:
