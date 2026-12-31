@@ -59,23 +59,37 @@ mirror_repo() {
 mirror_repo "{{ repository }}" || printf 'Not updated from GitHub: %s\n' "{{ repository }}" >&2
 {% endfor %}
 
+# Everybody behind one address shares GitHub's hourly limit, so a list is kept for six hours. After a failed sync each
+# list is asked for again, because a listed repository can be gone or private by then.
+keep_minutes=360
+if grep -qx 'git_mirror_sync_success 0' "$metrics_file" 2>/dev/null; then
+  keep_minutes=0
+fi
+
 {% for owner in git_mirror_owners %}
-# A page of 100 can be cut off, and a cut or empty list must not remove copies.
-if curl -fsS --max-time 30 "https://api.github.com/users/{{ owner }}/repos?type=owner&per_page=100" | jq -er '
-  if length == 0 or length == 100 then error("no complete list") else .[] end
-  | select(.private == false).name
-  | if test("^[A-Za-z0-9_.-]+$") then . else error("invalid name") end' > "$workspace/names"; then
+list="$root/.{{ owner }}.names"
+if [[ -z "$(find "$list" -mmin "-$keep_minutes" 2>/dev/null)" ]]; then
+  # A page of 100 can be cut off, and a cut or empty list must not remove copies.
+  if curl -fsS --max-time 30 "https://api.github.com/users/{{ owner }}/repos?type=owner&per_page=100" | jq -er '
+    if length == 0 or length == 100 then error("no complete list") else .[] end
+    | select(.private == false).name
+    | if test("^[A-Za-z0-9_.-]+$") then . else error("invalid name") end' > "$workspace/names"; then
+    mv -f "$workspace/names" "$list"
+  else
+    printf 'GitHub gave no list of public repositories for %s\n' "{{ owner }}" >&2
+  fi
+fi
+if [[ -n "$(find "$list" -mmin -1440 2>/dev/null)" ]]; then
   for copy in "$public/{{ owner }}"/*.git; do
-    grep -qxF -- "$(basename "$copy" .git)" "$workspace/names" || rm -rf -- "$copy"
+    grep -qxF -- "$(basename "$copy" .git)" "$list" || rm -rf -- "$copy"
   done
   while IFS= read -r name; do
     mirror_repo "{{ owner }}/$name" || {
       printf 'Not updated from GitHub: %s\n' "{{ owner }}/$name" >&2
       failed=1
     }
-  done < "$workspace/names"
+  done < "$list"
 else
-  printf 'GitHub gave no list of public repositories for %s\n' "{{ owner }}" >&2
   failed=1
 fi
 {% endfor %}

@@ -66,7 +66,7 @@ def _sync(tmp_path, names, repositories=("outside/gone",)):
     )
     (tmp_path / "answer").write_text(json.dumps([{"name": k, "private": v} for k, v in (names or {}).items()]))
     tools = {
-        "git": 'case "$*" in *outside/gone*) exit 1 ;; clone*) for last; do :; done; mkdir -p "$last" ;; esac',
+        "git": 'case "$*" in */gone*) exit 1 ;; clone*) for last; do :; done; mkdir -p "$last" ;; esac',
         "curl": f'cat "{tmp_path}/answer"' if names is not None else "exit 22",
     }
     for name, body in tools.items():
@@ -92,6 +92,13 @@ def _copy(tmp_path, name, hours):
     os.utime(marker, (time.time() - hours * 3600,) * 2)
 
 
+def _keep_list(tmp_path, names, hours):
+    kept = tmp_path / "root/.owner.names"
+    kept.parent.mkdir(exist_ok=True)
+    kept.write_text("".join(f"{name}\n" for name in names))
+    os.utime(kept, (time.time() - hours * 3600,) * 2)
+
+
 def test_only_what_github_calls_public_is_copied_and_the_rest_leaves_at_once(tmp_path):
     _copy(tmp_path, "outside/gone", hours=1)
     run, copies = _sync(tmp_path, {"docs": False, ".turns-private": False, "secret": True})
@@ -99,6 +106,7 @@ def test_only_what_github_calls_public_is_copied_and_the_rest_leaves_at_once(tmp
     assert copies == ["outside/gone.git", "owner/.turns-private.git", "owner/docs.git"]
     assert "Not updated from GitHub: outside/gone" in run.stderr
 
+    _keep_list(tmp_path, ["docs", ".turns-private"], hours=7)
     run, copies = _sync(tmp_path, {"docs": False, ".turns-private": True, "secret": True})
     assert run.returncode == 0, run.stderr
     assert copies == ["outside/gone.git", "owner/docs.git"]
@@ -111,6 +119,24 @@ def test_without_a_complete_answer_nothing_new_comes_and_copies_stay_one_day(tmp
     run, copies = _sync(tmp_path, names)
     assert run.returncode == 1
     assert copies == ["owner/recent.git"]
+
+
+@pytest.mark.parametrize(("hours", "asked", "code"), [(5, False, 0), (23, True, 0), (25, True, 1)])
+def test_a_refused_question_does_no_harm_while_the_kept_list_is_younger_than_a_day(tmp_path, hours, asked, code):
+    _copy(tmp_path, "owner/docs", hours=1)
+    _keep_list(tmp_path, ["docs"], hours)
+    run, copies = _sync(tmp_path, None)
+    assert (run.returncode, "gave no list" in run.stderr) == (code, asked)
+    assert copies == ["owner/docs.git"]
+
+
+def test_a_failed_fetch_makes_the_next_sync_ask_again(tmp_path):
+    _copy(tmp_path, "owner/gone", hours=1)
+    _keep_list(tmp_path, ["docs", "gone"], hours=1)
+    run, copies = _sync(tmp_path, {"docs": False})
+    assert (run.returncode, copies) == (1, ["owner/docs.git", "owner/gone.git"])
+    run, copies = _sync(tmp_path, {"docs": False})
+    assert (run.returncode, copies) == (0, ["owner/docs.git"])
 
 
 def test_apache_serves_a_clone_of_a_copy_that_another_user_owns(tmp_path):
