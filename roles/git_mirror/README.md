@@ -18,7 +18,7 @@ public repositories.
 
 ## Requirements
 
-- Debian-based host with systemd.
+- Debian host with systemd. Git comes from the backports suite of its release, and each run installs the newest version.
 - A reverse-proxy route that publishes the listener inside the network.
 
 ## Variables
