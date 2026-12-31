@@ -186,6 +186,9 @@
     - git-mirror-sync.timer
   notify: Reload git-mirror systemd units
 
+- name: Remove the retired agent
+  ansible.builtin.include_tasks: retired_agent.yml
+
 - name: Allow the reverse proxy to reach the mirror
   community.general.ufw:
     rule: allow

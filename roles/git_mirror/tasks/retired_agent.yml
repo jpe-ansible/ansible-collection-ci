@@ -1,0 +1,24 @@
+---
+# The sync needs no login, so a machine set up with an agent for one loses the agent, its unit and its files.
+- name: Look for the retired agent
+  ansible.builtin.stat:
+    path: /etc/systemd/system/openbao-git-mirror-agent.service
+  register: git_mirror_retired_agent
+
+- name: Stop and disable the retired agent
+  ansible.builtin.systemd:
+    name: openbao-git-mirror-agent.service
+    state: stopped
+    enabled: false
+  when:
+    - git_mirror_manage_services | bool
+    - git_mirror_retired_agent.stat.exists
+
+- name: Remove the retired agent's unit and files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/systemd/system/openbao-git-mirror-agent.service
+    - /etc/git-mirror
+  notify: Reload git-mirror systemd units
