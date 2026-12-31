@@ -6,13 +6,15 @@ A systemd timer refreshes the bare repositories every five minutes.
 ## Only public repositories
 
 - The sync holds no GitHub credential. GitHub hands out public repositories only without one.
-- Each sync asks GitHub for the public repositories of each owner. A repository that is not in the answer leaves the
-  mirror at once: one that turned private, was renamed or is gone.
-- Without a complete answer the sync copies nothing new for that owner and fails.
+- The sync asks GitHub for the public repositories of each owner and keeps the answer for six hours. A repository that is
+  not in the answer leaves the mirror at once: one that turned private, was renamed or is gone.
+- A fetch that fails makes the sync fail, and the next sync asks for every list again.
+- Without a complete answer the sync goes on with the kept list. When that is older than one day, it copies nothing new
+  for that owner and fails.
 - A copy that GitHub has not confirmed as public for one day is removed.
 
-GitHub allows 60 such questions an hour for one address. A sync asks one per owner. An owner has at most 99 public
-repositories.
+GitHub allows 60 such questions an hour for one address, shared by every machine behind it. An owner has at most 99
+public repositories.
 
 ## Requirements
 
