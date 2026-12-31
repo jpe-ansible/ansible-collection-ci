@@ -1,10 +1,12 @@
 """Guard the read-only Git mirror's input, access and refresh contracts."""
 
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
+import threading
 import time
 
 from jinja2 import Environment
@@ -109,6 +111,68 @@ def test_without_a_complete_answer_nothing_new_comes_and_copies_stay_one_day(tmp
     run, copies = _sync(tmp_path, names)
     assert run.returncode == 1
     assert copies == ["owner/recent.git"]
+
+
+def test_apache_serves_a_clone_of_a_copy_that_another_user_owns(tmp_path):
+    """Clone over HTTP through Git's own backend, which checks the owner twice."""
+    value = _task("Let Apache serve the copies that the sync's user owns")["community.general.git_config"]["value"]
+    system = tmp_path / "gitconfig"
+    system.write_text(f'[safe]\n\tdirectory = "{value.replace("{{ git_mirror_root }}", str(tmp_path))}"\n')
+    source = tmp_path / "public/owner/docs.git"
+    author = ["-c", "user.name=a", "-c", "user.email=a@example.test"]
+    subprocess.run(["git", "init", "-q", "--bare", source], check=True)
+    tree = subprocess.run(["git", "-C", source, "mktree"], input=b"", capture_output=True, check=True).stdout.strip()
+    commit = subprocess.run(
+        ["git", *author, "-C", source, "commit-tree", tree, "-m", "first"], capture_output=True, check=True
+    ).stdout.strip()
+    subprocess.run(["git", "-C", source, "update-ref", "HEAD", commit], check=True)
+
+    class Backend(BaseHTTPRequestHandler):
+        """Hands each request to git http-backend, as Apache does."""
+
+        def _answer(self):
+            path, _, query = self.path.partition("?")
+            answer = subprocess.run(
+                ["git", "http-backend"],
+                input=self.rfile.read(int(self.headers.get("Content-Length") or 0)),
+                env={
+                    "PATH": os.environ["PATH"],
+                    "GIT_CONFIG_SYSTEM": str(system),
+                    "GIT_CONFIG_GLOBAL": os.devnull,
+                    "GIT_TEST_ASSUME_DIFFERENT_OWNER": "1",
+                    "GIT_HTTP_EXPORT_ALL": "1",
+                    "GIT_PROJECT_ROOT": str(tmp_path / "public"),
+                    "PATH_INFO": path,
+                    "QUERY_STRING": query,
+                    "REQUEST_METHOD": self.command,
+                    "CONTENT_TYPE": self.headers.get("Content-Type") or "",
+                    "HTTP_CONTENT_ENCODING": self.headers.get("Content-Encoding") or "",
+                },
+                capture_output=True,
+                check=False,
+            ).stdout
+            head, _, body = answer.partition(b"\r\n\r\n")
+            headers = dict(line.split(": ", 1) for line in head.decode().splitlines())
+            self.send_response(int(headers.pop("Status", "200").split()[0]))
+            for name, content in headers.items():
+                self.send_header(name, content)
+            self.end_headers()
+            self.wfile.write(body)
+
+        do_GET = do_POST = _answer
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Backend) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        clone = subprocess.run(
+            ["git", "clone", "-q", "--bare", f"http://127.0.0.1:{server.server_port}/owner/docs.git", tmp_path / "clone"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        server.shutdown()
+    assert clone.returncode == 0, clone.stderr
+    head = subprocess.run(["git", "-C", tmp_path / "clone", "rev-parse", "HEAD"], capture_output=True, check=True)
+    assert head.stdout.strip() == commit
 
 
 def test_the_mirror_holds_no_credential_and_refuses_pushes():

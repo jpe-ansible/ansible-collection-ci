@@ -115,6 +115,13 @@
     scope: system
     value: "false"
 
+# Apache serves the copies as www-data, and Git refuses to read what another user owns.
+- name: Let Apache serve the copies that the sync's user owns
+  community.general.git_config:
+    name: safe.directory
+    scope: system
+    value: "{{ git_mirror_root }}/public/*"
+
 - name: Deploy the Git mirror sync wrapper
   ansible.builtin.template:
     src: git-mirror-sync.sh.j2
