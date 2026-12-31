@@ -51,7 +51,8 @@
 - name: Keep Git on the newest packaged version
   ansible.builtin.apt:
     name: git
-    state: latest # noqa: package-latest
+    state: latest
+    only_upgrade: true
 
 - name: Create git-mirror group
   ansible.builtin.group:
