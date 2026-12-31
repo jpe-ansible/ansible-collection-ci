@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 umask 0027
+export GIT_TERMINAL_PROMPT=0
 
 root="${GIT_MIRROR_ROOT:?GIT_MIRROR_ROOT must be set}"
 metrics_file="$GIT_MIRROR_METRICS_FILE"
@@ -34,93 +35,54 @@ finish() {
 }
 trap finish EXIT
 
-if [[ ! -r "$BAO_TOKEN_FILE" ]]; then
-  printf 'OpenBao Agent token sink is unavailable\n' >&2
-  exit 1
-fi
+public="$root/public"
+failed=0
+# A repository name can start with a dot.
+shopt -s dotglob nullglob
 
-mkdir -p "$root/public" "$root/all"
-: > "$workspace/public.expected"
-: > "$workspace/all.expected"
-
+# Without a login GitHub hands out public repositories only, so no private one can be copied.
 mirror_repo() {
-  local tree=$1
-  local full_name=$2
-  local destination="$root/$tree/$full_name.git"
-  mkdir -p "$(dirname "$destination")"
+  local destination="$public/$1.git"
   if [[ -d "$destination" ]]; then
-    if ! git -C "$destination" remote update --prune >/dev/null 2>&1; then
-      printf 'Git mirror update failed\n' >&2
-      return 1
-    fi
+    git -C "$destination" remote update --prune >/dev/null 2>&1 || return 1
   else
-    if ! git clone --mirror "https://github.com/$full_name.git" "$destination" >/dev/null 2>&1; then
+    mkdir -p "$(dirname "$destination")"
+    git clone --mirror "https://github.com/$1.git" "$destination" >/dev/null 2>&1 || {
       rm -rf -- "$destination"
-      printf 'Git mirror clone failed\n' >&2
       return 1
-    fi
+    }
   fi
+  touch "$destination/confirmed-public"
 }
-
-prune_tree() {
-  local tree=$1
-  local expected="$workspace/$tree.expected"
-  local existing="$workspace/$tree.existing"
-  find "$root/$tree" -mindepth 2 -maxdepth 2 -type d -name '*.git' -printf '%P\n' | sort > "$existing"
-  sort -u "$expected" -o "$expected"
-  comm -23 "$existing" "$expected" | while IFS= read -r stale; do
-    [[ -z "$stale" ]] || rm -rf -- "${root:?}/$tree/$stale"
-  done
-}
-
-{% for installation in git_mirror_installations %}
-owner="{{ installation.owner }}"
-token_path="{{ installation.token_path }}"
-private_for_all="{{ installation.private_for_all | bool | lower }}"
-openbao_token="$(< "$BAO_TOKEN_FILE")"
-installation_token="$(BAO_ADDR="$BAO_ADDR" BAO_TOKEN="$openbao_token" {{ git_mirror_bao_bin }} write -field=token "$token_path")"
-unset openbao_token
-export GH_TOKEN="$installation_token"
-git_auth="$(printf 'x-access-token:%s' "$installation_token" | base64 | tr -d '\n')"
-export GIT_CONFIG_COUNT=1
-export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
-export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $git_auth"
-unset installation_token git_auth
-
-if ! gh api --paginate --jq \
-  '.repositories[] | select((.owner.login | ascii_downcase) == ("{{ installation.owner | lower }}" | ascii_downcase)) | [.full_name, (.private | tostring)] | @tsv' \
-  /installation/repositories > "$workspace/repos.tsv"; then
-  printf 'GitHub repository listing failed for a configured installation\n' >&2
-  exit 1
-fi
-while IFS=$'\t' read -r full_name is_private; do
-  [[ "$full_name" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || {
-    printf 'GitHub returned an invalid repository name\n' >&2
-    exit 1
-  }
-  returned_owner="$(printf '%s' "$full_name" | cut -d/ -f1 | tr '[:upper:]' '[:lower:]')"
-  configured_owner="$(printf '%s' "$owner" | tr '[:upper:]' '[:lower:]')"
-  if [[ "$returned_owner" != "$configured_owner" ]]; then
-    printf 'GitHub returned a repository outside the configured owner\n' >&2
-    exit 1
-  fi
-  if [[ "$is_private" == true && "$private_for_all" != true ]]; then
-    continue
-  fi
-  printf '%s\n' "$full_name" >> "$workspace/all.expected"
-  mirror_repo all "$full_name"
-  if [[ "$is_private" == false ]]; then
-    printf '%s\n' "$full_name" >> "$workspace/public.expected"
-    mirror_repo public "$full_name"
-  fi
-done < "$workspace/repos.tsv"
-unset GH_TOKEN GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
-{% endfor %}
 
 {% for repository in git_mirror_public_repositories %}
-printf '%s\n' "{{ repository }}" >> "$workspace/public.expected"
-mirror_repo public "{{ repository }}"
+mirror_repo "{{ repository }}" || printf 'Not updated from GitHub: %s\n' "{{ repository }}" >&2
 {% endfor %}
 
-prune_tree public
-prune_tree all
+{% for owner in git_mirror_owners %}
+# A page of 100 can be cut off, and a cut or empty list must not remove copies.
+if curl -fsS --max-time 30 "https://api.github.com/users/{{ owner }}/repos?type=owner&per_page=100" | jq -er '
+  if length == 0 or length == 100 then error("no complete list") else .[] end
+  | select(.private == false).name
+  | if test("^[A-Za-z0-9_.-]+$") then . else error("invalid name") end' > "$workspace/names"; then
+  for copy in "$public/{{ owner }}"/*.git; do
+    grep -qxF -- "$(basename "$copy" .git)" "$workspace/names" || rm -rf -- "$copy"
+  done
+  while IFS= read -r name; do
+    mirror_repo "{{ owner }}/$name" || {
+      printf 'Not updated from GitHub: %s\n' "{{ owner }}/$name" >&2
+      failed=1
+    }
+  done < "$workspace/names"
+else
+  printf 'GitHub gave no list of public repositories for %s\n' "{{ owner }}" >&2
+  failed=1
+fi
+{% endfor %}
+
+# A copy that GitHub has not confirmed as public for one day is no longer served.
+for copy in "$public"/*/*.git; do
+  [[ -n "$(find "$copy/confirmed-public" -mmin -1440 2>/dev/null)" ]] || rm -rf -- "$copy"
+done
+
+exit "$failed"

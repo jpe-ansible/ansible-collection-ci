@@ -2,42 +2,26 @@
 - name: Validate mirror configuration
   ansible.builtin.assert:
     that:
-      - git_mirror_bao_role_id | length > 0
-      - git_mirror_bao_secret_id | length > 0
-      - git_mirror_all_password | length > 0
-      - git_mirror_bao_addr | length > 0
-      - git_mirror_bao_version | length > 0
-      - git_mirror_installations | length > 0
+      - git_mirror_owners | length > 0
+      - git_mirror_owners | reject('match', '^[A-Za-z0-9-]+$') | list | length == 0
       - git_mirror_proxy_sources | length > 0
-      - git_mirror_public_port | int != git_mirror_all_port | int
-      - git_mirror_installations | rejectattr('owner', 'match', '^[A-Za-z0-9-]+$') | list | length == 0
-      - git_mirror_installations | rejectattr('token_path', 'match', '^[A-Za-z0-9_/-]+$') | list | length == 0
-      - git_mirror_installations | rejectattr('private_for_all', 'defined') | list | length == 0
       - git_mirror_public_repositories | reject('match', '^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$') | list | length == 0
     fail_msg: >-
-      git_mirror requires its OpenBao address, client release and AppRole pair, the all-tree
-      password, the reverse proxy addresses, and at least one installation with an owner,
-      a token path and private_for_all. Each single public repository is given as owner/name.
+      git_mirror requires the reverse proxy addresses and at least one GitHub owner.
+      Each single public repository is given as owner/name.
     quiet: true
-  no_log: true
 
 # Under --check a first install only previews, so the service steps below skip.
 - name: Install Git mirror packages
   ansible.builtin.apt:
     name:
       - apache2
-      - apache2-utils
+      - curl
       - git
-      - gh
-      - python3-passlib
+      - jq
     state: present
     update_cache: true
   register: git_mirror_packages_install
-
-- name: Install the OpenBao CLI
-  ansible.builtin.apt:
-    deb: "{{ git_mirror_bao_deb_url }}"
-    state: present
 
 - name: Create git-mirror group
   ansible.builtin.group:
@@ -75,79 +59,15 @@
   ansible.builtin.file:
     path: "{{ item.path }}"
     state: directory
-    owner: "{{ item.owner | default(git_mirror_user) }}"
+    owner: "{{ git_mirror_user }}"
     group: "{{ item.group | default(git_mirror_group) }}"
     mode: "{{ item.mode }}"
   loop:
     - { path: "{{ git_mirror_root }}", group: "{{ git_mirror_http_group }}", mode: "2750" }
     - { path: "{{ git_mirror_root }}/public", group: "{{ git_mirror_http_group }}", mode: "2750" }
-    - { path: "{{ git_mirror_root }}/all", group: "{{ git_mirror_http_group }}", mode: "2750" }
-    - { path: "{{ git_mirror_config_dir }}", owner: root, group: root, mode: "0711" }
-    - { path: "{{ git_mirror_approle_dir }}", owner: root, group: "{{ git_mirror_group }}", mode: "0750" }
     - { path: "{{ git_mirror_metrics_dir }}", mode: "0755" }
   loop_control:
     label: "{{ item.path }}"
-
-- name: Deploy the OpenBao AppRole secret-zero
-  ansible.builtin.copy:
-    content: "{{ item.value }}"
-    dest: "{{ git_mirror_approle_dir }}/{{ item.name }}"
-    owner: root
-    group: "{{ git_mirror_group }}"
-    mode: "0640"
-  loop:
-    - { name: role_id, value: "{{ git_mirror_bao_role_id }}" }
-    - { name: secret_id, value: "{{ git_mirror_bao_secret_id }}" }
-  loop_control:
-    label: "{{ item.name }}"
-  no_log: true
-  notify: Restart git-mirror OpenBao Agent
-
-- name: Deploy the OpenBao Agent configuration
-  ansible.builtin.template:
-    src: openbao-agent.hcl.j2
-    dest: "{{ git_mirror_config_dir }}/openbao-agent.hcl"
-    owner: root
-    group: "{{ git_mirror_group }}"
-    mode: "0640"
-  notify: Restart git-mirror OpenBao Agent
-
-- name: Check for the Git mirror OpenBao Agent systemd unit
-  ansible.builtin.stat:
-    path: /etc/systemd/system/openbao-git-mirror-agent.service
-  register: git_mirror_agent_unit_file
-  when: ansible_check_mode
-
-- name: Deploy the OpenBao Agent systemd unit
-  ansible.builtin.template:
-    src: openbao-git-mirror-agent.service.j2
-    dest: /etc/systemd/system/openbao-git-mirror-agent.service
-    owner: root
-    group: root
-    mode: "0644"
-  notify:
-    - Reload git-mirror systemd units
-    - Restart git-mirror OpenBao Agent
-
-- name: Enable the OpenBao Agent
-  ansible.builtin.systemd:
-    name: openbao-git-mirror-agent
-    state: started
-    enabled: true
-    daemon_reload: true
-  when: not ansible_check_mode or git_mirror_agent_unit_file.stat.exists
-
-- name: Generate the protected tree htpasswd entry
-  community.general.htpasswd:
-    path: "{{ git_mirror_config_dir }}/all.htpasswd"
-    name: "{{ git_mirror_all_username }}"
-    password: "{{ git_mirror_all_password }}"
-    crypt_scheme: bcrypt
-    owner: root
-    group: www-data
-    mode: "0640"
-  no_log: true
-  notify: Restart git-mirror Apache
 
 - name: Deploy Apache listener ports
   ansible.builtin.template:
@@ -169,7 +89,7 @@
 
 - name: Enable CGI and environment modules
   ansible.builtin.command:
-    cmd: a2enmod cgid env auth_basic authn_file
+    cmd: a2enmod cgid env
   register: git_mirror_apache_modules
   changed_when: "'already enabled' not in git_mirror_apache_modules.stdout"
   notify: Restart git-mirror Apache
@@ -194,6 +114,13 @@
     name: http.receivepack
     scope: system
     value: "false"
+
+# Apache serves the copies as www-data, and Git refuses to read what another user owns.
+- name: Let Apache serve the copies that the sync's user owns
+  community.general.git_config:
+    name: safe.directory
+    scope: system
+    value: "{{ git_mirror_root }}/public/*"
 
 - name: Deploy the Git mirror sync wrapper
   ansible.builtin.template:
@@ -228,14 +155,14 @@
     - git-mirror-sync.timer
   notify: Reload git-mirror systemd units
 
-- name: Allow the reverse proxy to reach both mirror listeners
+- name: Allow the reverse proxy to reach the mirror
   community.general.ufw:
     rule: allow
-    port: "{{ item.0 }}"
+    port: "{{ git_mirror_public_port }}"
     proto: tcp
-    from_ip: "{{ item.1 }}"
+    from_ip: "{{ item }}"
     comment: Git mirror reverse proxy
-  loop: "{{ [git_mirror_public_port, git_mirror_all_port] | product(git_mirror_proxy_sources) | list }}"
+  loop: "{{ git_mirror_proxy_sources }}"
   when: git_mirror_firewall_enabled | bool
 
 # The first sync writes the file, so the link may come before it.
@@ -262,13 +189,7 @@
   ansible.builtin.meta: flush_handlers
   when: git_mirror_manage_services | bool
 
-- name: Wait for the OpenBao Agent token sink
-  ansible.builtin.wait_for:
-    path: "{{ git_mirror_bao_token_file }}"
-    timeout: 60
-  when: git_mirror_manage_services | bool
-
-# A first sync clones everything, which can outlast a run. The probes wait for the one repository they need.
+# A first sync clones everything, which can outlast a run. The probe waits for the one repository it needs.
 - name: Start the initial Git mirror sync
   ansible.builtin.systemd:
     name: git-mirror-sync.service
@@ -303,28 +224,6 @@
   retries: 30
   delay: 10
   changed_when: false
-  when:
-    - git_mirror_manage_services | bool
-    - git_mirror_probe_repository | length > 0
-
-- name: Probe the all tree with HTTP basic authentication
-  ansible.builtin.uri:
-    url: >-
-      {{ 'http://127.0.0.1:' ~ git_mirror_all_port
-         ~ git_mirror_all_path
-         ~ '/' ~ git_mirror_probe_repository ~ '.git/info/refs?service=git-upload-pack' }}
-    method: GET
-    url_username: "{{ git_mirror_all_username }}"
-    url_password: "{{ git_mirror_all_password }}"
-    force_basic_auth: true
-    status_code: 200
-    return_content: false
-  register: git_mirror_all_probe
-  until: git_mirror_all_probe is succeeded
-  retries: 30
-  delay: 10
-  changed_when: false
-  no_log: true
   when:
     - git_mirror_manage_services | bool
     - git_mirror_probe_repository | length > 0
