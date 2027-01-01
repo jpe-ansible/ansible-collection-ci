@@ -369,7 +369,14 @@
 - name: Pull every agent sandbox compose image before compose recreates the containers
   ansible.builtin.command:
     argv: [docker, pull, --quiet, "{{ item }}"]
-  loop: "{{ agent_sandbox_compose_images }}"
+  # The dispatcher's job image is no compose image while ZCode Web is off;
+  # pulling it here keeps the pull out of a job's start.
+  loop: >-
+    {{ agent_sandbox_compose_images
+       + ([agent_sandbox_dispatch_image]
+          if agent_sandbox_dispatch_access_enabled | bool
+             and agent_sandbox_dispatch_image not in agent_sandbox_compose_images
+          else []) }}
   register: _agent_sandbox_compose_image_pulls
   changed_when: false
   # A tag move can take longer than the controller's 240-second task_timeout;

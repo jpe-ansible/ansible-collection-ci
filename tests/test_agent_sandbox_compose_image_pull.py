@@ -96,8 +96,25 @@ class ComposeImagePrePull(unittest.TestCase):
 
         self.assertEqual(pulls, [PULL_TASK])
 
-    def test_the_pull_task_loops_over_the_derived_compose_images(self):
-        self.assertEqual(task_by_name(PULL_TASK)["loop"], "{{ agent_sandbox_compose_images }}")
+    def test_the_pull_task_loops_over_compose_and_dispatch_images(self):
+        cases = (
+            (["proxy", "job"], False, ["proxy", "job"]),
+            (["proxy"], False, ["proxy"]),
+            (["proxy"], True, ["proxy", "job"]),
+            (["proxy", "job"], True, ["proxy", "job"]),
+        )
+        for compose, dispatch_enabled, expected in cases:
+            templar = Templar(loader=DataLoader())
+            templar.available_variables = {
+                "agent_sandbox_compose_images": compose,
+                "agent_sandbox_dispatch_image": "job",
+                "agent_sandbox_dispatch_access_enabled": dispatch_enabled,
+            }
+            with self.subTest(compose=compose, dispatch_enabled=dispatch_enabled):
+                self.assertEqual(
+                    list(templar.template(trust_as_template(task_by_name(PULL_TASK)["loop"]))),
+                    expected,
+                )
 
     def test_the_pull_bound_comes_from_the_new_input(self):
         task = task_by_name(PULL_TASK)
