@@ -112,6 +112,10 @@
     return_content: true
     status_code: 200
   register: _openhands_vikunja_task_sources
+  # The launcher starts the automation service after the agent server is healthy; until it is up this returns 502.
+  retries: 30
+  delay: 10
+  until: _openhands_vikunja_task_sources.status == 200
   check_mode: false
   changed_when: false
   no_log: true
