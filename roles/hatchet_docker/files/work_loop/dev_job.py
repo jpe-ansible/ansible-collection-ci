@@ -9,11 +9,10 @@ from hatchet_sdk import Context
 
 from github_audit import PR_URL, pull_diff, pull_state
 from router_io import emit
-from start_rules import excluded_kind, is_simple
-from task_item import change, label_titles, notes, read_tasks, text_sum
+from start_rules import REPO_LINE, excluded_kind, is_simple
+from task_item import change, label_titles, notes, plain, read_tasks, text_sum
 
 PROFILES = Path(__file__).resolve().parent / "profiles"
-REPO_LINE = re.compile(r"repo:\s*([\w.-]+/[\w.-]+)")
 PROFILE_LINE = re.compile(r"profile:\s*([a-z0-9-]+)")
 PLAN_MARK = "dev-job plan:"
 EARLIER_MARK = "Earlier comments, newest first:"
@@ -96,7 +95,7 @@ class DevJobs:
     def plan(self, job: dict, ctx: Context, run: str) -> str:
         """Plan session: the model's plan goes into a comment, and the task queues for dispatch to OpenHands."""
         description = job.get("description") or ""
-        named = REPO_LINE.search(description)
+        named = REPO_LINE.search(plain(description))
         if named and named.group(1) not in self.repos:
             return self.block(job, "the repository on its repo line is not on the allowlist")
         profile = PROFILE_LINE.search(description)
@@ -118,11 +117,13 @@ class DevJobs:
         # The plan is on the task before the label lets a dispatch start.
         change(job["id"], comment=f"<pre>{escape(text, quote=False)}</pre>")
         change(job["id"], add=["dev-job:planned", "openhands:ready"])
-        kind = answer["excluded"] if answer["excluded"] != "none" else excluded_kind(f"{job.get('title')}\n{description}\n{plan}")
-        if kind:
-            emit(ctx, {"event": "refused", "run": run, "task": job["id"], "kind": kind})
+        kind, words = answer["excluded"], excluded_kind(f"{job.get('title')}\n{description}\n{plan}")
+        if kind != "none":
+            emit(ctx, {"event": "refused", "run": run, "task": job["id"], "kind": kind, "by": "planner"})
             change(job["id"], add=["operator:step"], comment=f"dev-job: not started, a change of the kind {kind} waits for the operator")
-        elif is_simple(job):
+        elif words:
+            emit(ctx, {"event": "refused", "run": run, "task": job["id"], "kind": words, "by": "words"})
+        elif is_simple(job, repo):
             change(job["id"], add=["approved"], comment=f"work-loop ok: simple by the loop text={text_sum(job)}")
         return "planned"
 
