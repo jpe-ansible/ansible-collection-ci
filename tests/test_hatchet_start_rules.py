@@ -15,6 +15,7 @@ def new(description):
 @pytest.mark.parametrize("description", [
     SIMPLE, "repo: o/r\n<h3>Done-check</h3><ul><li>the unit test passes</li></ul><h3>Live-check</h3><p>the page shows it</p>",
     SIMPLE.replace("repo: o/r", "repo:&nbsp;<code>o/r</code>"),
+    SIMPLE + "<p>This text is wip, the data follows.</p>",
 ])
 def test_a_simple_task_is_approved_by_the_loop_and_dispatched(loop, description):
     vikunja = LoopVikunja({**new(description), "labels": ("dev-job", "size:2")})

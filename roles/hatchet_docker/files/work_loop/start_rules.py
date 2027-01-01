@@ -8,7 +8,7 @@ REPO_LINE = re.compile(r"repo:\s*([\w.-]+/[\w.-]+)")
 # Words of the changes that only the operator may start. A word can also stand in a harmless sentence, so a hit stops the
 # start without a person and nothing more; the planner, which reads the sentence, sends a task to the operator.
 EXCLUDED = {
-    "delete": r"\b(?:delet|destroy|drop|eras|prun|purg|remov|truncat|wip)\w*\W+(?:[\w-]+\W+){0,4}?"
+    "delete": r"\b(?:delet|destroy|drop|eras|prun|purg|remov|truncat|wip[ei])\w*\W+(?:[\w-]+\W+){0,4}?"
     r"(?:backup|bucket|container|data|database|dataset|disk|guest|histor|index|log|lxc|partition|pool|record|snapshot|table|vm|volume|zvol)"
     r"(?:s|es|y|ies)?\b|\bretention\b",
     "firewall": r"\b(?:firewall\w*|iptables|nftables|port[- ]forward\w*|security[- ]groups?)\b",
