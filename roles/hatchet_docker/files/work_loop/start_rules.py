@@ -18,6 +18,22 @@ EXCLUDED = {
     r"|\b(?:extend|loosen|relax|widen)\w*\W+(?:[\w-]+\W+){0,4}?polic(?:y|ies)\b",
     "major": r"\bmajor[- ](?:release|update|upgrade|version)s?\b|\bbreaking change",
 }
+# The same kinds as they look in code. Here an underscore separates words, as a space does.
+IN_CODE = {
+    "delete": r"\bstate\W+absent\b|\brm\s+-\w*[rf]|\bdelete\s+from\b|\bforce destroy\b|\bprevent destroy\b|\b(?:max|keep)\W+(?:age|days)\b"
+    r"|^-\s*(?:module|removed|resource)\s*[\"{]",
+    "firewall": r"\b(?:allow|deny)\W+(?:cidr|from|ports?)\b|\b(?:egress|ingress)\W+rules?\b",
+    "access": r"\bcapabilities\b|\bprivileged\b|\bsudo\b|\bbecome user\b|\btoken polic(?:y|ies)\b|(?:^|/)polic(?:y|ies)/|\.hcl\b",
+    "major": r"\brelease-as\b",
+}
+# Files that check, limit or steer the loop's own work.
+GUARD_PATH = re.compile(
+    r"(?:^|/)(?:\.github/|files/work_loop/|tests/sanity/ignore|renovate[^/]*\.json|CODEOWNERS$|(?:AGENTS|CLAUDE)\.md$|conftest\.py$|pyproject\.toml$"
+    r"|pytest\.ini$|setup\.cfg$|tox\.ini$|\.(?:pre-commit|ansible-lint|yamllint|ruff|flake8|pylintrc|tflint|markdownlint|gitleaks|token-limits|shellcheckrc))"
+)
+TEST_PATH = re.compile(r"(?:^|/)(?:tests?|molecule)/|(?:^|/)test_[^/]*$")
+STATE_PATH = re.compile(r"\.tf(?:\.json)?$|(?:^|/)(?:inventory|host_vars|group_vars)/")
+VERSION = re.compile(r"(?<![\d.])(\d+)(?:\.\d+)+|\bv(\d+)\b|(?<=\w:)(\d+)\b|(?:(?:[<>]=?|~>?|\^)\s*|==)(\d+)\b|(?<=version: )[\"']?(\d+)\b")
 SIMPLE_SIZES = {"size:1", "size:2", "size:3"}
 NOT_SIMPLE = {"needs:split", "needs:info", "operator:step", "check:stale", "check:duplicate", "from:untrusted", "coding:no", "epic"}
 
@@ -25,6 +41,57 @@ NOT_SIMPLE = {"needs:split", "needs:info", "operator:step", "check:stale", "chec
 def excluded_kind(text: str) -> str:
     """Return the first kind of change whose words stand in the text, or nothing."""
     return next((kind for kind, words in EXCLUDED.items() if re.search(words, plain(text), re.IGNORECASE)), "")
+
+
+def changed_files(diff: str) -> list[tuple[list[str], list[str], bool]]:
+    """Return each file of a diff: its paths, its changed lines, and whether it is deleted."""
+    files, paths, lines, deleted, in_hunk = [], [], [], False, False
+    for line in [*diff.split("\n"), "diff --git "]:  # a line of content never starts with `diff`
+        if line.startswith("diff --git "):
+            files.append((paths, lines, deleted))
+            named = re.match(r"diff --git \"?a/(.+?)\"? \"?b/(.+?)\"?$", line)
+            paths, lines, deleted, in_hunk = list(named.groups()) if named else [], [], False, False
+        elif line.startswith("@@"):
+            in_hunk = True
+        elif not in_hunk and (found := re.match(r"(?:--- \"?a/|\+\+\+ \"?b/|rename (?:from|to) )(.+?)\"?$", line)):
+            paths.append(found[1])
+        elif not in_hunk and line.startswith(("deleted file", "+++ /dev/null")):
+            deleted = True
+        elif line[:1] in ("+", "-") and (in_hunk or not line.startswith("--- /dev/null")):
+            lines.append(line)
+    return files
+
+
+def moves_major(lines: list[str]) -> bool:
+    """Return whether two lines that differ only in their version differ in the major one, up or down."""
+    seen = {"+": {}, "-": {}}
+    for line in lines:
+        text = re.sub(r"\b[0-9a-f]{40,}\b", "", line[1:])
+        majors = [next(filter(None, found)) for found in VERSION.findall(text)]
+        seen[line[0]].setdefault(VERSION.sub("", text), set()).update(majors)
+    return any(majors != seen["-"].get(rest, majors) for rest, majors in seen["+"].items())
+
+
+def excluded_change(diff: str) -> str:
+    """Return the first kind of change in a diff that the loop may not merge, or nothing."""
+    for paths, lines, deleted in changed_files(diff):
+        if any(map(GUARD_PATH.search, paths)) or any(re.search(r"\bno(?:qa|sec)\b", line) for line in lines if line[0] == "+"):
+            return "guard"
+        test = any(map(TEST_PATH.search, paths))
+        if test and any(re.match(r"-.*(?:assert|def test_|expect)|\+.*(?:\bskip|xfail)", line) for line in lines):
+            return "guard"
+        if deleted and any(map(STATE_PATH.search, paths)):
+            return "delete"
+        if test or paths and all(re.search(r"\.md$|(?:^|/)changelogs/|(?:^|/)CHANGELOG", path) for path in paths):
+            continue  # tests and prose change nothing that runs
+        if moves_major(lines):
+            return "major"
+        code = [line for line in lines if not re.match(r"[+-]\s*(?:#|//)", line)]
+        text = "\n".join([*paths, *code]).replace("_", " ")
+        for kind, words in EXCLUDED.items():
+            if re.search(f"{words}|{IN_CODE[kind]}", text, re.IGNORECASE | re.MULTILINE):
+                return kind
+    return ""
 
 
 def has_check(lines: list[str], name: str) -> bool:
