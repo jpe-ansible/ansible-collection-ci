@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.31.2...v0.32.0) (2027-01-01)
+
+
+### Features
+
+* **hatchet_docker:** start simple tasks without a person ([#234](https://github.com/jpe-ansible/ansible-collection-ci/issues/234)) ([41b5ffc](https://github.com/jpe-ansible/ansible-collection-ci/commit/41b5ffcdd6ba510af613cf20f2bdec435dcea499))
+
 ## [0.31.2](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.31.1...v0.31.2) (2027-01-01)
 
 
