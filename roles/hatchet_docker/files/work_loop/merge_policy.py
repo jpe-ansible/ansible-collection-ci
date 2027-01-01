@@ -9,12 +9,12 @@ from unidiff import PatchSet, UnidiffParseError
 
 POLICY = tomllib.loads((Path(__file__).parent / "merge_policy.toml").read_text(encoding="utf-8"))
 VERSION = re.compile(r"\b[a-z]*\d+(?:\.\d+)+\b|\b[a-z]+\d+\b|(?<=\w:)\d+\b|==\s*\d+\b|\bversion\W+\d+\b", re.IGNORECASE)
-SWITCH = re.compile(r"\b(?:true|false|yes|no|on|off|enabled?|disabled?)\b", re.IGNORECASE)
+SETTING = re.compile(r"\b(?:true|false|yes|no|on|off|enabled?|disabled?|\d+)\b", re.IGNORECASE)
 
 
 def excluded_kind(text: str, kinds: tuple[str, ...] = tuple(POLICY["terms"])) -> str:
     """Return the first of the kinds that has a term in the text, or an empty string."""
-    words = " " + " ".join(re.findall(r"[a-z0-9]+", text.lower()))
+    words = " " + " ".join(re.findall(r"[a-z0-9]+", text.lower())) + " "
     return next((kind for kind in kinds if any(f" {term}" in words for term in POLICY["terms"][kind])), "")
 
 
@@ -53,11 +53,12 @@ def excluded_change(diff: str) -> str:
         if all("prose" in found for found in groups):
             continue
         versions = {sign: set(VERSION.findall("".join(line.value for line in changed if line.line_type == sign))) for sign in "+-"}
+        # Any replaced version waits: a text cannot show which versions are compatible.
         if versions["-"] - versions["+"]:
             return "major"
         code = [line for line in changed if not line.value.lstrip().startswith("#")]
-        switches = {sign: Counter(SWITCH.findall("".join(line.value for line in code if line.line_type == sign))) for sign in "+-"}
-        if switches["-"] - switches["+"]:
+        settings = {sign: Counter(SETTING.findall("".join(line.value for line in code if line.line_type == sign))) for sign in "+-"}
+        if settings["-"] - settings["+"]:
             return "guard"
         if kind := excluded_kind(text):
             return kind

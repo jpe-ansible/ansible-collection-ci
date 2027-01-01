@@ -17,23 +17,23 @@ tests = ["molecule/**", "roles/*/molecule/**", "tests/**"]
 prose = ["README.md", "changelogs/**", "docs/**", "roles/*/README.md", "roles/*/docs/**"]
 guard = ["roles/agent_sandbox/**", "roles/hatchet_docker/**", "tests/**/conftest.py", "tests/sanity/**"]
 
-# Beginnings of words, in lower case. Punctuation and underscores count as spaces.
+# Beginnings of words, in lower case; a space at the end makes it the whole word. Punctuation and underscores count as spaces.
 [terms]
 delete = [
-  "absent", "delet", "destroy", "drop", "eras", "keep days", "max age", "max days", "prun", "purg", "remov",
+  "absent", "delet", "destroy", "drop", "eras", "expir", "keep days", "max age", "max days", "prun", "purg", "remov",
   "retention", "rm", "truncat", "unlink", "wipe", "wiping",
 ]
 firewall = [
-  "allow from", "cidr", "deny from", "egress", "firewall", "ingress", "iptables", "nftables", "port", "rule allow",
+  "allow from", "cidr", "deny from", "egress", "firewall", "ingress", "iptables", "network mode", "nftables", "port", "rule allow",
   "security group", "ufw",
 ]
 access = [
   "access key", "acl", "api key", "approle", "become user", "capabilit", "cluster role", "clusterrole", "credential",
-  "grant", "mode 0", "passphrase", "passwd", "password", "permission", "polic", "private key", "privileged", "rbac",
-  "role binding", "rolebinding", "secret", "ssh key", "sudo", "token",
+  "grant", "mode 0", "pass ", "passphrase", "passwd", "password", "permission", "polic", "private key", "privileged", "rbac",
+  "role binding", "rolebinding", "run as", "secret", "ssh key", "sudo", "token",
 ]
 major = ["breaking", "major", "release as"]
 guard = [
   "async", "failed when false", "ignore errors", "limit", "mark skip", "noqa", "nosec", "pytest skip", "skipif",
-  "threshold", "timeout", "xfail",
+  "test false", "threshold", "timeout", "xfail",
 ]
