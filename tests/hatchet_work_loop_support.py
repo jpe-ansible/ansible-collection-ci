@@ -77,7 +77,8 @@ class LoopVikunja:
     LABELS = (
         "openhands", "openhands:ready", "dev-job", "dev-job:planned", "dev-job:validated", "dev-job:blocked", "review",
         "coding:no", "check:stale", "from:untrusted", "needs:info", "gpu:yes", "gpu:no",
-        "size:1", "size:2", "size:3", "size:5", "size:8", "size:13", "epic", "epic:photos", "check:duplicate", "approved", "dev-job:proposed", "needs:split", "operator:step",
+        "size:1", "size:2", "size:3", "size:5", "size:8", "size:13", "epic", "epic:photos", "check:duplicate", "approved", "dev-job:proposed",
+        "needs:split", "operator:step",
     )
 
     def __init__(self, *tasks):
