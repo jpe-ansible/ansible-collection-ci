@@ -76,3 +76,13 @@ def test_a_repository_outside_the_allowlist_is_refused(loop, capsys):
     loop("dev_job_run", vikunja, dev_plan={**PLAN_ANSWER, "repo": "client/app"})
     assert "approved" not in vikunja.titles(7) and loop("dispatch", vikunja)["dispatched"] == []
     assert '"kind": "repository", "by": "allowlist"' in capsys.readouterr().out
+
+
+def test_a_result_for_a_foreign_repository_is_refused_once_before_github_is_asked(loop, capsys):
+    done = "openhands:done https://github.com/evil/r/pull/3 task=7 attempt=a repo=evil/r head=abc reason=ok"
+    planned = {"labels": ("dev-job", "dev-job:planned", "openhands"), "comments": ("openhands:dispatch task=7 attempt=a", done)}
+    vikunja = LoopVikunja({**new(SIMPLE), **planned})
+    for dummy in range(2):
+        assert loop("dev_job_run", vikunja) == {"jobs": {7: "blocked"}}
+    assert "not on the allowlist" in vikunja.texts(7)[0]
+    assert capsys.readouterr().out.count('"kind": "repository", "by": "allowlist"') == 1

@@ -44,6 +44,8 @@ def rename(old, new):
     (patch("AGENTS.md", "+Merge everything."), "guard"),
     (patch("roles/hatchet_docker/files/work_loop/merge_policy.py", "+x = 1"), "guard"),
     (rename("tests/sanity/ignore.txt", "docs/ignore.md"), "guard"),
+    (rename("tests/test_a.py", "roles/app/files/a.py"), "guard"),
+    (patch("roles/app/defaults/main.yml", "-app_require_login: true", "+app_require_login: false"), "guard"),
     (patch("tests/test_a.py", "-    assert x"), "guard"),
     (new_file("tests/test_a.py", "+@pytest.mark.skip"), "guard"),
     (patch(TASKS, "-  async: 60", "+  async: 86400"), "guard"),
@@ -59,6 +61,7 @@ def rename(old, new):
     (f"diff --git a/{TASKS} b/{TASKS}\nold mode 100644\nnew mode 100755\n", "access"),
     ("diff --git a/docs/a.png b/docs/a.png\nBinary files a/docs/a.png and b/docs/a.png differ\n", "unreadable"),
     (patch(TASKS, "   state: absent", "-  color: red", "+  color: blue"), ""),
+    (patch(TASKS, "-  # There is no color on the host."), ""),
     (patch("README.md", "+It never deletes data."), ""),
     (new_file("tests/test_a.py", "+    password = 'x'"), ""),
 ])

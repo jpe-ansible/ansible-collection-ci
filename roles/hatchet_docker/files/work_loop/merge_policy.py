@@ -2,12 +2,14 @@
 
 import re
 import tomllib
+from collections import Counter
 from pathlib import Path, PurePosixPath
 
 from unidiff import PatchSet, UnidiffParseError
 
 POLICY = tomllib.loads((Path(__file__).parent / "merge_policy.toml").read_text(encoding="utf-8"))
 VERSION = re.compile(r"\b[a-z]*\d+(?:\.\d+)+\b|\b[a-z]+\d+\b|(?<=\w:)\d+\b|==\s*\d+\b|\bversion\W+\d+\b", re.IGNORECASE)
+SWITCH = re.compile(r"\b(?:true|false|yes|no|on|off|enabled?|disabled?)\b", re.IGNORECASE)
 
 
 def excluded_kind(text: str, kinds: tuple[str, ...] = tuple(POLICY["terms"])) -> str:
@@ -44,7 +46,7 @@ def excluded_change(diff: str) -> str:
             return "delete"
         changed = [line for hunk in file for line in hunk if not line.is_context]
         text = "\n".join([*paths, *(line.value for line in changed)])
-        if all("tests" in found for found in groups):
+        if any("tests" in found for found in groups):
             if file.is_rename or file.removed or excluded_kind(text, ("guard",)):
                 return "guard"
             continue
@@ -53,6 +55,10 @@ def excluded_change(diff: str) -> str:
         versions = {sign: set(VERSION.findall("".join(line.value for line in changed if line.line_type == sign))) for sign in "+-"}
         if versions["-"] - versions["+"]:
             return "major"
+        code = [line for line in changed if not line.value.lstrip().startswith("#")]
+        switches = {sign: Counter(SWITCH.findall("".join(line.value for line in code if line.line_type == sign))) for sign in "+-"}
+        if switches["-"] - switches["+"]:
+            return "guard"
         if kind := excluded_kind(text):
             return kind
     return ""

@@ -179,12 +179,14 @@ class DevJobs:
             return reconcile("blocked", result["reason"])
         if result["pr"] == "none":
             return reconcile("blocked", "the result names no pull request")
+        last = RECONCILE.match(job.get("reconcile") or "")
+        judged, written = last.groups() if last else ("", "")
         if result["repo"] not in self.repos:
+            if written != "blocked":
+                emit(ctx, {"event": "refused", "run": run, "task": job["id"], "kind": "repository", "by": "allowlist"})
             return reconcile("blocked", "the result names a repository that is not on the allowlist")
         owner, repo = result["repo"].split("/")
         url = f"https://github.com/{owner}/{repo}/pull/{result['pr']}"
-        last = RECONCILE.match(job.get("reconcile") or "")
-        judged, written = last.groups() if last else ("", "")
         if written == "merged":
             return written
         state, found, head = pull_state(owner, repo, result["pr"])
