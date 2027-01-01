@@ -149,7 +149,7 @@ class DevJobs:
             elif status == "retry":
                 add, remove = ["openhands:ready"], [*remove, "dev-job:blocked"]
             elif status == "ready":
-                add = ["review", "dev-job:validated"] if validated else ["review", "operator:step"] if reason else ["review"]
+                add = ["review", *(["dev-job:validated"] if validated else [])]
                 remove = ["dev-job:blocked", "openhands:ready"]
             elif status == "merged":  # the task stays open: only its reader knows whether a rollout or a proof is missing
                 add, remove = ["check:stale"], [*remove, "openhands:ready", "approved"]
@@ -211,7 +211,7 @@ class DevJobs:
         kind = excluded_change(diff)
         if kind:
             emit(ctx, {"event": "refused", "run": run, "task": job["id"], "kind": kind, "by": "diff", "pull_request": url})
-            return reconcile("ready", f"the diff shows a change of the kind {kind}, it waits for the operator")
+            return reconcile("ready", f"a person merges it, the diff shows a change of the kind {kind}")
         return reconcile("ready", validated=True)
 
     def step(self, task_id: int, ctx: Context, run: str) -> dict:

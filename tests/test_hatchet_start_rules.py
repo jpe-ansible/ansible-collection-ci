@@ -74,25 +74,38 @@ def test_a_word_of_an_excluded_kind_stops_the_start_but_not_an_approval(loop, ca
     assert loop("dispatch", vikunja)["dispatched"] == []
 
 
-@pytest.mark.parametrize(("lines", "kind"), [
-    ("+  state: absent", "delete"),
-    ("+rm -rf /srv/data", "delete"),
-    ("-  prevent_destroy = true", "delete"),
-    ("-log_retention: 365d", "delete"),
-    ("+++ b/roles/edge/templates/nftables.conf.j2", "firewall"),
-    ("diff --git a/roles/edge/firewall.yml b/roles/edge/rules.yml\nrename from roles/edge/firewall.yml", "firewall"),
-    ("+  db_password: x", "access"),
-    ('+  capabilities = ["update"]', "access"),
-    ("+++ b/policies/reader.hcl", "access"),
-    ("-  image: app:1.9.2\n+  image: app:2.0.0", "major"),
-    ("-  image: app:1.9.2\n+  image: app:1.10.0", ""),
-    ("   state: absent\n+  color: blue", ""),
+def diff(path, *lines):
+    return "\n".join([f"diff --git a/{path} b/{path}", f"--- a/{path}", f"+++ b/{path}", "@@ -1 +1 @@", *lines])
+
+
+@pytest.mark.parametrize(("change", "kind"), [
+    (diff("x.yml", "+  state: absent"), "delete"),
+    (diff("x.sh", "+rm -rf /srv/data"), "delete"),
+    (diff("x.tf", "-  prevent_destroy = true"), "delete"),
+    (diff("x.yml", "-log_retention: 365d"), "delete"),
+    (diff("x.tf", '-resource "vm" "a" {', '-  name = "a"', "-}"), "delete"),
+    ("diff --git a/vms.tf b/vms.tf\ndeleted file mode 100644\n--- a/vms.tf\n+++ /dev/null\n@@ -1 +0,0 @@\n-  a = 1", "delete"),
+    ("diff --git a/edge/firewall.yml b/edge/rules.yml\nrename from edge/firewall.yml\nrename to edge/rules.yml", "firewall"),
+    (diff("x.yml", "+  db_password: x"), "access"),
+    (diff("policies/reader.hcl", "+  color = 1"), "access"),
+    (diff("x.yml", "-  image: app:1.9.2", "+  image: app:2.0.0"), "major"),
+    (diff("x.yml", "-  image: app:2.1.0", "+  image: app:1.9.0"), "major"),
+    (diff("x.yml", "-  version: v5", "+  version: v6"), "major"),
+    (diff("x.yml", f"-  image: db:16@sha256:{'a' * 64}", f"+  image: db:17@sha256:{'b' * 64}"), "major"),
+    (diff(".github/workflows/ci.yml", "+  timeout-minutes: 30"), "guard"),
+    (diff("roles/hatchet_docker/files/work_loop/start_rules.py", "+x = 1"), "guard"),
+    (diff("tests/test_a.py", "-def test_limit():", "-    assert x"), "guard"),
+    (diff("x.sql", "--- a/notes.md", "+drop table users;"), "delete"),
+    (diff("x.yml", "-  image: app:1.9.2", "+  image: app:1.10.0"), ""),
+    (diff("x.yml", "   state: absent", "-  color: red", "+  color: blue", "+# the password stays"), ""),
+    (diff("README.md", "+It never deletes data."), ""),
+    (diff("tests/test_a.py", "+    password = 'x'"), ""),
 ])
-def test_the_diff_shows_a_change_only_the_operator_may_merge(loop, lines, kind):
-    assert sys.modules["start_rules"].excluded_change(f"diff --git a/x b/x\n@@ -1 +1 @@\n{lines}\n") == kind
+def test_the_diff_shows_a_change_the_loop_may_not_merge(loop, change, kind):
+    assert sys.modules["start_rules"].excluded_change(change) == kind
 
 
-def test_a_pass_with_an_excluded_diff_waits_for_the_operator(loop, monkeypatch, capsys):
+def test_a_pass_with_an_excluded_diff_waits_for_a_person(loop, monkeypatch, capsys):
     done = "openhands:done https://github.com/o/r/pull/3 task=7 attempt=a repo=o/r head=abc reason=ok"
     labels = ("dev-job", "dev-job:planned", "openhands")
     vikunja = LoopVikunja({**new(SIMPLE), "labels": labels, "comments": ("openhands:dispatch task=7 attempt=a", done)})
@@ -101,5 +114,5 @@ def test_a_pass_with_an_excluded_diff_waits_for_the_operator(loop, monkeypatch, 
 
     assert loop("dev_job_run", vikunja, dev_validate={"verdict": "pass"}) == {"jobs": {7: "ready"}}
 
-    assert {"review", "operator:step"} <= vikunja.titles(7) and "dev-job:validated" not in vikunja.titles(7)
+    assert "review" in vikunja.titles(7) and not {"operator:step", "dev-job:validated"} & vikunja.titles(7)
     assert '"kind": "delete", "by": "diff"' in capsys.readouterr().out
