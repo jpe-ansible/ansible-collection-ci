@@ -94,7 +94,9 @@ def label_titles(task: dict) -> list[str]:
 
 
 def plain(text: str) -> str:
-    return unescape(re.sub(r"<[^>]+>", "", text or "")).strip()
+    """Return the text without markup: a block ends the line, a mark inside a line leaves no gap."""
+    lines = re.sub(r"</?(?:p|div|br|h[1-6]|[uo]l|li|pre|blockquote|table|t[rdh])\b[^>]*>", "\n", text or "")
+    return unescape(re.sub(r"<[^>]+>", "", lines)).replace("\xa0", " ").strip()
 
 
 def notes(task_id: int) -> list[dict]:
