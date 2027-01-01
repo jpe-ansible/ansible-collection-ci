@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 WORK_LOOP = Path(__file__).resolve().parent.parent / "roles/hatchet_docker/files/work_loop"
+DIFF = "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1,0 +1,1 @@\n+Text.\n"
 
 
 def _stub_hatchet_sdk() -> types.ModuleType:
@@ -63,7 +64,7 @@ class FakeModel:
 
     def __call__(self, entry, data):
         self.asked.append((entry["name"], data))
-        defaults = {"excluded": "none"} if entry["name"] == "dev_plan" else {}
+        defaults = {"excluded": "none"} if entry["name"] in ("dev_plan", "dev_validate") else {}
         return {"reason": "ok", **defaults, **self.judgments[entry["name"]]}
 
 

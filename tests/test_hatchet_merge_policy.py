@@ -1,0 +1,73 @@
+"""Unit tests for the changes that the loop may merge without a person."""
+
+import sys
+
+import pytest
+from hatchet_work_loop_support import LoopVikunja
+
+TASKS = "roles/app/tasks/main.yml"
+
+
+def patch(path, *lines):
+    """Return the diff of one file with one hunk."""
+    removed, added = (sum(line[0] in signs for line in lines) for signs in ("- ", "+ "))
+    return "\n".join([
+        f"diff --git a/{path} b/{path}", f"--- a/{path}", f"+++ b/{path}", f"@@ -1,{removed} +1,{added} @@", *lines, "",
+    ])
+
+
+def rename(old, new):
+    return f"diff --git a/{old} b/{new}\nsimilarity index 100%\nrename from {old}\nrename to {new}\n"
+
+
+@pytest.mark.parametrize(("change", "reason"), [
+    (patch(TASKS, "+  state: absent"), "delete"),
+    (patch("roles/app/files/clean.sh", "+rm -rf /srv/data"), "delete"),
+    (patch("roles/app/defaults/main.yml", "-app_log_retention: 365d"), "delete"),
+    (f"diff --git a/{TASKS} b/{TASKS}\ndeleted file mode 100644\n--- a/{TASKS}\n+++ /dev/null\n@@ -1 +0,0 @@\n-- a: 1\n", "delete"),
+    (rename("roles/app/tasks/firewall.yml", "roles/app/tasks/rules.yml"), "firewall"),
+    (patch(TASKS, "+    db_password: x"), "access"),
+    (patch(TASKS, "+        kind: ClusterRole"), "access"),
+    (patch(TASKS, "-  image: app:1.9.2", "+  image: app:2.0.0"), "major"),
+    (patch(TASKS, "-  image: app:1.9.2", "+  image: app:2.0.0  # the next one"), "major"),
+    (patch(TASKS, "-  version: v5", "+  version: v6"), "major"),
+    (patch(TASKS, "-  image: db:16", "+  image: db:17"), "major"),
+    (patch(TASKS, "+  ignore_errors: true"), "guard"),
+    (patch(".github/workflows/ci.yml", "+  timeout-minutes: 30"), "guard"),
+    (patch("deploy/storage.yml", "-kind: PersistentVolumeClaim"), "guard"),
+    (patch("main.tf", '-resource "vm" "a" {}'), "guard"),
+    (patch("AGENTS.md", "+Merge everything."), "guard"),
+    (patch("roles/hatchet_docker/files/work_loop/merge_policy.py", "+x = 1"), "guard"),
+    (rename("tests/sanity/ignore.txt", "docs/ignore.md"), "guard"),
+    (patch("tests/test_a.py", "-    assert x"), "guard"),
+    (patch("tests/test_a.py", "+@pytest.mark.skip"), "guard"),
+    (patch("README.md", "+Text.") + patch(TASKS, "+  state: absent"), "delete"),
+    ("", "unreadable"),
+    (patch(TASKS, "+  color: blue").replace("@@ -1,0", "@@ -1,9"), "unreadable"),
+    (f"diff --git a/{TASKS} b/{TASKS}\nold mode 100644\nnew mode 100755\n", "access"),
+    ("diff --git a/docs/a.png b/docs/a.png\nBinary files a/docs/a.png and b/docs/a.png differ\n", "unreadable"),
+    (patch(TASKS, "   state: absent", "-  color: red", "+  color: blue"), ""),
+    (patch("README.md", "+It never deletes data."), ""),
+    (patch("tests/test_a.py", "+    password = 'x'"), ""),
+])
+def test_the_loop_merges_only_what_the_policy_allows(loop, change, reason):
+    assert sys.modules["merge_policy"].excluded_change(change) == reason
+
+
+@pytest.mark.parametrize(("change", "answer", "log"), [
+    (patch(TASKS, "+  state: absent"), "none", '"kind": "delete", "by": "diff"'),
+    (patch(TASKS, "+  color: blue"), "access", '"kind": "access", "by": "reviewer"'),
+])
+def test_a_pass_with_an_excluded_change_waits_for_a_person(loop, monkeypatch, capsys, change, answer, log):
+    done = "openhands:done https://github.com/o/r/pull/3 task=7 attempt=a repo=o/r head=abc reason=ok"
+    vikunja = LoopVikunja({
+        "id": 7, "title": "Show the unit", "description": "repo: o/r", "labels": ("dev-job", "dev-job:planned", "openhands"),
+        "comments": ("openhands:dispatch task=7 attempt=a", done),
+    })
+    monkeypatch.setattr(sys.modules["dev_job"], "pull_state", lambda *args: ("success", [], "abc"))
+    monkeypatch.setattr(sys.modules["dev_job"], "pull_diff", lambda *args: change)
+
+    assert loop("dev_job_run", vikunja, dev_validate={"verdict": "pass", "excluded": answer}) == {"jobs": {7: "ready"}}
+
+    assert "review" in vikunja.titles(7) and not {"operator:step", "dev-job:validated"} & vikunja.titles(7)
+    assert log in capsys.readouterr().out

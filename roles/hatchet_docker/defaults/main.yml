@@ -132,6 +132,8 @@ hatchet_docker_work_loop_image: >-
 hatchet_docker_work_loop_sdk_version: "2.1.1"
 # renovate: datasource=pypi depName=slack-sdk
 hatchet_docker_work_loop_slack_sdk_version: "3.53.0"
+# renovate: datasource=pypi depName=unidiff
+hatchet_docker_work_loop_unidiff_version: "1.0.1"
 # Slack user id allowed to approve work-loop tasks; empty disables Socket Mode.
 hatchet_docker_work_loop_operator_slack_user: ""
 hatchet_docker_work_loop_router_base_url: "https://llm.{{ ingress_domain }}/v1"

@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from hatchet_work_loop_support import LoopVikunja, approval, utc
+from hatchet_work_loop_support import DIFF, LoopVikunja, approval, utc
 
 PLAN = "dev-job plan:\nrepo: o/r\n1. Add the pack &amp; test it."
 DISPATCH = f"<pre>openhands:dispatch task=7 attempt=a\n{PLAN}</pre>"
@@ -30,7 +30,7 @@ def new(description):
 def github(work_loop, monkeypatch):  # noqa: F811
     """Set what GitHub says about the pull request, one state per question; the last one stays."""
     module = sys.modules["dev_job"]
-    monkeypatch.setattr(module, "pull_diff", lambda *args: "diff --git a/x b/x")
+    monkeypatch.setattr(module, "pull_diff", lambda *args: DIFF)
 
     def answer(*states, found=(), head="abc"):
         left = list(states)
@@ -199,7 +199,7 @@ def test_a_dispatch_during_the_verdict_stops_the_findings_and_the_retry(loop, gi
 
     def diff(*args):
         vikunja.say(7, AGAIN)
-        return "diff --git a/x b/x"
+        return DIFF
 
     monkeypatch.setattr(sys.modules["dev_job"], "pull_diff", diff)
     assert loop("dev_job_run", vikunja, dev_validate={"verdict": "fail", "reason": "no test"}) == {"jobs": {7: "implementing"}}

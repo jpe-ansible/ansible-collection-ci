@@ -50,6 +50,7 @@ def test_work_loop_workflows_use_the_pinned_real_sdk(monkeypatch):
     defaults = yaml.safe_load(ROLE_DEFAULTS.read_text(encoding="utf-8"))
     assert version("hatchet-sdk") == defaults["hatchet_docker_work_loop_sdk_version"]
     assert version("slack-sdk") == defaults["hatchet_docker_work_loop_slack_sdk_version"]
+    assert version("unidiff") == defaults["hatchet_docker_work_loop_unidiff_version"]
 
     for name in tuple(os.environ):
         if name.startswith("HATCHET_CLIENT_"):
