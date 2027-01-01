@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.33.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.32.0...v0.33.0) (2027-01-01)
+
+
+### Features
+
+* **hatchet_docker:** read a finished diff for changes a person merges ([#236](https://github.com/jpe-ansible/ansible-collection-ci/issues/236)) ([42e37ff](https://github.com/jpe-ansible/ansible-collection-ci/commit/42e37ff075444b60718d78ff0cde2e10022cad87))
+
 ## [0.32.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.31.2...v0.32.0) (2027-01-01)
 
 
