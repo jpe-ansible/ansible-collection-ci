@@ -54,11 +54,11 @@ def excluded_change(diff: str) -> str:
             continue
         versions = {sign: set(VERSION.findall("".join(line.value for line in changed if line.line_type == sign))) for sign in "+-"}
         # Any replaced version waits: a text cannot show which versions are compatible.
-        if versions["-"] - versions["+"]:
+        if versions["-"] and versions["-"] != versions["+"]:
             return "major"
         code = [line for line in changed if not line.value.lstrip().startswith("#")]
         settings = {sign: Counter(SETTING.findall("".join(line.value for line in code if line.line_type == sign))) for sign in "+-"}
-        if settings["-"] - settings["+"]:
+        if settings["-"] and settings["-"] != settings["+"]:
             return "guard"
         if kind := excluded_kind(text):
             return kind
