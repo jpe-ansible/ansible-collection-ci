@@ -111,6 +111,12 @@ on posted task cards in Vikunja; posting those cards is handled separately.
 Every judgment is one request to `hatchet_docker_work_loop_model`, bound to a JSON schema. Each file in `decisions/`
 holds one judgment's `prompt` and `[schema]`. The worker reads and writes Vikunja through its REST API.
 
+`dev-job` approves a simple task itself: one size label up to `size:3`, one `repo:` line, a Done-check and a Live-check
+in its text, and no label that stops it, such as `needs:info`. A change that deletes data, touches a firewall, a login
+or a permission, moves to a major version, or belongs to a client is never approved by the loop. The worker
+logs the event `refused` with the kind. When the planner names the kind, the task gets the label `operator:step`. When
+only the word list in `start_rules.py` hits, the task waits for an approval like any other.
+
 Everything that follows a rule is code. `dispatch` hands the ready tasks with the highest priority, then the oldest, to
 OpenHands while fewer runs than the limit are open; a run without a result counts as open for 75 minutes, then
 `dev-job` blocks its task with a comment. A task that Vikunja shows as blocked by an open task waits. `audit` sets
