@@ -26,6 +26,7 @@ MODULE_ROOTS = (
     "github_audit",
     "hindsight",
     "router_io",
+    "start_rules",
     "task_item",
     "urgency_score",
     "slack_ok",

@@ -63,7 +63,8 @@ class FakeModel:
 
     def __call__(self, entry, data):
         self.asked.append((entry["name"], data))
-        return {"reason": "ok", **self.judgments[entry["name"]]}
+        defaults = {"excluded": "none"} if entry["name"] == "dev_plan" else {}
+        return {"reason": "ok", **defaults, **self.judgments[entry["name"]]}
 
 
 def utc(**ago):
@@ -76,7 +77,7 @@ class LoopVikunja:
     LABELS = (
         "openhands", "openhands:ready", "dev-job", "dev-job:planned", "dev-job:validated", "dev-job:blocked", "review",
         "coding:no", "check:stale", "from:untrusted", "needs:info", "gpu:yes", "gpu:no",
-        "size:1", "size:2", "size:3", "size:5", "size:8", "size:13", "epic", "epic:photos", "check:duplicate", "approved", "dev-job:proposed",
+        "size:1", "size:2", "size:3", "size:5", "size:8", "size:13", "epic", "epic:photos", "check:duplicate", "approved", "dev-job:proposed", "needs:split", "operator:step",
     )
 
     def __init__(self, *tasks):
@@ -154,7 +155,7 @@ def work_loop(monkeypatch):
     monkeypatch.setenv("WORK_LOOP_SKIP_TOPICS", "private[- ]?thing")
     monkeypatch.setenv("WORK_LOOP_VIKUNJA_USER", "svc-agent-loop")
     monkeypatch.syspath_prepend(str(WORK_LOOP))
-    for name in ("github_audit", "router_io", "hindsight", "dev_job", "task_item", "urgency_score", "slack_ok"):
+    for name in ("github_audit", "router_io", "hindsight", "dev_job", "start_rules", "task_item", "urgency_score", "slack_ok"):
         monkeypatch.delitem(sys.modules, name, raising=False)
     spec = importlib.util.spec_from_file_location("work_loop_worker", WORK_LOOP / "worker.py")
     module = importlib.util.module_from_spec(spec)

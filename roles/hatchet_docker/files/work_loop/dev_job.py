@@ -9,7 +9,8 @@ from hatchet_sdk import Context
 
 from github_audit import PR_URL, pull_diff, pull_state
 from router_io import emit
-from task_item import change, label_titles, notes, read_tasks
+from start_rules import excluded_kind, is_simple
+from task_item import change, label_titles, notes, read_tasks, text_sum
 
 PROFILES = Path(__file__).resolve().parent / "profiles"
 REPO_LINE = re.compile(r"repo:\s*([\w.-]+/[\w.-]+)")
@@ -117,6 +118,12 @@ class DevJobs:
         # The plan is on the task before the label lets a dispatch start.
         change(job["id"], comment=f"<pre>{escape(text, quote=False)}</pre>")
         change(job["id"], add=["dev-job:planned", "openhands:ready"])
+        kind = answer["excluded"] if answer["excluded"] != "none" else excluded_kind(f"{job.get('title')}\n{description}\n{plan}")
+        if kind:
+            emit(ctx, {"event": "refused", "run": run, "task": job["id"], "kind": kind})
+            change(job["id"], add=["operator:step"], comment=f"dev-job: not started, a change of the kind {kind} waits for the operator")
+        elif is_simple(job):
+            change(job["id"], add=["approved"], comment=f"work-loop ok: simple by the loop text={text_sum(job)}")
         return "planned"
 
     def check(self, job: dict, ctx: Context, run: str) -> str:
