@@ -2,7 +2,6 @@
 
 import re
 import tomllib
-from collections import Counter
 from pathlib import Path, PurePosixPath
 
 from unidiff import PatchSet, UnidiffParseError
@@ -32,11 +31,11 @@ def excluded_change(diff: str) -> str:
     lines = diff.splitlines()
     if not patch or len(patch) != sum(line.startswith("diff --git ") for line in lines):
         return "unreadable"
-    if any(re.match(r"old mode |new file mode (?!100644$)", line) for line in lines):
+    if any(re.match(r"old mode |(?:new file mode |index \S+ )(?!100644$)", line) for line in lines):
         return "access"
 
     for file in patch:
-        if file.is_binary_file or file.is_submodule or not (file or file.is_rename):
+        if file.is_binary_file or not (file or file.is_rename):
             return "unreadable"
         paths = {file.source_file.removeprefix("a/"), file.target_file.removeprefix("b/")} - {"/dev/null"}
         groups = [{group for group in POLICY["paths"] if in_group(path, group)} for path in paths]
@@ -52,13 +51,11 @@ def excluded_change(diff: str) -> str:
             continue
         if all("prose" in found for found in groups):
             continue
-        versions = {sign: set(VERSION.findall("".join(line.value for line in changed if line.line_type == sign))) for sign in "+-"}
-        # Any replaced version waits: a text cannot show which versions are compatible.
-        if versions["-"] and versions["-"] != versions["+"]:
+        # A text cannot show what a replaced value does, so any version, number or switch that goes away waits.
+        removed = [line.value for line in changed if line.is_removed]
+        if any(VERSION.search(line) for line in removed):
             return "major"
-        code = [line for line in changed if not line.value.lstrip().startswith("#")]
-        settings = {sign: Counter(SETTING.findall("".join(line.value for line in code if line.line_type == sign))) for sign in "+-"}
-        if settings["-"] and settings["-"] != settings["+"]:
+        if any(SETTING.search(line) for line in removed if not line.lstrip().startswith("#")):
             return "guard"
         if kind := excluded_kind(text):
             return kind
