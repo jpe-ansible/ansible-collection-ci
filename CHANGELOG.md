@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.31.0...v0.31.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **agent_sandbox:** pull the dispatcher job image at converge ([#228](https://github.com/jpe-ansible/ansible-collection-ci/issues/228)) ([926677e](https://github.com/jpe-ansible/ansible-collection-ci/commit/926677e6591057aee3143348b25ce8a72a83fdee))
+
 ## [0.31.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.30.1...v0.31.0) (2026-12-31)
 
 
