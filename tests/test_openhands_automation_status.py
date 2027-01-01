@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import pytest
 import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
@@ -27,8 +28,10 @@ def test_the_status_tasks_write_nothing():
             assert uri.get("method", "GET") == "GET"
 
 
-def test_the_first_api_call_waits_out_a_restart():
-    first = next(t for t in _tasks("automation_status.yml") if "ansible.builtin.uri" in t)
+@pytest.mark.parametrize("name", ["automation_status.yml", "vikunja_task.yml"])
+def test_the_first_automation_api_call_waits_out_a_restart(name):
+    first = next(t for t in _tasks(name)
+                 if t.get("ansible.builtin.uri", {}).get("url", "").startswith("{{ _openhands_ci_fix_api }}"))
     assert first["retries"] >= 30 and first["delay"] >= 10
     assert first["until"] == f"{first['register']}.status == 200"
 
