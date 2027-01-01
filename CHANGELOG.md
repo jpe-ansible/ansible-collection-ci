@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.2](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.31.1...v0.31.2) (2027-01-01)
+
+
+### Bug Fixes
+
+* **openhands:** wait for the automation service before its first call ([#231](https://github.com/jpe-ansible/ansible-collection-ci/issues/231)) ([58bb038](https://github.com/jpe-ansible/ansible-collection-ci/commit/58bb038474a64d34177b58da80e9e4fdbea8a2bb))
+
 ## [0.31.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.31.0...v0.31.1) (2027-01-01)
 
 
