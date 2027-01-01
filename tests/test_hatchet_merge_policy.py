@@ -16,6 +16,11 @@ def patch(path, *lines):
     ])
 
 
+def new_file(path, *lines, mode="100644"):
+    """Return the diff that adds one file."""
+    return patch(path, *lines).replace(f"--- a/{path}", f"new file mode {mode}\n--- /dev/null").replace("@@ -1,0", "@@ -0,0")
+
+
 def rename(old, new):
     return f"diff --git a/{old} b/{new}\nsimilarity index 100%\nrename from {old}\nrename to {new}\n"
 
@@ -40,7 +45,14 @@ def rename(old, new):
     (patch("roles/hatchet_docker/files/work_loop/merge_policy.py", "+x = 1"), "guard"),
     (rename("tests/sanity/ignore.txt", "docs/ignore.md"), "guard"),
     (patch("tests/test_a.py", "-    assert x"), "guard"),
-    (patch("tests/test_a.py", "+@pytest.mark.skip"), "guard"),
+    (new_file("tests/test_a.py", "+@pytest.mark.skip"), "guard"),
+    (patch(TASKS, "-  async: 60", "+  async: 86400"), "guard"),
+    (patch(TASKS, "+  community.general.ufw:", "+    rule: allow"), "firewall"),
+    (patch(TASKS, '+    mode: "0777"'), "access"),
+    (new_file("roles/app/files/tool.sh", "+exit 0", mode="100755"), "access"),
+    (new_file("docs/link", "+/etc/app", mode="120000"), "access"),
+    (patch(TASKS, "-  interpreter: python2", "+  interpreter: python3"), "major"),
+    (patch("docs/app", f"-Subproject commit {'a' * 40}", f"+Subproject commit {'b' * 40}").replace("---", "index a..b 160000\n---"), "unreadable"),
     (patch("README.md", "+Text.") + patch(TASKS, "+  state: absent"), "delete"),
     ("", "unreadable"),
     (patch(TASKS, "+  color: blue").replace("@@ -1,0", "@@ -1,9"), "unreadable"),
@@ -48,7 +60,7 @@ def rename(old, new):
     ("diff --git a/docs/a.png b/docs/a.png\nBinary files a/docs/a.png and b/docs/a.png differ\n", "unreadable"),
     (patch(TASKS, "   state: absent", "-  color: red", "+  color: blue"), ""),
     (patch("README.md", "+It never deletes data."), ""),
-    (patch("tests/test_a.py", "+    password = 'x'"), ""),
+    (new_file("tests/test_a.py", "+    password = 'x'"), ""),
 ])
 def test_the_loop_merges_only_what_the_policy_allows(loop, change, reason):
     assert sys.modules["merge_policy"].excluded_change(change) == reason

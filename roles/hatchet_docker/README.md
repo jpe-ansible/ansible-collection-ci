@@ -119,8 +119,8 @@ only a term of `merge_policy.toml` stands in the text, the task waits for an app
 
 `merge_policy.toml` also says which files of a finished pull request the loop may merge. A person merges the rest: a file
 outside the listed paths, a diff that cannot be read, a changed or removed test line, a version that another one
-replaces, a line with a listed term, and every change for which the validating model names a kind. The worker logs
-`refused`, and a pass gives the task only the label `review`, without `dev-job:validated`.
+replaces, a changed or special file mode, a line with a listed term, and every change for which the validating model
+names a kind. The worker logs `refused`, and a pass gives the task only the label `review`, without `dev-job:validated`.
 
 Everything that follows a rule is code. `dispatch` hands the ready tasks with the highest priority, then the oldest, to
 OpenHands while fewer runs than the limit are open; a run without a result counts as open for 75 minutes, then

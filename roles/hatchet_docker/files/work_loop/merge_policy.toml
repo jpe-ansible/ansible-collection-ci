@@ -24,13 +24,16 @@ delete = [
   "retention", "rm", "truncat", "unlink", "wipe", "wiping",
 ]
 firewall = [
-  "allow from", "cidr", "deny from", "egress", "firewall", "ingress", "iptables", "nftables", "port forward",
-  "security group",
+  "allow from", "cidr", "deny from", "egress", "firewall", "ingress", "iptables", "nftables", "port", "rule allow",
+  "security group", "ufw",
 ]
 access = [
   "access key", "acl", "api key", "approle", "become user", "capabilit", "cluster role", "clusterrole", "credential",
-  "grant", "passphrase", "passwd", "password", "permission", "polic", "private key", "privileged", "rbac",
+  "grant", "mode 0", "passphrase", "passwd", "password", "permission", "polic", "private key", "privileged", "rbac",
   "role binding", "rolebinding", "secret", "ssh key", "sudo", "token",
 ]
 major = ["breaking", "major", "release as"]
-guard = ["failed when false", "ignore errors", "mark skip", "noqa", "nosec", "pytest skip", "skipif", "xfail"]
+guard = [
+  "async", "failed when false", "ignore errors", "limit", "mark skip", "noqa", "nosec", "pytest skip", "skipif",
+  "threshold", "timeout", "xfail",
+]

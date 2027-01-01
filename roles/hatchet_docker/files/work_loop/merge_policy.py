@@ -7,7 +7,7 @@ from pathlib import Path, PurePosixPath
 from unidiff import PatchSet, UnidiffParseError
 
 POLICY = tomllib.loads((Path(__file__).parent / "merge_policy.toml").read_text(encoding="utf-8"))
-VERSION = re.compile(r"\bv?\d+(?:\.\d+)+\b|\bv\d+\b|(?<=\w:)\d+\b|==\s*\d+\b|\bversion\W+\d+\b", re.IGNORECASE)
+VERSION = re.compile(r"\b[a-z]*\d+(?:\.\d+)+\b|\b[a-z]+\d+\b|(?<=\w:)\d+\b|==\s*\d+\b|\bversion\W+\d+\b", re.IGNORECASE)
 
 
 def excluded_kind(text: str, kinds: tuple[str, ...] = tuple(POLICY["terms"])) -> str:
@@ -30,11 +30,11 @@ def excluded_change(diff: str) -> str:
     lines = diff.splitlines()
     if not patch or len(patch) != sum(line.startswith("diff --git ") for line in lines):
         return "unreadable"
-    if any(line.startswith("old mode ") for line in lines):
+    if any(re.match(r"old mode |new file mode (?!100644$)", line) for line in lines):
         return "access"
 
     for file in patch:
-        if file.is_binary_file or not (file or file.is_rename):
+        if file.is_binary_file or file.is_submodule or not (file or file.is_rename):
             return "unreadable"
         paths = {file.source_file.removeprefix("a/"), file.target_file.removeprefix("b/")} - {"/dev/null"}
         groups = [{group for group in POLICY["paths"] if in_group(path, group)} for path in paths]
