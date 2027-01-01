@@ -9,7 +9,7 @@ from hatchet_sdk import Context
 
 from github_audit import PR_URL, pull_diff, pull_state
 from router_io import emit
-from start_rules import REPO_LINE, excluded_kind, is_simple
+from start_rules import REPO_LINE, excluded_change, excluded_kind, is_simple
 from task_item import change, label_titles, notes, plain, read_tasks, text_sum
 
 PROFILES = Path(__file__).resolve().parent / "profiles"
@@ -149,7 +149,7 @@ class DevJobs:
             elif status == "retry":
                 add, remove = ["openhands:ready"], [*remove, "dev-job:blocked"]
             elif status == "ready":
-                add = ["review", *(["dev-job:validated"] if validated else [])]
+                add = ["review", "dev-job:validated"] if validated else ["review", "operator:step"] if reason else ["review"]
                 remove = ["dev-job:blocked", "openhands:ready"]
             elif status == "merged":  # the task stays open: only its reader knows whether a rollout or a proof is missing
                 add, remove = ["check:stale"], [*remove, "openhands:ready", "approved"]
@@ -208,6 +208,10 @@ class DevJobs:
             return send_back([verdict["reason"]])
         if pull_state(owner, repo, result["pr"])[::2] != ("success", head):
             return reconcile("pending")
+        kind = excluded_change(diff)
+        if kind:
+            emit(ctx, {"event": "refused", "run": run, "task": job["id"], "kind": kind, "by": "diff", "pull_request": url})
+            return reconcile("ready", f"the diff shows a change of the kind {kind}, it waits for the operator")
         return reconcile("ready", validated=True)
 
     def step(self, task_id: int, ctx: Context, run: str) -> dict:

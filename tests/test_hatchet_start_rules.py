@@ -1,5 +1,7 @@
 """Unit tests for what the loop starts without a person and what it refuses."""
 
+import sys
+
 import pytest
 
 from hatchet_work_loop_support import LoopVikunja
@@ -70,3 +72,34 @@ def test_a_word_of_an_excluded_kind_stops_the_start_but_not_an_approval(loop, ca
     assert not {"approved", "operator:step"} & vikunja.titles(7)
     assert f'"kind": "{kind}", "by": "words"' in capsys.readouterr().out
     assert loop("dispatch", vikunja)["dispatched"] == []
+
+
+@pytest.mark.parametrize(("lines", "kind"), [
+    ("+  state: absent", "delete"),
+    ("+rm -rf /srv/data", "delete"),
+    ("-  prevent_destroy = true", "delete"),
+    ("-log_retention: 365d", "delete"),
+    ("+++ b/roles/edge/templates/nftables.conf.j2", "firewall"),
+    ("diff --git a/roles/edge/firewall.yml b/roles/edge/rules.yml\nrename from roles/edge/firewall.yml", "firewall"),
+    ("+  db_password: x", "access"),
+    ('+  capabilities = ["update"]', "access"),
+    ("+++ b/policies/reader.hcl", "access"),
+    ("-  image: app:1.9.2\n+  image: app:2.0.0", "major"),
+    ("-  image: app:1.9.2\n+  image: app:1.10.0", ""),
+    ("   state: absent\n+  color: blue", ""),
+])
+def test_the_diff_shows_a_change_only_the_operator_may_merge(loop, lines, kind):
+    assert sys.modules["start_rules"].excluded_change(f"diff --git a/x b/x\n@@ -1 +1 @@\n{lines}\n") == kind
+
+
+def test_a_pass_with_an_excluded_diff_waits_for_the_operator(loop, monkeypatch, capsys):
+    done = "openhands:done https://github.com/o/r/pull/3 task=7 attempt=a repo=o/r head=abc reason=ok"
+    labels = ("dev-job", "dev-job:planned", "openhands")
+    vikunja = LoopVikunja({**new(SIMPLE), "labels": labels, "comments": ("openhands:dispatch task=7 attempt=a", done)})
+    monkeypatch.setattr(sys.modules["dev_job"], "pull_state", lambda *args: ("success", [], "abc"))
+    monkeypatch.setattr(sys.modules["dev_job"], "pull_diff", lambda *args: "+  state: absent")
+
+    assert loop("dev_job_run", vikunja, dev_validate={"verdict": "pass"}) == {"jobs": {7: "ready"}}
+
+    assert {"review", "operator:step"} <= vikunja.titles(7) and "dev-job:validated" not in vikunja.titles(7)
+    assert '"kind": "delete", "by": "diff"' in capsys.readouterr().out

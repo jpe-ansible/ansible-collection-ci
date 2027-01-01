@@ -18,6 +18,14 @@ EXCLUDED = {
     r"|\b(?:extend|loosen|relax|widen)\w*\W+(?:[\w-]+\W+){0,4}?polic(?:y|ies)\b",
     "major": r"\bmajor[- ](?:release|update|upgrade|version)s?\b|\bbreaking change",
 }
+# The same kinds as they look in a changed line or a file path. Here an underscore separates words, as a space does.
+IN_CODE = {
+    "delete": r"\bstate\W+absent\b|\brm\s+-\w*[rf]|\bdelete\s+from\b|\bforce destroy\b|\bprevent destroy\b|\b(?:max|keep)\W+(?:age|days)\b",
+    "firewall": r"\b(?:allow|deny)\W+(?:cidr|from|ports?)\b|\b(?:egress|ingress)\W+rules?\b",
+    "access": r"\bcapabilities\b|\bprivileged\b|\bsudo\b|\bbecome\b|\b(?:token )?polic(?:y|ies)\b|\.hcl\b",
+    "major": r"\brelease-as\b",
+}
+VERSION = re.compile(r"\bv?(\d+)\.\d+(?:\.\d+)?\b")
 SIMPLE_SIZES = {"size:1", "size:2", "size:3"}
 NOT_SIMPLE = {"needs:split", "needs:info", "operator:step", "check:stale", "check:duplicate", "from:untrusted", "coding:no", "epic"}
 
@@ -25,6 +33,21 @@ NOT_SIMPLE = {"needs:split", "needs:info", "operator:step", "check:stale", "chec
 def excluded_kind(text: str) -> str:
     """Return the first kind of change whose words stand in the text, or nothing."""
     return next((kind for kind, words in EXCLUDED.items() if re.search(words, plain(text), re.IGNORECASE)), "")
+
+
+def excluded_change(diff: str) -> str:
+    """Return the first kind of change that the paths or the changed lines of a diff show, or nothing."""
+    changed = [line for line in diff.splitlines() if line[:1] in ("+", "-")]
+    paths = [line for line in diff.splitlines() if line.startswith("diff --git ")]  # also of a renamed or a binary file
+    text = "\n".join([*paths, *changed]).replace("_", " ")
+    for kind, words in EXCLUDED.items():
+        if re.search(f"{words}|{IN_CODE[kind]}", text, re.IGNORECASE):
+            return kind
+    majors = {sign: {} for sign in "+-"}
+    for line in changed:  # a line that differs only in its version is a bump
+        for version in VERSION.finditer(line):
+            majors[line[0]][VERSION.sub("", line[1:])] = int(version[1])
+    return "major" if any(new > majors["-"].get(rest, new) for rest, new in majors["+"].items()) else ""
 
 
 def has_check(lines: list[str], name: str) -> bool:

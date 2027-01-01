@@ -116,6 +116,8 @@ in its text, and no label that stops it, such as `needs:info`. A change that del
 or a permission, moves to a major version, or belongs to a client is never approved by the loop. The worker
 logs the event `refused` with the kind. When the planner names the kind, the task gets the label `operator:step`. When
 only the word list in `start_rules.py` hits, the task waits for an approval like any other.
+The same kinds are read once more from the paths and changed lines of the finished pull request. A hit there gives the
+task the label `operator:step` in place of `dev-job:validated`, also when the verdict is a pass.
 
 Everything that follows a rule is code. `dispatch` hands the ready tasks with the highest priority, then the oldest, to
 OpenHands while fewer runs than the limit are open; a run without a result counts as open for 75 minutes, then
