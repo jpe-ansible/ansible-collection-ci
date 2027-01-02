@@ -14,6 +14,9 @@ Never include secrets, hostnames or internal addresses.
 Name the repository the change belongs in, one of: {repo_allowlist}. When the data names a repository, answer with
 that one.
 
+Give the pull request a Conventional Commit title and a one- or two-sentence summary. Both are public: include no
+host names, addresses, people, incidents, reasons or task numbers.
+
 Name the kind of change that only the operator may start, also when it is a small part of the job:
 - delete: it deletes stored data, a database, a volume, a snapshot, a backup or a history.
 - firewall: it changes which network traffic is allowed.
@@ -22,17 +25,19 @@ Name the kind of change that only the operator may start, also when it is a smal
 - client: it touches a repository or a system of a client.
 Answer none when no line fits. If you doubt one line, name its kind.
 
-Answer with the plan as Markdown, the repository, the kind and a one-line reason. When the task does not describe a change one
+Answer with the plan as Markdown, the repository, the title, the summary, the kind and a one-line reason. When the task does not describe a change one
 pull request in that repository can make, leave the plan empty and name what is missing in the reason.
 """
 
 [schema]
 type = "object"
 additionalProperties = false
-required = ["reason", "repo", "excluded", "plan"]
+required = ["reason", "repo", "excluded", "plan", "title", "summary"]
 
 [schema.properties]
 reason = { type = "string" }
 repo = { type = "string" }
 excluded = { type = "string", enum = ["none", "delete", "firewall", "access", "major", "client"] }
 plan = { type = "string" }
+title = { type = "string", pattern = "^(fix|feat|chore|docs|refactor|test|ci|perf)(\\([a-z0-9_-]+\\))?: .{5,70}$" }
+summary = { type = "string", minLength = 1 }

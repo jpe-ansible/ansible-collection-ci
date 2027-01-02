@@ -1,3 +1,5 @@
 hatchet-sdk==2.1.1
 slack_sdk==3.53.0
 unidiff==1.0.1
+asyncssh==2.25.0
+dulwich==1.2.22

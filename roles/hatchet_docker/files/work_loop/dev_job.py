@@ -128,7 +128,9 @@ class DevJobs:
             emit(ctx, {"event": "refused", "run": run, "task": job["id"], **refused})
         if not plan or repo not in self.repos:
             return self.block(job, f"the planner refused: {answer['reason']}"[:200])
-        text = f"{PLAN_MARK}\nrepo: {repo}\n{plan[:4000]}"
+        title = " ".join(answer["title"].split())
+        summary = " ".join(answer["summary"].split())
+        text = f"{PLAN_MARK}\nrepo: {repo}\ntitle: {title}\nsummary: {summary}\n{plan[:4000]}"
         # The plan is on the task before the label lets a dispatch start.
         change(job["id"], comment=f"<pre>{escape(text, quote=False)}</pre>")
         change(job["id"], add=["dev-job:planned", "openhands:ready"])
