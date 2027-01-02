@@ -61,7 +61,7 @@ class World:
         if url.endswith("/merge"):
             self.merges.append((key, body, method))
             return {"sha": "merged"}
-        assert url == "https://router.example/mcp-rest/tools/call" and body["server_id"] == "semaphore_read"
+        assert url == "https://router.example/mcp-rest/tools/call" and body["server_id"] == "semaphore_write"
         assert body["arguments"]["project_id"] == 2
         run = body["arguments"]["task_id"]
         kind, output = self.runs[run - 6], self.shown[self.runs[: run - 5].count("check") - 1]

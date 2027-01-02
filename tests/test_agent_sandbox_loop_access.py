@@ -152,7 +152,9 @@ def test_only_the_loop_account_takes_certificates_and_meets_its_command():
         agent_sandbox_loop_command="/usr/local/bin/agent-loop-ssh",
     )
     blocks = {block.split()[0]: block for block in rendered.split("Match User ")[1:]}
-    assert {user for user, block in blocks.items() if "AuthorizedPrincipalsFile none" not in block} == {"agent-loop"}
+    assert all("AuthorizedPrincipalsFile none\n" in block for block in blocks.values())
+    # With the command set to none as well, sshd refuses every certificate.
+    assert {user for user, block in blocks.items() if "AuthorizedPrincipalsCommand none" not in block} == {"agent-loop"}
     assert "ForceCommand /usr/local/bin/agent-loop-ssh\n" in blocks["agent-loop"]
 
 
