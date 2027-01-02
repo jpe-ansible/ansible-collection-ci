@@ -13,6 +13,10 @@ from types import SimpleNamespace
 import pytest
 from hatchet_work_loop_support import DIFF, FakeContext, LoopVikunja, approval
 
+CHANGED = "TASK [app : Write the file] ***\n--- before\n+++ after\nchanged: [host]\n\n"
+OTHER = "TASK [app : Stamp the run] ***\nchanged: [host]\n\n"
+SAME = "PLAY [Deploy] ***\n\nTASK [app : Read the version] ***\nok: [host]\n\n"
+RECAP = "PLAY RECAP ***\nhost : ok=3 changed=1\n"
 TEXT = "repo: o/r\nproof: app_build_info{version=~\".+\"}\nconverge: apps-site"
 MERGED = "status=merged reason=delivery runs"
 
@@ -29,7 +33,8 @@ class World:
                          {"tag_name": "v2", "html_url": "https://github.com/o/r/releases/v2", "status": "ahead"}]
         self.runs = []
         self.ends = {"check": "success", "converge": "success"}
-        self.verdict = "pass"
+        self.verdict, self.judged = "pass", []
+        self.shown = [SAME + CHANGED + OTHER + RECAP, SAME + OTHER + RECAP]  # the check runs before and after the converge
         self.merges, self.starts = [], []
 
     def bao_read(self, path):
@@ -55,7 +60,8 @@ class World:
         assert url == "https://router.example/mcp-rest/tools/call" and body["server_id"] == "semaphore_read"
         assert body["arguments"]["project_id"] == 2
         run = body["arguments"]["task_id"]
-        answer = json.dumps({"status": self.ends[self.runs[run - 6]]}) if body["name"] == "get_task" else "changed: [host]"
+        check = self.shown[self.runs[: run - 5].count("check") - 1]
+        answer = json.dumps({"status": self.ends[self.runs[run - 6]]}) if body["name"] == "get_task" else check
         return {"content": [{"type": "text", "text": answer}]}
 
     def github_json(self, path):
@@ -89,7 +95,9 @@ def deliver(work_loop, monkeypatch):
     monkeypatch.setattr(module.urllib.request, "urlopen", world.urlopen)
     monkeypatch.setattr(module, "pull_state", lambda *_pull: world.state)
     monkeypatch.setattr(module, "pull_diff", lambda *_pull: world.diff)
-    monkeypatch.setattr(module, "decide", lambda _entry, _data: {"verdict": world.verdict, "reason": "said so"})
+    monkeypatch.setattr(
+        module, "decide", lambda _entry, data: world.judged.append(data) or {"verdict": world.verdict, "reason": "said so"}
+    )
     for task in (module.delivery_read, module.delivery_write):
         async def aio_run(input, task=task):
             return task(input, FakeContext())
@@ -125,6 +133,20 @@ def test_a_validated_pull_request_goes_live_and_its_task_closes_with_the_evidenc
     assert merged.endswith(MERGED)
     assert "pull/3 merged by the loop, release https://github.com/o/r/releases/v2. Check run 6, converge run 7 of apps-site." in evidence
     assert "no answer before the merge, 1 now." in evidence
+    assert world.judged == [{"plan": "dev-job plan:\nrepo: o/r\nGoal.", "output": CHANGED + OTHER}], "the judge reads the changed tasks only"
+
+
+def test_without_a_query_a_second_check_run_proves_the_change(deliver):
+    vikunja = deliver(TEXT.replace('proof: app_build_info{version=~".+"}\n', ""))
+    assert deliver.world.starts == ["check", "converge", "check"] and vikunja.tasks[7]["done"]
+    assert "Check run 6 showed TASK [app : Write the file]; check run 8 after the converge does not." in vikunja.texts(7)[0]
+
+
+@pytest.mark.parametrize("after", [CHANGED + OTHER, CHANGED, OTHER + "TASK [app : Remove it] ***\nchanged: [host]\n"])
+def test_a_second_check_run_that_shows_the_change_or_a_new_one_proves_nothing(deliver, after):
+    deliver.world.shown = [CHANGED + OTHER if OTHER in after else CHANGED, after]
+    vikunja = deliver("repo: o/r\nconverge: apps-site")
+    assert not vikunja.tasks[7]["done"] and "check run 8 after the converge still shows TASK [app" in vikunja.texts(7)[0]
 
 
 def test_an_area_without_a_job_is_through_with_its_release_and_proof(deliver, work_loop):
@@ -132,11 +154,12 @@ def test_an_area_without_a_job_is_through_with_its_release_and_proof(deliver, wo
     vikunja = deliver(TEXT.rsplit("\n", 1)[0])
     assert vikunja.tasks[7]["done"] and deliver.world.starts == []
 
+    assert "no job and no line `proof:`" in deliver("repo: o/r").texts(7)[0]
+
 
 @pytest.mark.parametrize(
     ("change", "text", "reason"),
     [
-        ({}, "repo: o/r", "no line `proof:`"),
         ({"proof": [["1"]]}, TEXT, "has an answer before the merge"),
         ({}, TEXT.replace("apps-site", "nodes-site"), "may not start the job nodes-site"),
         ({"state": ("success", [], "new")}, TEXT, "changed after the verdict"),
@@ -164,6 +187,8 @@ def test_a_task_text_that_changed_after_the_approval_stops_the_merge(deliver):
         ({"ends": {"check": "error"}}, ["check"], "run 6 of apps-site/check ended as error"),
         ({"ends": {"check": ""}}, ["check"], "the job server did not start apps-site/check"),
         ({"verdict": "fail"}, ["check"], "check run 6 does not fit the plan: said so"),
+        ({"shown": [SAME]}, ["check"], "check run 6 shows 0 characters of changes"),
+        ({"shown": [CHANGED + "x" * 100_000]}, ["check"], "characters of changes, the judge reads 1 to 100000"),
         ({"ends": {"check": "success", "converge": "stopped"}}, ["check", "converge"], "ended as stopped"),
         ({"proof": [[]]}, ["check", "converge"], "the step proven was not through"),
         ({"health": ["0"]}, ["check", "converge"], "the step proven was not through"),

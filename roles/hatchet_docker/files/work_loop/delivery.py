@@ -6,6 +6,7 @@ import json
 import os
 import re
 import urllib.request
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from html import escape
 from pathlib import Path
@@ -28,7 +29,8 @@ PROOF_LINE = re.compile(r"^proof: (\S.*)$", re.MULTILINE)
 CONVERGE_LINE = re.compile(r"^converge: ([\w-]+)$", re.MULTILINE)
 INTERVAL = timedelta(minutes=2)
 ROUNDS = 30  # an hour for a release, for one run of a job and for the proof
-MAX_OUTPUT = 100_000  # characters of a check run, from its end, where the recap stands
+MAX_OUTPUT = 100_000  # characters of the changes in a check run that the model judges
+TASK = re.compile(r"^(?=(?:TASK|RUNNING HANDLER|PLAY|PLAY RECAP) (?:\[|\*))", re.MULTILINE)
 
 
 class Stop(Exception):
@@ -52,6 +54,18 @@ def semaphore(tool: str, **arguments) -> str:
     return reply["content"][0]["text"]
 
 
+def changes(state: dict) -> list[str]:
+    """Return the output of each task that the last check run shows as changed, with its diff."""
+    project = start_of(state["job"], "check")["project_id"]
+    output = semaphore("get_task_raw_output", project_id=project, task_id=state["check"])
+    return [part for part in TASK.split(output) if re.search(r"^changed: \[", part, re.MULTILINE)]
+
+
+def names(parts: list[str]) -> list[str]:
+    """Return the name of each task, as its heading gives it."""
+    return [part.split("\n", 1)[0].rstrip("* ") for part in parts]
+
+
 def start_of(job: str, kind: str) -> dict:
     """Return the start address of a job. Only the jobs that the loop may start have one."""
     found = bao_read("config/data/semaphore/work-loop")["data"].get(f"{job}/{kind}")
@@ -68,11 +82,11 @@ def merge(state: dict) -> dict:
     if not (result and judged and judged[2] == "ready" and "dev-job:validated" in label_titles(task) and approved(task)):
         raise Stop("the task has no approved and validated pull request")
     proof, named = PROOF_LINE.search(text), CONVERGE_LINE.search(text)
-    if not proof:
-        raise Stop("the task has no line `proof:` with a query that answers only after the change")
-    if query(proof[1]):
-        raise Stop("the proof query has an answer before the merge, so it proves nothing")
     job = named[1] if named else area_of(result["repo"])["converge"]
+    if not (proof or job):
+        raise Stop("the task has no job and no line `proof:` with a query that answers only after the change")
+    if proof and query(proof[1]):
+        raise Stop("the proof query has an answer before the merge, so it proves nothing")
     for kind in ("check", "converge") if job else ():
         start_of(job, kind)
     owner, name = result["repo"].split("/")
@@ -88,7 +102,7 @@ def merge(state: dict) -> dict:
     change(task["id"], remove=["review"], comment=line)
     pull = f"https://github.com/{owner}/{name}/pull/{result['pr']}"
     return {
-        "repo": result["repo"], "pull": pull, "commit": commit, "proof": proof[1], "job": job,
+        "repo": result["repo"], "pull": pull, "commit": commit, "proof": proof and proof[1], "job": job,
         "plan": task["plan"], "dispatched": task["dispatched_at"],
     }
 
@@ -130,30 +144,42 @@ def finished(state: dict) -> dict:
 
 def fits(state: dict) -> dict:
     """Ask the model whether the check run shows the planned change and nothing else."""
-    output = semaphore(
-        "get_task_raw_output", project_id=start_of(state["job"], "check")["project_id"], task_id=state["check"]
-    )
-    verdict = decide(CHECK, {"plan": state["plan"], "output": output[-MAX_OUTPUT:]})
+    parts = changes(state)
+    output = "".join(parts)
+    if not 0 < len(output) <= MAX_OUTPUT:
+        raise Stop(f"check run {state['check']} shows {len(output)} characters of changes, the judge reads 1 to {MAX_OUTPUT}")
+    verdict = decide(CHECK, {"plan": state["plan"], "output": output})
     if verdict["verdict"] != "pass":
         raise Stop(f"check run {state['check']} does not fit the plan: {verdict['reason']}")
-    return {"fits": verdict["reason"]}
+    return {"fits": verdict["reason"], "before": state["check"], "pending": names(parts)}
+
+
+def settled(state: dict) -> dict:
+    """Return the evidence that a check run after the converge no longer shows what the one before it showed."""
+    before, after = Counter(state["pending"]), Counter(names(changes(state)))
+    if after - before or not before - after:
+        raise Stop(f"check run {state['check']} after the converge still shows {', '.join(after) or 'no change'}")
+    gone = ", ".join(before - after)[:600]
+    return {"evidence": f"Check run {state['before']} showed {gone}; check run {state['check']} after the converge does not."}
 
 
 def proven(state: dict) -> dict:
-    """Return the answer of the task's proof once it has one and the area's own reading is as expected."""
-    values, health = query(state["proof"]), area_of(state["repo"]).get("proof", {})
-    if not values or ("query" in health and [float(value) for value in query(health["query"])] != [float(health["expected"])]):
+    """Return the evidence once the task's query has an answer and the area's own reading is as expected."""
+    values, health = query(state["proof"]) if state["proof"] else [], area_of(state["repo"]).get("proof", {})
+    if "query" in health and [float(value) for value in query(health["query"])] != [float(health["expected"])]:
         return {}
-    return {"value": values[0]}
+    if not state["proof"]:
+        return {"healthy": True}
+    return {"evidence": f"Proof `{state['proof']}`: no answer before the merge, {values[0]} now."} if values else {}
 
 
 def close(state: dict) -> dict:
     """Write the evidence and close the task."""
     minutes = round((datetime.now(UTC) - datetime.fromisoformat(state["dispatched"])).total_seconds() / 60)
-    converged = f"Check run {state['check']}, converge run {state['converge']} of {state['job']}. " if state["job"] else ""
+    converged = f"Check run {state['before']}, converge run {state['converge']} of {state['job']}. " if state["job"] else ""
     text = (
         f"Evidence: {state['pull']} merged by the loop, release {state['release']}. {converged}"
-        f"Proof `{state['proof']}`: no answer before the merge, {state['value']} now. {minutes} minutes from start to proof."
+        f"{state['evidence']} {minutes} minutes from start to proof."
     )
     change(state["task"], values={"done": True}, comment=escape(text, quote=False))
     return {"minutes": minutes}
@@ -168,7 +194,7 @@ def block(state: dict) -> dict:
     return {"reason": state["reason"]}
 
 
-STEPS = {step.__name__: step for step in (merge, released, start, finished, fits, proven, close, block)}
+STEPS = {step.__name__: step for step in (merge, released, start, finished, fits, settled, proven, close, block)}
 
 
 def run_step(input: dict[str, Any], ctx: Context) -> dict:
@@ -231,17 +257,19 @@ async def delivery(input: dict[str, Any], ctx: Context) -> dict:
     try:
         await step("merge")
         await wait("released")
-        for kind in ("check", "converge") if state["job"] else ():
+        # Without a query of its own, a task is proven by a second check run.
+        runs = [("check", "fits"), ("converge", None), *([] if state["proof"] else [("check", "settled")])]
+        for kind, judge in runs if state["job"] else ():
             state["kind"] = kind
             await step("start")
             await wait("finished")
-            if kind == "check":
-                await step("fits", delivery_read)
+            if judge:
+                await step(judge, delivery_read)
         await wait("proven")
         await step("close")
     except Exception as error:
         state["reason"] = str(error) if isinstance(error, Stop) else f"{type(error).__name__}: {error}"
-        await step("block")
+        await step("block", delivery_read)  # a second block does no harm, a missing one hides the stop
     return state
 
 
