@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.34.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.33.2...v0.34.0) (2027-01-02)
+
+
+### Features
+
+* **agent_sandbox:** add an account that only starts the local coding tool ([#246](https://github.com/jpe-ansible/ansible-collection-ci/issues/246)) ([e9fdc7a](https://github.com/jpe-ansible/ansible-collection-ci/commit/e9fdc7a03f4c18ae00e9954b2cb1e40217850bc2))
+
+
+### Bug Fixes
+
+* **hatchet_docker:** name the kind that the task asks for in a refusal ([#248](https://github.com/jpe-ansible/ansible-collection-ci/issues/248)) ([aae21eb](https://github.com/jpe-ansible/ansible-collection-ci/commit/aae21ebb889e73745df35d9362b0e04c7eb196d6))
+
 ## [0.33.2](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.33.1...v0.33.2) (2027-01-02)
 
 
