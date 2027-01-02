@@ -106,7 +106,7 @@ def dispatch_steps(ctx: Context, run: str) -> dict:
             values={"project_id": int(SETTINGS["openhands_project"])},
             comment=comment,
         )
-        start_coder(task["id"], comment)
+        start_coder(task["id"], comment, ctx)
         dispatched.append(task["id"])
     return {"running": running, "ready": len(ready), "in_review": in_review, "dispatched": dispatched}
 

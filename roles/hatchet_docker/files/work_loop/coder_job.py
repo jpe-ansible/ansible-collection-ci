@@ -3,17 +3,17 @@
 import json
 import os
 import re
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import sandbox
-from dev_job import PLAN_MARK
+from dev_job import PLAN_MARK, RESULT, RUN_LIMIT
 from github_audit import github_read
 from hatchet_client import hatchet
 from hatchet_sdk import Context
 from router_io import emit
-from task_item import change, plain
+from task_item import change, notes, plain
 
 AREAS = json.loads(os.environ.get("WORK_LOOP_AREAS", "{}"))
 # Every repository the loop may change: those of OpenHands, then those of the areas.
@@ -26,7 +26,7 @@ PLAN_HEAD = re.compile(
     r"repo: (?P<repo>.+)\ntitle: (?P<title>.+)\nsummary: (?P<summary>.+)\n"
 )
 INTERVAL = timedelta(minutes=2)
-ROUNDS = 34  # 68 minutes, so the result stands before dev_job.RUN_LIMIT ends the attempt
+LIMIT = RUN_LIMIT - timedelta(minutes=10)  # the result stands before the dev job stops waiting for it
 
 
 def area_of(repo: str) -> dict | None:
@@ -40,21 +40,28 @@ def skill_text(skill: dict) -> str:
     return github_read(f"{repo}/contents/{skill['path']}/SKILL.md?ref={commit}", ".raw+json").decode("utf-8")
 
 
-def start_coder(task_id: int, comment: str) -> None:
+def start_coder(task_id: int, comment: str, ctx: Context) -> None:
     """Start the coder for a dispatch comment whose plan names a repository of an area; OpenHands takes the others."""
     plan = PLAN_HEAD.match(plain(comment))
     if plan and area_of(plan["repo"]):
-        coder.run({"task": task_id, **plan.groupdict(), "plan": plan.string[plan.end() :]}, wait_for_result=False)
+        until = (datetime.now(UTC) + LIMIT).isoformat()
+        attempt = {"task": task_id, **plan.groupdict(), "plan": plan.string[plan.end() :], "until": until}
+        try:
+            coder.run(attempt, wait_for_result=False)
+        except Exception as error:  # without this line the task waits for RUN_LIMIT
+            finish(attempt, ctx, "failed", f"the coder did not start: {type(error).__name__}")
 
 
 def finish(input: dict[str, Any], ctx: Context, status: str, reason: str, url: str = "none", head: str = "none") -> dict:
     """Write the result comment that the dev-job workflow reads."""
     reason = " ".join(str(reason).split())[:200] or "no reason given"
-    change(
-        int(input["task"]),
-        comment=f"openhands:{status} {url} task={input['task']} attempt={input['attempt']} repo={input['repo']} "
-        f"head={head} reason={reason}",
-    )
+    written = [match[4] for note in notes(int(input["task"])) if (match := RESULT.fullmatch(note["text"]))]
+    if input["attempt"] not in written:  # a retry follows a write whose answer got lost
+        line = (
+            f"openhands:{status} {url} task={input['task']} attempt={input['attempt']} repo={input['repo']} "
+            f"head={head} reason={reason}"
+        )
+        change(int(input["task"]), comment=line)
     result = {"ended": True, "status": status, "url": url, "head": head}
     emit(ctx, {"event": "coder_result", "task": input["task"], "attempt": input["attempt"], "repo": input["repo"], **result})
     return result
@@ -101,7 +108,9 @@ def coder_check(input: dict[str, Any], ctx: Context) -> dict:
     answer = sandbox.status(input["job"])
     state = answer.get("state")
     if state in ("starting", "running", "retrying"):
-        return {"ended": False}
+        if datetime.now(UTC) < datetime.fromisoformat(input["until"]):
+            return {"ended": False}
+        return finish(input, ctx, "failed", f"the sandbox job took longer than {LIMIT}")
     if state != "succeeded" or not answer.get("output"):
         return finish(input, ctx, "failed", answer.get("reason") or f"the sandbox job ended as {state} without a patch")
     url, head = sandbox.publish(input["repo"], int(input["task"]), input["title"], input["summary"], answer["output"])
@@ -118,11 +127,10 @@ async def coder(input: dict[str, Any], ctx: Context) -> dict:
     """Poll a sandbox job until its pull request appears, and always record how the attempt ended."""
     try:
         started = await coder_start.aio_run(input)
-        for _ in range(ROUNDS):
+        while True:
             await ctx.aio_sleep_for(INTERVAL)
             result = await coder_check.aio_run({**input, **started})
             if result["ended"]:
                 return result
-        raise TimeoutError("the sandbox job took longer than 68 minutes")
     except Exception as error:
         return await coder_check.aio_run({**input, "failed": f"{type(error).__name__}: {error}"})

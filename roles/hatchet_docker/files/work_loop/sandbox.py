@@ -177,12 +177,18 @@ def publish(repo: str, task_id: int, title: str, summary: str, diff: str) -> tup
                 raise
         branch_head = github_json(f"repos/{repo_path}/branches/{quote(branch, safe='')}", token)["commit"]["sha"]
 
+    tree = github_json(f"repos/{repo_path}/git/trees/{default_head}?recursive=1", token)
+    if tree["truncated"]:
+        raise ValueError("the repository has too many files to read their modes")
+    modes = {entry["path"]: int(entry["mode"], 8) for entry in tree["tree"]}
     base_files: dict[str, bytes | None] = {}
     branch_files: dict[str, bytes | None] = {}
 
     def read_default(path: str) -> bytes | None:
+        if path in modes and modes[path] not in MODES:  # the contents API follows a symlink to its target
+            raise ValueError("only regular files are supported")
         if path not in base_files:
-            base_files[path] = _content(repo_path, token, path, default)
+            base_files[path] = _content(repo_path, token, path, default_head)
         return base_files[path]
 
     def read_branch(path: str) -> bytes | None:

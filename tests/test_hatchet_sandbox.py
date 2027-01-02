@@ -124,6 +124,7 @@ class FakeGithub:
         self.default_files = {"a.txt": b"base\n", "stable.txt": b"stable\n"}
         self.files = {"main": dict(self.default_files)}
         self.branches = {"main": "base-head"}
+        self.modes = {}
         self.pulls = []
         self.commits = []
         self.fail_before_pull = fail_before_pull
@@ -146,10 +147,12 @@ class FakeGithub:
         if route.startswith("/repos/o/r/contents/"):
             file = unquote(route.removeprefix("/repos/o/r/contents/"))
             ref = parse_qs(url.query)["ref"][0]
-            content = self.files[ref].get(file)
+            content = self.default_files.get(file) if ref == "base-head" else self.files[ref].get(file)
             if content is None:
                 raise urllib.error.HTTPError(path, 404, "missing", {}, None)
             return {"encoding": "base64", "content": base64.b64encode(content).decode()}
+        if route == "/repos/o/r/git/trees/base-head":
+            return {"truncated": False, "tree": [{"path": file, "mode": self.modes.get(file, "100644")} for file in self.default_files]}
         if route.startswith("/repos/o/r/compare/"):
             branch = unquote(route.rsplit("/", 1)[1]).partition("...")[2]
             changed = [
@@ -211,3 +214,13 @@ def test_publish_retry_after_commit_before_pull_creation_opens_one_pull_request(
 
     assert len(fake.commits) == 1 and len(fake.pulls) == 1
     assert fake.pulls[0]["body"].endswith("Author: qwen-code-local")
+
+
+def test_publish_refuses_a_path_that_is_a_symlink_on_the_default_branch(monkeypatch):
+    fake = FakeGithub()
+    fake.modes["a.txt"] = "120000"
+    diff = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-base\n+changed\n"
+
+    with pytest.raises(ValueError, match="only regular files are supported"):
+        _publish(monkeypatch, fake, diff)
+    assert fake.commits == [] and fake.pulls == []
