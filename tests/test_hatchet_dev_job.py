@@ -6,7 +6,7 @@ import pytest
 
 from hatchet_work_loop_support import DIFF, LoopVikunja, approval, utc
 
-PLAN = "dev-job plan:\nrepo: o/r\n1. Add the pack &amp; test it."
+PLAN = "dev-job plan:\nrepo: o/r\ntitle: feat: add the pack\nsummary: Adds the pack.\n1. Add the pack &amp; test it."
 DISPATCH = f"<pre>openhands:dispatch task=7 attempt=a\n{PLAN}</pre>"
 AGAIN = "openhands:dispatch task=7 attempt=b"
 DONE = "openhands:done https://github.com/o/r/pull/3 task=7 attempt=a repo=o/r head=abc reason=ok"
@@ -48,7 +48,10 @@ def test_a_job_is_planned_for_its_own_repository_or_the_one_the_planner_names(lo
 
     assert loop("dev_job_run", vikunja, dev_plan={"plan": "1. Add <x>.", "repo": "o/other"}) == {"jobs": {7: "planned"}}
 
-    assert vikunja.texts(7) == [f"<pre>dev-job plan:\nrepo: {repo}\n1. Add &lt;x&gt;.</pre>"]
+    assert vikunja.texts(7) == [
+        f"<pre>dev-job plan:\nrepo: {repo}\ntitle: feat: add requested behavior\n"
+        "summary: Adds the requested behavior.\n1. Add &lt;x&gt;.</pre>"
+    ]
     assert vikunja.tasks[7]["description"] == description
     assert vikunja.titles(7) == {"dev-job", "dev-job:planned", "openhands:ready"}
     assert vikunja.writes[0][1].endswith("/comments")
@@ -89,7 +92,9 @@ def test_green_checks_lead_to_one_verdict_per_head(loop, github, verdict, outcom
     assert loop("dev_job_run", vikunja, dev_validate=answer) == {"jobs": {7: outcome}}
 
     data = loop.model.asked[0][1]
-    assert data["plan"] == "dev-job plan:\nrepo: o/r\n1. Add the pack & test it." and data["diff"].startswith("diff --git")
+    assert data["plan"] == (
+        "dev-job plan:\nrepo: o/r\ntitle: feat: add the pack\nsummary: Adds the pack.\n1. Add the pack & test it."
+    ) and data["diff"].startswith("diff --git")
     assert label in vikunja.titles(7) and ("review" in vikunja.titles(7)) is (verdict == "pass")
     assert vikunja.texts(7)[0].startswith(MARK + outcome)
     vikunja.writes.clear()

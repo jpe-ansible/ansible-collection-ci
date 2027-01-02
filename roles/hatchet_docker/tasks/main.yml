@@ -17,6 +17,22 @@
     quiet: true
   when: hatchet_docker_work_loop_enabled | bool
 
+- name: Validate the configured work-loop areas
+  ansible.builtin.assert:
+    that:
+      - hatchet_docker_work_loop_sandbox_host | length > 0
+      - hatchet_docker_work_loop_sandbox_host_key | length > 0
+      - >-
+        hatchet_docker_work_loop_areas.values() | map(attribute='repositories') | flatten
+        | intersect(hatchet_docker_work_loop_repo_allowlist.split(',') | map('trim')) | length == 0
+    fail_msg: >-
+      Sandbox coding areas require a sandbox host and its pinned OpenSSH host key, and repositories that are not on
+      the OpenHands allowlist, because each repository has one coder.
+    quiet: true
+  when:
+    - hatchet_docker_work_loop_enabled | bool
+    - hatchet_docker_work_loop_areas | length > 0
+
 - name: Validate the Hatchet work-loop worker secrets
   ansible.builtin.assert:
     that:

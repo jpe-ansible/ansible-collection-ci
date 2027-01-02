@@ -50,6 +50,8 @@
     hatchet_docker_work_loop_sdk_version: render-sdk-version
     hatchet_docker_work_loop_slack_sdk_version: render-slack-sdk-version
     hatchet_docker_work_loop_unidiff_version: render-unidiff-version
+    hatchet_docker_work_loop_asyncssh_version: render-asyncssh-version
+    hatchet_docker_work_loop_dulwich_version: render-dulwich-version
     hatchet_docker_work_loop_operator_slack_user: render-operator-slack-user
     hatchet_docker_work_loop_router_base_url: https://LLM_ROUTER_HOST/v1
     hatchet_docker_work_loop_model: render-model
@@ -59,6 +61,14 @@
     hatchet_docker_work_loop_vikunja_user: render-loop-account
     hatchet_docker_work_loop_openhands_project: 1
     hatchet_docker_work_loop_repo_allowlist: render/repo
+    hatchet_docker_work_loop_areas:
+      agents:
+        repositories: [o/r]
+        skills: ["https://example.test/skill"]
+        docs: ["https://example.test/docs"]
+        checks: [pytest -q]
+    hatchet_docker_work_loop_sandbox_host: 192.0.2.10
+    hatchet_docker_work_loop_sandbox_host_key: ssh-ed25519 synthetic-host-key
     hatchet_docker_work_loop_audit_task: 2
     hatchet_docker_work_loop_max_runs: 3
     hatchet_docker_work_loop_agent_timeout_s: 400
@@ -208,9 +218,20 @@
             _work_loop_compose_yaml.services['hatchet-work-loop'].environment.WORK_LOOP_OPERATOR_SLACK_USER
             == 'render-operator-slack-user'
           - >-
+            _work_loop_compose_yaml.services['hatchet-work-loop'].environment.WORK_LOOP_AREAS | from_json
+            == {'agents': {'repositories': ['o/r'], 'skills': ['https://example.test/skill'],
+            'docs': ['https://example.test/docs'], 'checks': ['pytest -q']}}
+          - >-
+            _work_loop_compose_yaml.services['hatchet-work-loop'].environment.WORK_LOOP_SANDBOX_HOST
+            == '192.0.2.10'
+          - >-
+            _work_loop_compose_yaml.services['hatchet-work-loop'].environment.WORK_LOOP_SANDBOX_HOST_KEY
+            == 'ssh-ed25519 synthetic-host-key'
+          - >-
             _work_loop_compose_yaml.services['hatchet-work-loop'].command[2]
             == 'python -m pip install --no-cache-dir "hatchet-sdk==' ~ hatchet_docker_work_loop_sdk_version
-            ~ '" "slack_sdk==render-slack-sdk-version" "unidiff==render-unidiff-version" && python worker.py'
+            ~ '" "slack_sdk==render-slack-sdk-version" "unidiff==render-unidiff-version" '
+            ~ '"asyncssh==render-asyncssh-version" "dulwich==render-dulwich-version" && python worker.py'
         fail_msg: The work-loop worker service is missing or renders non-string environment values.
 
     - name: Assert the work-loop placeholder secrets appear only on their own env lines

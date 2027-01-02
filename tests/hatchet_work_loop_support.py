@@ -25,6 +25,9 @@ def _stub_hatchet_sdk() -> types.ModuleType:
         def task(self, **_kwargs):
             return lambda function: function
 
+        def durable_task(self, **_kwargs):
+            return lambda function: function
+
         def worker(self, *_args, **_kwargs):
             return types.SimpleNamespace(start=lambda: None)
 
@@ -65,6 +68,8 @@ class FakeModel:
     def __call__(self, entry, data):
         self.asked.append((entry["name"], data))
         defaults = {"excluded": "none"} if entry["name"] in ("dev_plan", "dev_validate") else {}
+        if entry["name"] == "dev_plan":
+            defaults |= {"title": "feat: add requested behavior", "summary": "Adds the requested behavior."}
         return {"reason": "ok", **defaults, **self.judgments[entry["name"]]}
 
 
@@ -152,13 +157,14 @@ def work_loop(monkeypatch):
     monkeypatch.setitem(sys.modules, "hatchet_sdk", _stub_hatchet_sdk())
     monkeypatch.delenv("WORK_LOOP_HINDSIGHT_URL", raising=False)
     monkeypatch.setenv("WORK_LOOP_REPO_ALLOWLIST", "o/r, o/other")
+    monkeypatch.setenv("WORK_LOOP_AREAS", "{}")
     monkeypatch.setenv("WORK_LOOP_OPENHANDS_PROJECT", "90")
     monkeypatch.setenv("WORK_LOOP_AUDIT_TASK", "1")
     monkeypatch.setenv("WORK_LOOP_SKIP_TOPICS", "private[- ]?thing")
     monkeypatch.setenv("WORK_LOOP_VIKUNJA_USER", "svc-agent-loop")
     monkeypatch.syspath_prepend(str(WORK_LOOP))
-    for name in ("github_audit", "router_io", "hindsight", "dev_job", "start_rules", "task_item", "urgency_score", "slack_ok"):
-        monkeypatch.delitem(sys.modules, name, raising=False)
+    for path in WORK_LOOP.glob("*.py"):
+        monkeypatch.delitem(sys.modules, path.stem, raising=False)
     spec = importlib.util.spec_from_file_location("work_loop_worker", WORK_LOOP / "worker.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
