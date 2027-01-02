@@ -129,9 +129,6 @@ agent_sandbox_dispatch_sources: [agent-dispatch-result.sh, agent-dispatch.sh, di
 agent_sandbox_dispatch_dispatcher: /usr/local/bin/agent-dispatch
 agent_sandbox_dispatch_state_dir: /var/lib/agent-dispatch
 agent_sandbox_job_github_write: false
-# shortcut: matches the medium lane's served window (RTX 6000 vLLM
-# max_model_len); update with the GPU profile until the router exposes it.
-agent_sandbox_opencode_context_tokens: 98304
 agent_sandbox_opencode_output_tokens: 8192
 agent_sandbox_job_entrypoint: /usr/local/lib/agent-sandbox/job-entrypoint
 # Fail ZCode jobs that make no first response within this window.
