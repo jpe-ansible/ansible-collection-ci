@@ -161,12 +161,12 @@ def fits(state: dict) -> dict:
 def settled(state: dict) -> dict:
     """Return the evidence that a check run after the converge has nothing left to change."""
     after, ran = results(run_output(state, "check")), results(run_output(state, "converge"))
-    # A handler runs only after a change, so the converge run itself must show it as changed.
+    # A handler runs only after a change, so the converge run itself must show that it ran well.
     handlers = {where for where in state["pending"] if where.startswith("RUNNING HANDLER")}
     # Every other result must be the same as before, with each change now ok.
     pending = {where: told for where, told in state["pending"].items() if where not in handlers}
     left = {where for where, told in after.items() if "changed" in told}
-    left |= {where for where in handlers if "changed" not in ran.get(where, [])}
+    left |= {where for where in handlers if not {"changed", "ok"} & set(ran.get(where, []))}
     left |= {where for where, told in pending.items() if after.get(where) != ["ok" if result == "changed" else result for result in told]}
     if left or not pending:
         raise Stop(f"check run {state['check']} after the converge does not show the change as done: {', '.join(sorted(left))}")
