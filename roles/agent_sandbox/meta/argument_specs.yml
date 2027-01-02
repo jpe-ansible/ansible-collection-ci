@@ -104,6 +104,25 @@ argument_specs:
       agent_sandbox_allow_sudoers_file:
         type: path
         description: Sudoers file that grants allowlist command access.
+      agent_sandbox_loop_user:
+        type: str
+        description: System user that receives restricted dispatcher access.
+      agent_sandbox_loop_access_enabled:
+        type: bool
+        description: Whether the role configures restricted agent-loop SSH access.
+      agent_sandbox_loop_authorized_keys:
+        type: list
+        elements: str
+        description: SSH public keys allowed to start or read dispatcher jobs.
+      agent_sandbox_loop_authorized_keys_file:
+        type: path
+        description: Authorized keys file used by the agent-loop account.
+      agent_sandbox_loop_command:
+        type: path
+        description: Host command that restricts agent-loop dispatcher requests.
+      agent_sandbox_loop_sudoers_file:
+        type: path
+        description: Sudoers file that grants the agent-loop root dispatcher command.
       agent_sandbox_allowlist_log_dir:
         type: path
         description: Directory that stores allowlist request logs.

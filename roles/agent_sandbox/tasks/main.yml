@@ -68,6 +68,19 @@
       Operator allowlist SSH access requires dispatcher SSH access and at least
       one separate public key.
 
+- name: Validate agent-loop SSH access settings
+  ansible.builtin.assert:
+    that:
+      - >-
+        not agent_sandbox_loop_access_enabled | bool
+        or agent_sandbox_dispatch_access_enabled | bool
+      - >-
+        not agent_sandbox_loop_access_enabled | bool
+        or agent_sandbox_loop_authorized_keys | length > 0
+    fail_msg: >-
+      Agent-loop SSH access requires dispatcher SSH access and at least one
+      separate public key.
+
 - name: Configure dispatcher client access
   ansible.builtin.include_tasks: main/dispatch_access.yml
   when: agent_sandbox_dispatch_access_enabled | bool

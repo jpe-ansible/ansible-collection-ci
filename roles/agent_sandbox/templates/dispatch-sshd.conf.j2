@@ -22,4 +22,17 @@ Match User {{ agent_sandbox_allow_user }}
     PermitTTY no
     PermitUserRC no
 {% endif %}
+{% if agent_sandbox_loop_access_enabled | bool %}
+Match User {{ agent_sandbox_loop_user }}
+    AuthorizedKeysFile {{ agent_sandbox_loop_authorized_keys_file }}
+    AuthorizedPrincipalsFile none
+    AuthorizedPrincipalsCommand none
+    AuthenticationMethods publickey
+    PasswordAuthentication no
+    KbdInteractiveAuthentication no
+    ForceCommand {{ agent_sandbox_loop_command }}
+    DisableForwarding yes
+    PermitTTY no
+    PermitUserRC no
+{% endif %}
 Match all
