@@ -52,7 +52,7 @@ also mint from its own registration set by listing it in
   group, and no container named `seerr-*` runs here.
 - `github_runner_replicas: 0` is the teardown state: units are stopped and
   deregistered, and the token agent is stopped last (a stop must still be
-  able to deregister).
+  able to deregister). A later run leaves the stopped agent alone.
 
 ## Docker volume pruning
 

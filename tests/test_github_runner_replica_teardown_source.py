@@ -135,3 +135,17 @@ def test_no_service_facts_task_feeds_the_stop_loop():
             "populated by service_facts -- that source cannot see an "
             "instantiated systemd template unit"
         )
+
+
+def test_a_host_without_replicas_never_starts_the_token_agent():
+    """The teardown stops the agent, so starting it first would change the host in every run."""
+    role = ROOT / "roles" / "github_runner"
+    steps = {
+        "Enable and start the runner token agent": "tasks/main.yml",
+        "Wait for the agent to render a registration token": "tasks/main.yml",
+        "Restart the runner token agent": "handlers/main.yml",
+    }
+    for name, path in steps.items():
+        when = _find_task(yaml.safe_load((role / path).read_text(encoding="utf-8")), name)["when"]
+        conditions = when if isinstance(when, list) else [when]
+        assert "github_runner_replicas | int > 0" in conditions, name
