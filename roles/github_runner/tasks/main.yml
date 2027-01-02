@@ -258,7 +258,7 @@
     timeout: "{{ github_runner_image_pull_timeout }}"
   timeout: "{{ github_runner_image_pull_timeout }}"
   async: "{{ github_runner_image_pull_timeout }}"
-  poll: 10
+  poll: 1
 
 - name: Read the runner account identity from the image
   ansible.builtin.command:

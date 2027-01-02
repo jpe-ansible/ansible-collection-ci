@@ -23,7 +23,7 @@ def test_runner_image_pull_is_idempotent_and_polls_for_cold_pull():
     assert module["timeout"] == PULL_TIMEOUT_VARIABLE
     assert task["timeout"] == PULL_TIMEOUT_VARIABLE
     assert task["async"] == PULL_TIMEOUT_VARIABLE
-    assert int(task["poll"]) == 10
+    assert int(task["poll"]) == 1
 
     defaults = yaml.safe_load(DEFAULTS_FILE.read_text(encoding="utf-8"))
     assert int(defaults["github_runner_image_pull_timeout"]) > 240

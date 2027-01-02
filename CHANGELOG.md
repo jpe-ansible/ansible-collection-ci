@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.34.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.34.0...v0.34.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* end async steps as soon as their work is done ([#247](https://github.com/jpe-ansible/ansible-collection-ci/issues/247)) ([22f7288](https://github.com/jpe-ansible/ansible-collection-ci/commit/22f72882ba4818c12904b954d564a3f6b939280a))
+
 ## [0.34.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.33.2...v0.34.0) (2027-01-02)
 
 
