@@ -114,7 +114,8 @@ class DevJobs:
         }
         answer = self.judge("dev_plan", data, ctx, run)
         plan, repo = answer["plan"].strip(), data["repo"] or answer["repo"]
-        kind, words = answer["excluded"], excluded_kind(plain(f"{job.get('title')}\n{description}\n{plan}"), OPERATOR_KINDS)
+        kind, asked = answer["excluded"], f"{job.get('title')}\n{description}"
+        words = excluded_kind(plain(asked), OPERATOR_KINDS) or excluded_kind(plain(f"{asked}\n{plan}"), OPERATOR_KINDS)
         if repo not in self.repos:
             refused = {"kind": "repository", "by": "allowlist"}
         elif kind != "none":

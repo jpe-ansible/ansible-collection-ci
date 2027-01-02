@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - hatchet_docker - Report the excluded kind that the task itself names before one that only the plan names.

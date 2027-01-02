@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Passes on one job start with the local coding tool, or one status read. The dispatcher parses the same line again.
+set -eu
+export LC_ALL=C
+
+refuse() {
+  printf '%s\n' 'agent-loop: refused' >&2
+  exit 64
+}
+
+line=${SSH_ORIGINAL_COMMAND-}
+start='start --profile trusted-local qwen-code-local '
+case "$line" in
+  "$start"*)
+    rest=${line#"$start"}
+    # Split where the dispatcher splits, so that no option can follow the repository unseen.
+    repo=${rest%%[[:space:]]*}
+    prompt=${rest#"$repo"}
+    prompt=${prompt#"${prompt%%[![:space:]]*}"}
+    [[ $repo =~ ^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._][A-Za-z0-9._-]*$ ]] || refuse
+    [[ -n $prompt && $prompt != -* ]] || refuse
+    ;;
+  'status '*)
+    [[ ${line#'status '} =~ ^j-[0-9a-f]{16}$ ]] || refuse
+    ;;
+  *) refuse ;;
+esac
+
+exec /usr/bin/sudo -n {{ agent_sandbox_dispatch_root_command }}
