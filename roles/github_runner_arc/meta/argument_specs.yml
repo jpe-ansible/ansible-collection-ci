@@ -207,6 +207,12 @@ argument_specs:
         type: str
         default: ""
         description: URL of a PyPI mirror. Jobs see it as C(PIP_INDEX_URL). Empty means no mirror.
+      github_runner_arc_tofu_plugin_cache_path:
+        type: path
+        default: /var/cache/tofu-plugins
+        description:
+          - Directory of the runner host that keeps OpenTofu providers between jobs, one per runner group.
+          - Jobs see it through C(TF_PLUGIN_CACHE_DIR).
 
       # GitHub credentials
       github_runner_arc_app_secret_path:
