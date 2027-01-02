@@ -46,6 +46,12 @@ agent_sandbox_allow_authorized_keys: []
 agent_sandbox_allow_authorized_keys_file: /etc/ssh/agent-sandbox-allow-keys/agent-allow
 agent_sandbox_allow_command: /usr/local/bin/agent-allow
 agent_sandbox_allow_sudoers_file: /etc/sudoers.d/agent-sandbox-allow
+agent_sandbox_loop_access_enabled: false
+agent_sandbox_loop_user: agent-loop
+agent_sandbox_loop_authorized_keys: []
+agent_sandbox_loop_authorized_keys_file: /etc/ssh/agent-sandbox-loop-keys/agent-loop
+agent_sandbox_loop_command: /usr/local/bin/agent-loop-ssh
+agent_sandbox_loop_sudoers_file: /etc/sudoers.d/agent-sandbox-loop
 agent_sandbox_allowlist_log_dir: /var/log/agent-sandbox
 agent_sandbox_allowlist_log_file: >-
   {{ agent_sandbox_allowlist_log_dir }}/allowed-domains.log
