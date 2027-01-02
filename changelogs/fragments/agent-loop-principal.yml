@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - agent_sandbox - Accept a certificate for the C(agent-loop) account without a principals file from another role.
