@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.37.3](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.37.2...v0.37.3) (2027-01-02)
+
+
+### Bug Fixes
+
+* **hatchet_docker:** read the sandbox job id from its field ([#275](https://github.com/jpe-ansible/ansible-collection-ci/issues/275)) ([7b4bef3](https://github.com/jpe-ansible/ansible-collection-ci/commit/7b4bef3c239f9928747043605089ecd87d15edaa))
+
 ## [0.37.2](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.37.1...v0.37.2) (2027-01-02)
 
 
