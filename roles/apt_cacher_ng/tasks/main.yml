@@ -24,6 +24,7 @@
     name: apt-cacher-ng
     state: present
     update_cache: true
+    cache_valid_time: 3600
   register: apt_cacher_ng_package_install
 
 - name: Remove the policy-rc.d install guard
