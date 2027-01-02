@@ -80,7 +80,7 @@
     # different one.
   timeout: "{{ github_runner_data_mkfs_timeout }}"
   async: "{{ github_runner_data_mkfs_timeout }}"
-  poll: 10
+  poll: 1
 
 - name: Read the Docker data filesystem UUID
   ansible.builtin.command:
