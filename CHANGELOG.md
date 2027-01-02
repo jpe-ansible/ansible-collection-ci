@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.36.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.35.0...v0.36.0) (2027-01-02)
+
+
+### Features
+
+* **hatchet_docker:** send the tasks of an area to the sandbox coder ([#258](https://github.com/jpe-ansible/ansible-collection-ci/issues/258)) ([9e0f739](https://github.com/jpe-ansible/ansible-collection-ci/commit/9e0f7399087485932b4c8ebf80f3372c50e73c78))
+
+
+### Bug Fixes
+
+* **github_runner:** leave the stopped token agent alone without replicas ([#263](https://github.com/jpe-ansible/ansible-collection-ci/issues/263)) ([33c16b0](https://github.com/jpe-ansible/ansible-collection-ci/commit/33c16b057138ef765c6b3d2959874bf11a9eff72))
+
 ## [0.35.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.34.2...v0.35.0) (2027-01-02)
 
 
