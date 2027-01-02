@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.37.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.36.0...v0.37.0) (2027-01-02)
+
+
+### Features
+
+* **hatchet_docker:** deliver a validated pull request to a proven change ([#260](https://github.com/jpe-ansible/ansible-collection-ci/issues/260)) ([549ff84](https://github.com/jpe-ansible/ansible-collection-ci/commit/549ff84def173ac44ec0d7934e4b2b4aef84d73f))
+
 ## [0.36.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.35.0...v0.36.0) (2027-01-02)
 
 
