@@ -116,19 +116,19 @@ class DevJobs:
         plan, repo = answer["plan"].strip(), data["repo"] or answer["repo"]
         if repo not in self.repos:
             emit(ctx, {"event": "refused", "run": run, "task": job["id"], "kind": "repository", "by": "allowlist"})
+        kind, words = answer["excluded"], excluded_kind(plain(f"{job.get('title')}\n{description}\n{plan}"), OPERATOR_KINDS)
+        if kind != "none" or words:
+            source = {"kind": words, "by": "words"} if kind == "none" else {"kind": kind, "by": "planner"}
+            emit(ctx, {"event": "refused", "run": run, "task": job["id"], **source})
         if not plan or repo not in self.repos:
             return self.block(job, f"the planner refused: {answer['reason']}"[:200])
         text = f"{PLAN_MARK}\nrepo: {repo}\n{plan[:4000]}"
         # The plan is on the task before the label lets a dispatch start.
         change(job["id"], comment=f"<pre>{escape(text, quote=False)}</pre>")
         change(job["id"], add=["dev-job:planned", "openhands:ready"])
-        kind, words = answer["excluded"], excluded_kind(plain(f"{job.get('title')}\n{description}\n{plan}"), OPERATOR_KINDS)
         if kind != "none":
-            emit(ctx, {"event": "refused", "run": run, "task": job["id"], "kind": kind, "by": "planner"})
             change(job["id"], add=["operator:step"], comment=f"dev-job: not started, a change of the kind {kind} waits for the operator")
-        elif words:
-            emit(ctx, {"event": "refused", "run": run, "task": job["id"], "kind": words, "by": "words"})
-        elif is_simple(job, repo):
+        elif not words and is_simple(job, repo):
             change(job["id"], add=["approved"], comment=f"work-loop ok: simple by the loop text={text_sum(job)}")
         return "planned"
 

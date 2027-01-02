@@ -71,6 +71,17 @@ def test_a_word_of_an_excluded_kind_stops_the_start_but_not_an_approval(loop, ca
     assert loop("dispatch", vikunja)["dispatched"] == []
 
 
+@pytest.mark.parametrize(("excluded", "description", "line"), [
+    ("firewall", SIMPLE, '"kind": "firewall", "by": "planner"'),
+    ("none", SIMPLE + "<p>Rotate the access token.</p>", '"kind": "access", "by": "words"'),
+])
+def test_a_refusal_without_a_plan_still_names_its_kind(loop, capsys, excluded, description, line):
+    vikunja = LoopVikunja({**new(description), "labels": ("dev-job", "size:1")})
+    answer = {**PLAN_ANSWER, "plan": "", "excluded": excluded}
+    assert loop("dev_job_run", vikunja, dev_plan=answer) == {"jobs": {7: "blocked"}}
+    assert line in capsys.readouterr().out
+
+
 def test_a_repository_outside_the_allowlist_is_refused(loop, capsys):
     vikunja = LoopVikunja({**new(SIMPLE.replace("o/r", "client/app")), "labels": ("dev-job", "size:1")})
     loop("dev_job_run", vikunja, dev_plan={**PLAN_ANSWER, "repo": "client/app"})
