@@ -111,14 +111,13 @@ SSH host and its public host key, and a repository of an area cannot be on the O
 the sandbox without credentials; the worker publishes its patch as a pull request. For that, each repository of an area
 needs the OpenBao path `github-merge/token/work-loop-merge-<owner>-<repository>`, with the owner in lower case.
 
-`delivery` takes a pull request of an area from its passing verdict to a closed task: it merges the judged head, waits
-for the release that holds the commit, starts the check run of the job, lets the model compare its output with the plan,
-starts the real run, asks for the proof and writes the evidence on the task. The task text may hold `proof: <PromQL>`,
-a query without an answer before the change, and `converge: <job>` in place of the `converge` of its area. Without
-`proof:`, a second check run is the proof: on every host, a task that the first one would change must now be ok, and no
-new change may show. An empty `converge` starts no job, so the task then needs its `proof:`. An area may also have
-`proof: {query, expected}`, a reading that shows its health. The jobs need signed start addresses in the OpenBao record
-`config/semaphore/work-loop`. Any step that does not end well blocks the task with the reason.
+`delivery` takes a pull request of an area from its passing verdict to a closed task: merge of the judged head, release,
+check run, comparison with the plan, real run, proof, and the evidence on the task. The task text may hold
+`proof: <PromQL>`, a query without an answer before the change, and `converge: <job>` in place of the `converge` of its
+area. Without `proof:`, a second check run is the proof: on every host, a task that the first one would change must now
+be ok, and no new change may show. An empty `converge` starts no job, so the task needs its `proof:`. An area may have
+`proof: {query, expected}`, a reading of its health. The jobs need signed start addresses in the OpenBao record
+`config/semaphore/work-loop`. A step that does not end well blocks the task with the reason.
 
 Set `hatchet_docker_work_loop_operator_slack_user` to the approving Slack user id to start the Socket Mode listener.
 It records `Yes`, `Yes, first`, and `Never` clicks
