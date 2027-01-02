@@ -1,0 +1,4 @@
+---
+minor_changes:
+  - hatchet_docker - Merge, release, converge and prove a validated pull request of an area, then close its task.
+  - hatchet_docker - Add O(hatchet_docker_work_loop_metrics_url) for the proof query of a delivered task.

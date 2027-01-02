@@ -69,6 +69,7 @@
         checks: [pytest -q]
     hatchet_docker_work_loop_sandbox_host: 192.0.2.10
     hatchet_docker_work_loop_sandbox_host_key: ssh-ed25519 synthetic-host-key
+    hatchet_docker_work_loop_metrics_url: https://METRICS_HOST
     hatchet_docker_work_loop_audit_task: 2
     hatchet_docker_work_loop_max_runs: 3
     hatchet_docker_work_loop_agent_timeout_s: 400

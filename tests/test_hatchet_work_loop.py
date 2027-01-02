@@ -231,7 +231,7 @@ def test_the_labels_a_duplicate_run_writes_are_expected_by_the_comparison(work_l
 
 
 def test_every_catalog_entry_has_a_closed_schema_and_no_unfilled_setting(work_loop):
-    assert set(work_loop.DECISIONS) == {"dev_plan", "dev_validate"}
+    assert set(work_loop.DECISIONS) == {"converge_check", "dev_plan", "dev_validate"}
     assert set(work_loop.FANOUTS) == {"coding", "triage"}
     for entry in [*work_loop.DECISIONS.values(), *work_loop.FANOUTS.values()]:
         schema = entry["schema"]
