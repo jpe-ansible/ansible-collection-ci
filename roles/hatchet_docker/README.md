@@ -115,7 +115,7 @@ needs the OpenBao path `github-merge/token/work-loop-merge-<owner>-<repository>`
 check run, comparison with the plan, real run, proof, and the evidence on the task. The task text may hold
 `proof: <PromQL>`, a query without an answer before the change, and `converge: <job>` in place of the `converge` of its
 area. Without `proof:`, a second check run is the proof: each task that the first one would change must now be ok for
-every host and item, and no new change may show. An empty `converge` starts no job, so the task needs its `proof:`. An area may have
+every host and item, and nothing may be left to change. An empty `converge` starts no job, so the task needs its `proof:`. An area may have
 `proof: {query, expected}`, a reading of its health. The jobs need signed start addresses in the OpenBao record
 `config/semaphore/work-loop`. A step that does not end well blocks the task with the reason.
 

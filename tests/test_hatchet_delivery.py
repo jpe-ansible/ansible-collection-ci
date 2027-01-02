@@ -36,7 +36,7 @@ class World:
         self.runs = []
         self.ends = {"check": "success", "converge": "success"}
         self.verdict, self.judged = "pass", []
-        self.shown = [SAME + CHANGED + OTHER + HANDLER + RECAP, SAME + DONE + OTHER + RECAP]  # the check runs before and after the converge
+        self.shown = [SAME + CHANGED + OTHER + HANDLER + RECAP, SAME + DONE + OTHER.replace("changed:", "ok:") + RECAP]  # the check runs before and after the converge
         self.merges, self.starts = [], []
 
     def bao_read(self, path):
@@ -141,22 +141,22 @@ def test_a_validated_pull_request_goes_live_and_its_task_closes_with_the_evidenc
 def test_without_a_query_a_second_check_run_proves_the_change(deliver):
     vikunja = deliver(TEXT.replace('proof: app_build_info{version=~".+"}\n', ""))
     assert deliver.world.starts == ["check", "converge", "check"] and vikunja.tasks[7]["done"]
-    assert "Check run 6 would change TASK [app : Write the file]; check run 8 finds it done." in vikunja.texts(7)[0]
+    assert "Check run 6 would change TASK [app : Stamp the run], TASK [app : Write the file]; check run 8 finds it done." in vikunja.texts(7)[0]
 
 
 @pytest.mark.parametrize(
     "after",
     [
-        CHANGED.replace("[host]", "[host]\nchanged: [second]") + OTHER,
-        DONE.replace("[host]", "[host]\nok: [second]") + OTHER + "TASK [app : Remove it] ***\nchanged: [host]\n",
-        DONE.replace("ok:", "skipping:") + OTHER,
-        DONE.replace("[host]", "[host]\nchanged: [second]") + OTHER,
-        DONE + OTHER,
+        CHANGED.replace("[host]", "[host]\nchanged: [second]"),
+        DONE.replace("[host]", "[host]\nok: [second]") + OTHER,
+        DONE.replace("ok:", "skipping:"),
+        DONE.replace("[host]", "[host]\nchanged: [second]"),
+        DONE,
     ],
-    ids=["still pending", "a new change", "skipped", "one host pending", "one host missing"],
+    ids=["still pending", "something left to change", "skipped", "one host pending", "one host missing"],
 )
 def test_a_second_check_run_that_does_not_find_the_change_on_every_host_proves_nothing(deliver, after):
-    deliver.world.shown = [CHANGED.replace("[host]", "[host]\nchanged: [second]") + OTHER, after]
+    deliver.world.shown = [CHANGED.replace("[host]", "[host]\nchanged: [second]"), after]
     vikunja = deliver("repo: o/r\nconverge: apps-site")
     assert not vikunja.tasks[7]["done"] and "check run 8 after the converge does not show the change" in vikunja.texts(7)[0]
 
