@@ -15,6 +15,7 @@
       - xz-utils
     state: present
     update_cache: true
+    cache_valid_time: 3600
   register: verdaccio_cache_runtime_packages
 
 - name: Create verdaccio_cache service group
