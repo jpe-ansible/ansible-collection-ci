@@ -61,11 +61,12 @@ def has_result(input: dict[str, Any]) -> bool:
 def finish(input: dict[str, Any], ctx: Context, status: str, reason: str, url: str = "none", head: str = "none") -> dict:
     """Write the result comment that the dev-job workflow reads."""
     reason = " ".join(str(reason).split())[:200] or "no reason given"
-    line = (
-        f"openhands:{status} {url} task={input['task']} attempt={input['attempt']} repo={input['repo']} "
-        f"head={head} reason={reason}"
-    )
-    change(int(input["task"]), comment=line)
+    if not has_result(input):  # a retry follows a write whose answer got lost
+        line = (
+            f"openhands:{status} {url} task={input['task']} attempt={input['attempt']} repo={input['repo']} "
+            f"head={head} reason={reason}"
+        )
+        change(int(input["task"]), comment=line)
     result = {"ended": True, "status": status, "url": url, "head": head}
     emit(ctx, {"event": "coder_result", "task": input["task"], "attempt": input["attempt"], "repo": input["repo"], **result})
     return result
@@ -107,9 +108,6 @@ def coder_start(input: dict[str, Any], ctx: Context) -> dict:
 )
 def coder_check(input: dict[str, Any], ctx: Context) -> dict:
     """Read one sandbox job, then publish its patch and the result of the attempt when it ends."""
-    # The first result is final: a write or a start whose answer got lost leaves one and is then tried again or runs on.
-    if has_result(input):
-        return {"ended": True}
     if "failed" in input:
         return finish(input, ctx, "failed", input["failed"])
     answer = sandbox.status(input["job"])
@@ -120,6 +118,8 @@ def coder_check(input: dict[str, Any], ctx: Context) -> dict:
         return finish(input, ctx, "failed", f"the sandbox job took longer than {LIMIT}")
     if state != "succeeded" or not answer.get("output"):
         return finish(input, ctx, "failed", answer.get("reason") or f"the sandbox job ended as {state} without a patch")
+    if has_result(input):  # the first result is final: a coder whose start got no answer runs on after a recorded failure
+        return {"ended": True}
     url, head = sandbox.publish(input["repo"], int(input["task"]), input["title"], input["summary"], answer["output"])
     return finish(input, ctx, "done", "patch published", url, head)
 
