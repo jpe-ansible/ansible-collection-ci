@@ -64,8 +64,8 @@
     hatchet_docker_work_loop_areas:
       agents:
         repositories: [o/r]
-        skills: [https://example.test/skill]
-        docs: [https://example.test/docs]
+        skills: ["https://example.test/skill"]
+        docs: ["https://example.test/docs"]
         checks: [pytest -q]
     hatchet_docker_work_loop_sandbox_host: 192.0.2.10
     hatchet_docker_work_loop_sandbox_host_key: ssh-ed25519 synthetic-host-key
