@@ -19,6 +19,7 @@
       - sudo
     state: present
     update_cache: true
+    cache_valid_time: 3600
   register: devpi_server_runtime_packages
 
 - name: Create devpi_server service group
