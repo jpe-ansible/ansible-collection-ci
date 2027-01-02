@@ -148,3 +148,16 @@ def test_scale_set_chart_loops_and_token_references_are_hidden():
         serialized = yaml.safe_dump(task)
         if "github_token" in serialized or "ACCESS_TOKEN" in serialized:
             assert task.get("no_log") is True
+
+
+def test_each_runner_group_keeps_its_own_providers_between_jobs():
+    spec = _pod_spec()
+    runner = next(container for container in spec["containers"] if container["name"] == "runner")
+    env = {entry["name"]: entry["value"] for entry in runner["env"]}
+    mounts = {mount["name"]: mount["mountPath"] for mount in runner["volumeMounts"]}
+    volume = next(entry for entry in spec["volumes"] if entry["name"] == "tofu-plugins")
+
+    assert mounts["tofu-plugins"] == env["TF_PLUGIN_CACHE_DIR"]
+    assert _render_value(volume["hostPath"]["path"], item={"group": "runners-public"}) == (
+        f"{DEFAULTS['github_runner_arc_tofu_plugin_cache_path']}/runners-public"
+    )

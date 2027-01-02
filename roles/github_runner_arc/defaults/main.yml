@@ -89,6 +89,8 @@ github_runner_arc_runner_image: "ghcr.io/actions/actions-runner:latest"
 github_runner_arc_registry_mirror: ""
 # The PyPI index URL for a job's pip. Empty means pip's own default.
 github_runner_arc_pypi_index_url: ""
+# Host directory that keeps OpenTofu providers between jobs, with one directory per runner group.
+github_runner_arc_tofu_plugin_cache_path: /var/cache/tofu-plugins
 github_runner_arc_runner_cpu_request: "1"
 github_runner_arc_runner_memory_request: "3Gi"
 github_runner_arc_runner_cpu_limit: "2"

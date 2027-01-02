@@ -58,6 +58,7 @@ Its key is stored in the cluster that runs the privileged job pods.
 | `github_runner_arc_listener_metrics_node_port` | `30880` | Node port of the listener metrics |
 | `github_runner_arc_registry_mirror` | `""` | Host and port of a Docker Hub mirror |
 | `github_runner_arc_pypi_index_url` | `""` | URL of a PyPI mirror for jobs |
+| `github_runner_arc_tofu_plugin_cache_path` | `/var/cache/tofu-plugins` | Host directory that keeps OpenTofu providers between jobs |
 
 The scheduler places pods by memory request. For all scale sets together, keep the sum of `max_runners` times the memory
 request below the memory of the host.

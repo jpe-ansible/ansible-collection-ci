@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    github_runner_arc - runners keep OpenTofu providers between jobs, in one host directory per runner group
+    (``github_runner_arc_tofu_plugin_cache_path``).
