@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.37.5](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.37.4...v0.37.5) (2027-01-02)
+
+
+### Bug Fixes
+
+* **hatchet_docker:** keep the work loop's plan to the scope of the task ([#281](https://github.com/jpe-ansible/ansible-collection-ci/issues/281)) ([ec1da25](https://github.com/jpe-ansible/ansible-collection-ci/commit/ec1da258a77879313b5985b94c81c54304f2bde2))
+
 ## [0.37.4](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.37.3...v0.37.4) (2027-01-02)
 
 
