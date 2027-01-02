@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.33.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.33.0...v0.33.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **hatchet_docker:** merge only what an explicit policy allows ([#240](https://github.com/jpe-ansible/ansible-collection-ci/issues/240)) ([06c96e0](https://github.com/jpe-ansible/ansible-collection-ci/commit/06c96e04de2374760dd7c2c40de7a80a0786635c))
+
 ## [0.33.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.32.0...v0.33.0) (2027-01-01)
 
 
