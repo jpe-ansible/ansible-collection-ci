@@ -17,12 +17,13 @@ def excluded_kind(text: str, kinds: tuple[str, ...] = tuple(POLICY["terms"])) ->
     return next((kind for kind in kinds if any(f" {term}" in words for term in POLICY["terms"][kind])), "")
 
 
-def in_group(path: str, group: str) -> bool:
-    """Return whether a pattern of the group matches the whole path."""
-    return any(PurePosixPath(path).full_match(pattern) for pattern in POLICY["paths"][group])
+def in_group(path: str, group: str, repo: str) -> bool:
+    """Return whether a pattern of the group matches the whole path in this repository."""
+    patterns = POLICY["paths"][group] + (POLICY["code"].get(repo, []) if group == "code" else [])
+    return any(PurePosixPath(path).full_match(pattern) for pattern in patterns)
 
 
-def excluded_change(diff: str) -> str:
+def excluded_change(diff: str, repo: str) -> str:
     """Return why a person merges this diff, or an empty string when the loop may."""
     try:
         patch = PatchSet.from_string(diff)
@@ -38,7 +39,7 @@ def excluded_change(diff: str) -> str:
         if file.is_binary_file or not (file or file.is_rename):
             return "unreadable"
         paths = {file.source_file.removeprefix("a/"), file.target_file.removeprefix("b/")} - {"/dev/null"}
-        groups = [{group for group in POLICY["paths"] if in_group(path, group)} for path in paths]
+        groups = [{group for group in POLICY["paths"] if in_group(path, group, repo)} for path in paths]
         if any(not found or "guard" in found for found in groups):
             return "guard"
         if file.is_removed_file:

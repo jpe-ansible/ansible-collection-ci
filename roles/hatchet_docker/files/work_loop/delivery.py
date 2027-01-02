@@ -96,7 +96,7 @@ def merge(state: dict) -> dict:
     checks, _reasons, head = pull_state(owner, name, result["pr"])
     if (checks, head) != ("success", judged[1]):
         raise Stop("the pull request changed after the verdict")
-    if kind := excluded_change(pull_diff(owner, name, result["pr"])):
+    if kind := excluded_change(pull_diff(owner, name, result["pr"]), result["repo"]):
         raise Stop(f"a person merges it, the diff shows a change of the kind {kind}")
     token = bao_read(f"github-merge/token/work-loop-merge-{owner.lower()}-{name}")["token"]
     path = f"https://api.github.com/repos/{owner}/{name}/pulls/{result['pr']}"

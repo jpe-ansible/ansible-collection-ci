@@ -79,7 +79,17 @@ def rename(old, new):
     (new_file("tests/test_a.py", "+    password = 'x'"), ""),
 ])
 def test_the_loop_merges_only_what_the_policy_allows(loop, change, reason):
-    assert sys.modules["merge_policy"].excluded_change(change) == reason
+    assert sys.modules["merge_policy"].excluded_change(change, "o/r") == reason
+
+
+@pytest.mark.parametrize(("repo", "path", "reason"), [
+    ("jpe-nix/nix-hermes", "lib/bundle.nix", ""),
+    ("jpe-nix/nix-hermes", "data/shared-skills-allowlist.nix", "guard"),
+    ("jpe-nix/nix-hermes", "flake.nix", "guard"),
+    ("o/r", "lib/bundle.nix", "guard"),
+])
+def test_only_the_named_repository_has_more_code_paths(loop, repo, path, reason):
+    assert sys.modules["merge_policy"].excluded_change(patch(path, "+  color = 1;"), repo) == reason
 
 
 @pytest.mark.parametrize(("change", "answer", "log"), [
