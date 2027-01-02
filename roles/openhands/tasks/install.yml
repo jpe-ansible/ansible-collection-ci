@@ -44,6 +44,7 @@
       - xz-utils
     state: present
     update_cache: true
+    cache_valid_time: 3600
   register: openhands_install_packages
 
 - name: Create the Agent Canvas install directory
