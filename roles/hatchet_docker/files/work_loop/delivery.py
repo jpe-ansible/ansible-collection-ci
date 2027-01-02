@@ -46,7 +46,7 @@ def query(expression: str) -> list[str]:
 def semaphore(tool: str, **arguments) -> str:
     """Call one of the read tools for job runs through the LLM router."""
     base = os.environ["LLM_ROUTER_BASE_URL"].rstrip("/").removesuffix("/v1")
-    body = {"server_id": "semaphore_read", "name": tool, "arguments": arguments}
+    body = {"server_id": "semaphore_write", "name": tool, "arguments": arguments}
     reply = http_json(base + "/mcp-rest/tools/call", os.environ["WORK_LOOP_ROUTER_KEY"], body)
     if reply.get("isError"):
         raise RuntimeError(f"the tool {tool} failed")

@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - hatchet_docker - Read job runs through the C(semaphore_write) server of the router.
