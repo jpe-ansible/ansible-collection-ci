@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - agent_sandbox - Install the principals file that lets the C(agent-loop) account log in with a certificate.

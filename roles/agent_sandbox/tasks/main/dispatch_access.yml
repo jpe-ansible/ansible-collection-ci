@@ -162,6 +162,16 @@
     mode: "0644"
   when: agent_sandbox_loop_access_enabled | bool
 
+# The sshd of Debian 12 and 13 refuses every certificate when a Match block sets AuthorizedPrincipalsFile to none.
+- name: Install the agent-loop certificate principal
+  ansible.builtin.copy:
+    content: "{{ agent_sandbox_loop_user }}\n"
+    dest: "{{ agent_sandbox_loop_authorized_keys_file }}-principals"
+    owner: root
+    group: root
+    mode: "0644"
+  when: agent_sandbox_loop_access_enabled | bool
+
 - name: Install the agent-loop forced command
   ansible.builtin.template:
     src: agent-loop-ssh.sh.j2
