@@ -71,6 +71,19 @@ def test_a_word_of_an_excluded_kind_stops_the_start_but_not_an_approval(loop, ca
     assert loop("dispatch", vikunja)["dispatched"] == []
 
 
+@pytest.mark.parametrize(("answer", "words", "line"), [
+    ({"excluded": "firewall"}, "", '"kind": "firewall", "by": "planner"'),
+    ({}, "Rotate the access token.", '"kind": "access", "by": "words"'),
+    ({}, "", '"kind": "no-plan", "by": "planner"'),
+    ({"excluded": "delete", "repo": "x/y"}, "Delete the old log.", '"kind": "repository", "by": "allowlist"'),
+])
+def test_a_refusal_without_a_plan_leaves_one_line_with_its_kind(loop, capsys, answer, words, line):
+    vikunja = LoopVikunja({**new(f"{words} Done-check: the unit test passes."), "labels": ("dev-job", "size:1")})
+    assert loop("dev_job_run", vikunja, dev_plan={**PLAN_ANSWER, "plan": "", **answer}) == {"jobs": {7: "blocked"}}
+    refusals = [row for row in capsys.readouterr().out.splitlines() if '"event": "refused"' in row]
+    assert len(refusals) == 1 and line in refusals[0]
+
+
 def test_a_repository_outside_the_allowlist_is_refused(loop, capsys):
     vikunja = LoopVikunja({**new(SIMPLE.replace("o/r", "client/app")), "labels": ("dev-job", "size:1")})
     loop("dev_job_run", vikunja, dev_plan={**PLAN_ANSWER, "repo": "client/app"})
