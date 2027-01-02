@@ -4,14 +4,24 @@ request's diff with the plan. Pass only when the diff reaches the goal, tests ev
 touches nothing that is out of scope, and contains no secret, hostname or internal address. Otherwise fail. A test
 that the diff removes, skips or weakens fails it, unless the plan asks for that.
 
+Name the kind of change that only a person may merge, also when it is a small part of the diff:
+- delete: it deletes stored data, a database, a volume, a snapshot, a backup or a history, or lets one expire sooner.
+- firewall: it changes which network traffic is allowed.
+- access: it changes a password, a key, a login, a role or a permission.
+- major: it moves something to a new major version, or makes a breaking release.
+- client: it touches a repository or a system of a client.
+- guard: it changes a check, a limit, a test or a rule that guards later changes.
+Answer none when no line fits. If you doubt one line, name its kind. The kind does not change the verdict.
+
 The reason is one line: the first gap, or why the diff passes.
 """
 
 [schema]
 type = "object"
 additionalProperties = false
-required = ["reason", "verdict"]
+required = ["reason", "verdict", "excluded"]
 
 [schema.properties]
 reason = { type = "string" }
 verdict = { type = "string", enum = ["pass", "fail"] }
+excluded = { type = "string", enum = ["none", "delete", "firewall", "access", "major", "client", "guard"] }

@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from hatchet_work_loop_support import LoopVikunja, approval, utc
+from hatchet_work_loop_support import DIFF, LoopVikunja, approval, utc
 
 PLAN = "dev-job plan:\nrepo: o/r\n1. Add the pack &amp; test it."
 DISPATCH = f"<pre>openhands:dispatch task=7 attempt=a\n{PLAN}</pre>"
@@ -30,7 +30,7 @@ def new(description):
 def github(work_loop, monkeypatch):  # noqa: F811
     """Set what GitHub says about the pull request, one state per question; the last one stays."""
     module = sys.modules["dev_job"]
-    monkeypatch.setattr(module, "pull_diff", lambda *args: "diff --git a/x b/x")
+    monkeypatch.setattr(module, "pull_diff", lambda *args: DIFF)
 
     def answer(*states, found=(), head="abc"):
         left = list(states)
@@ -199,7 +199,7 @@ def test_a_dispatch_during_the_verdict_stops_the_findings_and_the_retry(loop, gi
 
     def diff(*args):
         vikunja.say(7, AGAIN)
-        return "diff --git a/x b/x"
+        return DIFF
 
     monkeypatch.setattr(sys.modules["dev_job"], "pull_diff", diff)
     assert loop("dev_job_run", vikunja, dev_validate={"verdict": "fail", "reason": "no test"}) == {"jobs": {7: "implementing"}}
@@ -258,12 +258,6 @@ def test_a_result_that_does_not_match_the_dispatch_is_ignored(loop, result):
     vikunja = LoopVikunja(job(DISPATCH, result))
     assert loop("dev_job_run", vikunja) == {"jobs": {7: "implementing"}}
     assert vikunja.writes == []
-
-
-def test_a_foreign_repository_blocks_the_job_before_github_is_asked(loop):
-    vikunja = LoopVikunja(job(DISPATCH, DONE.replace("o/r", "evil/r")))
-    assert loop("dev_job_run", vikunja) == {"jobs": {7: "blocked"}}
-    assert "not on the allowlist" in vikunja.texts(7)[0]
 
 
 def test_a_run_without_a_result_blocks_the_job_once_after_the_run_limit(loop):

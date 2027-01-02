@@ -8,10 +8,12 @@ from pathlib import Path
 from hatchet_sdk import Context
 
 from github_audit import PR_URL, pull_diff, pull_state
+from merge_policy import excluded_change, excluded_kind
 from router_io import emit
-from start_rules import REPO_LINE, excluded_change, excluded_kind, is_simple
+from start_rules import REPO_LINE, is_simple
 from task_item import change, label_titles, notes, plain, read_tasks, text_sum
 
+OPERATOR_KINDS = ("delete", "firewall", "access", "major")
 PROFILES = Path(__file__).resolve().parent / "profiles"
 PROFILE_LINE = re.compile(r"profile:\s*([a-z0-9-]+)")
 PLAN_MARK = "dev-job plan:"
@@ -97,6 +99,7 @@ class DevJobs:
         description = job.get("description") or ""
         named = REPO_LINE.search(plain(description))
         if named and named.group(1) not in self.repos:
+            emit(ctx, {"event": "refused", "run": run, "task": job["id"], "kind": "repository", "by": "allowlist"})
             return self.block(job, "the repository on its repo line is not on the allowlist")
         profile = PROFILE_LINE.search(description)
         profile_file = PROFILES / f"{profile.group(1)}.md" if profile else None
@@ -111,13 +114,15 @@ class DevJobs:
         }
         answer = self.judge("dev_plan", data, ctx, run)
         plan, repo = answer["plan"].strip(), data["repo"] or answer["repo"]
+        if repo not in self.repos:
+            emit(ctx, {"event": "refused", "run": run, "task": job["id"], "kind": "repository", "by": "allowlist"})
         if not plan or repo not in self.repos:
             return self.block(job, f"the planner refused: {answer['reason']}"[:200])
         text = f"{PLAN_MARK}\nrepo: {repo}\n{plan[:4000]}"
         # The plan is on the task before the label lets a dispatch start.
         change(job["id"], comment=f"<pre>{escape(text, quote=False)}</pre>")
         change(job["id"], add=["dev-job:planned", "openhands:ready"])
-        kind, words = answer["excluded"], excluded_kind(f"{job.get('title')}\n{description}\n{plan}")
+        kind, words = answer["excluded"], excluded_kind(plain(f"{job.get('title')}\n{description}\n{plan}"), OPERATOR_KINDS)
         if kind != "none":
             emit(ctx, {"event": "refused", "run": run, "task": job["id"], "kind": kind, "by": "planner"})
             change(job["id"], add=["operator:step"], comment=f"dev-job: not started, a change of the kind {kind} waits for the operator")
@@ -174,12 +179,14 @@ class DevJobs:
             return reconcile("blocked", result["reason"])
         if result["pr"] == "none":
             return reconcile("blocked", "the result names no pull request")
+        last = RECONCILE.match(job.get("reconcile") or "")
+        judged, written = last.groups() if last else ("", "")
         if result["repo"] not in self.repos:
+            if written != "blocked":
+                emit(ctx, {"event": "refused", "run": run, "task": job["id"], "kind": "repository", "by": "allowlist"})
             return reconcile("blocked", "the result names a repository that is not on the allowlist")
         owner, repo = result["repo"].split("/")
         url = f"https://github.com/{owner}/{repo}/pull/{result['pr']}"
-        last = RECONCILE.match(job.get("reconcile") or "")
-        judged, written = last.groups() if last else ("", "")
         if written == "merged":
             return written
         state, found, head = pull_state(owner, repo, result["pr"])
@@ -208,10 +215,11 @@ class DevJobs:
             return send_back([verdict["reason"]])
         if pull_state(owner, repo, result["pr"])[::2] != ("success", head):
             return reconcile("pending")
-        kind = excluded_change(diff)
-        if kind:
-            emit(ctx, {"event": "refused", "run": run, "task": job["id"], "kind": kind, "by": "diff", "pull_request": url})
-            return reconcile("ready", f"a person merges it, the diff shows a change of the kind {kind}")
+        found = {"diff": excluded_change(diff), "reviewer": verdict["excluded"].replace("none", "")}
+        for source, kind in found.items():
+            if kind:
+                emit(ctx, {"event": "refused", "run": run, "task": job["id"], "kind": kind, "by": source, "pull_request": url})
+                return reconcile("ready", f"a person merges it, the diff shows a change of the kind {kind}")
         return reconcile("ready", validated=True)
 
     def step(self, task_id: int, ctx: Context, run: str) -> dict:
