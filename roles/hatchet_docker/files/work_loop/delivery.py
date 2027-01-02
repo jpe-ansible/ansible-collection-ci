@@ -6,7 +6,6 @@ import json
 import os
 import re
 import urllib.request
-from collections import Counter
 from datetime import UTC, datetime, timedelta
 from html import escape
 from pathlib import Path
@@ -54,16 +53,16 @@ def semaphore(tool: str, **arguments) -> str:
     return reply["content"][0]["text"]
 
 
-def changes(state: dict) -> list[str]:
-    """Return the output of each task that the last check run shows as changed, with its diff."""
+def check_output(state: dict) -> list[str]:
+    """Return the output of the last check run, one part for each task."""
     project = start_of(state["job"], "check")["project_id"]
-    output = semaphore("get_task_raw_output", project_id=project, task_id=state["check"])
-    return [part for part in TASK.split(output) if re.search(r"^changed: \[", part, re.MULTILINE)]
+    return TASK.split(semaphore("get_task_raw_output", project_id=project, task_id=state["check"]))
 
 
-def names(parts: list[str]) -> list[str]:
-    """Return the name of each task, as its heading gives it."""
-    return [part.split("\n", 1)[0].rstrip("* ") for part in parts]
+def results(parts: list[str], kind: str) -> set[tuple[str, str]]:
+    """Return the task and host of each result of one kind, `changed` or `ok`."""
+    found = re.compile(rf"^{kind}: \[([^\] ]+)", re.MULTILINE)
+    return {(part.split("\n", 1)[0].rstrip("* "), host) for part in parts for host in found.findall(part)}
 
 
 def start_of(job: str, kind: str) -> dict:
@@ -144,23 +143,29 @@ def finished(state: dict) -> dict:
 
 def fits(state: dict) -> dict:
     """Ask the model whether the check run shows the planned change and nothing else."""
-    parts = changes(state)
-    output = "".join(parts)
+    parts = check_output(state)
+    output = "".join(part for part in parts if results([part], "changed"))
     if not 0 < len(output) <= MAX_OUTPUT:
         raise Stop(f"check run {state['check']} shows {len(output)} characters of changes, the judge reads 1 to {MAX_OUTPUT}")
     verdict = decide(CHECK, {"plan": state["plan"], "output": output})
     if verdict["verdict"] != "pass":
         raise Stop(f"check run {state['check']} does not fit the plan: {verdict['reason']}")
-    return {"fits": verdict["reason"], "before": state["check"], "pending": names(parts)}
+    return {"fits": verdict["reason"], "before": state["check"], "pending": sorted(results(parts, "changed"))}
 
 
 def settled(state: dict) -> dict:
-    """Return the evidence that a check run after the converge no longer shows what the one before it showed."""
-    before, after = Counter(state["pending"]), Counter(names(changes(state)))
-    if after - before or not before - after:
-        raise Stop(f"check run {state['check']} after the converge still shows {', '.join(after) or 'no change'}")
-    gone = ", ".join(before - after)[:600]
-    return {"evidence": f"Check run {state['before']} showed {gone}; check run {state['check']} after the converge does not."}
+    """Return the evidence that a check run after the converge finds the change of the one before it on every host."""
+    parts, before = check_output(state), {tuple(pair) for pair in state["pending"]}
+    after, now_ok = results(parts, "changed"), results(parts, "ok")
+    gone = before - after
+    tasks = {task for task, _host in gone}
+    # A skipped task proves nothing, so each host needs a task that was pending and is ok now.
+    unproven = {host for _task, host in gone} - {host for _task, host in gone & now_ok}
+    if not gone or after - before or tasks & {task for task, _host in after} or unproven:
+        left = ", ".join(sorted({task for task, _host in after} | unproven))
+        raise Stop(f"check run {state['check']} after the converge does not show the change as done: {left}")
+    shown = ", ".join(sorted({task for task, _host in gone & now_ok}))[:600]
+    return {"evidence": f"Check run {state['before']} would change {shown}; check run {state['check']} finds it done."}
 
 
 def proven(state: dict) -> dict:

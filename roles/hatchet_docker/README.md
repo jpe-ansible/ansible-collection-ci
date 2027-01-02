@@ -114,8 +114,8 @@ the sandbox without credentials; the worker publishes its patch as a pull reques
 for the release that holds the commit, starts the check run of the job, lets the model compare its output with the plan,
 starts the real run, asks for the proof and writes the evidence on the task. The task text may hold `proof: <PromQL>`,
 a query without an answer before the change, and `converge: <job>` in place of the `converge` of its area. Without
-`proof:`, a second check run is the proof: it must no longer show a changed task that the first one showed, and no new
-one. An empty `converge` starts no job, so the task then needs its `proof:`. An area may also have
+`proof:`, a second check run is the proof: on every host, a task that the first one would change must now be ok, and no
+new change may show. An empty `converge` starts no job, so the task then needs its `proof:`. An area may also have
 `proof: {query, expected}`, a reading that shows its health. The jobs need signed start addresses in the OpenBao record
 `config/semaphore/work-loop`. Any step that does not end well blocks the task with the reason.
 
