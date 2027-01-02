@@ -7,7 +7,7 @@ agent explores the repository first and decides how to make the change.
 Write the plan in Markdown, under 30 lines, with these parts:
 - Goal: what is true after the job and is not true now.
 - Checks: every case the task names, each with its input and the expected result, and every check the profile names.
-- Out of scope: what the task excludes, and nearby work that it does not ask for.
+- Out of scope: only what the task itself excludes. Leave this part out when the task excludes nothing.
 - Open: what the task leaves open, each with the assumption to start from. A solution the task suggests belongs here.
 Never include secrets, hostnames or internal addresses.
 
