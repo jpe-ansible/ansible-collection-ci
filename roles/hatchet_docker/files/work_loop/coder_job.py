@@ -26,7 +26,7 @@ PLAN_HEAD = re.compile(
     r"repo: (?P<repo>.+)\ntitle: (?P<title>.+)\nsummary: (?P<summary>.+)\n"
 )
 INTERVAL = timedelta(minutes=2)
-LIMIT = RUN_LIMIT - timedelta(minutes=10)  # the result stands before the dev job stops waiting for it
+LIMIT = RUN_LIMIT - timedelta(minutes=15)  # leaves time for one more check with its retries
 
 
 def area_of(repo: str) -> dict | None:
@@ -96,7 +96,7 @@ def coder_start(input: dict[str, Any], ctx: Context) -> dict:
 @hatchet.task(
     name="work-loop-coder-check",
     input_validator=dict[str, Any],
-    execution_timeout=timedelta(minutes=10),
+    execution_timeout=timedelta(minutes=4),
     retries=2,
     backoff_factor=2,
     backoff_max=timedelta(minutes=2),
@@ -134,3 +134,6 @@ async def coder(input: dict[str, Any], ctx: Context) -> dict:
                 return result
     except Exception as error:
         return await coder_check.aio_run({**input, "failed": f"{type(error).__name__}: {error}"})
+
+
+CODER_JOBS = [coder, coder_start, coder_check]

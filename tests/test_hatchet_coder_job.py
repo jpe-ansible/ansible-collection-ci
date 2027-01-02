@@ -80,7 +80,7 @@ def test_a_finished_job_leaves_a_result_that_the_dev_job_reads(coder_job, vikunj
     assert sum(text.startswith(f"openhands:{status}") for text in vikunja.texts(7)) == 1, "a retry writes no second result"
 
 
-@pytest.mark.parametrize(("error", "reason"), [(RuntimeError("no login"), "no login"), (None, "longer than 1:05:00")])
+@pytest.mark.parametrize(("error", "reason"), [(RuntimeError("no login"), "no login"), (None, "longer than 1:00:00")])
 def test_an_error_and_a_timeout_both_end_the_attempt_as_failed(coder_job, vikunja, monkeypatch, error, reason):
     async def start(_input):
         if error:

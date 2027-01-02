@@ -216,10 +216,15 @@ def test_publish_retry_after_commit_before_pull_creation_opens_one_pull_request(
     assert fake.pulls[0]["body"].endswith("Author: qwen-code-local")
 
 
-def test_publish_refuses_a_path_that_is_a_symlink_on_the_default_branch(monkeypatch):
+RENAME = "diff --git a/stable.txt b/a.txt\nsimilarity index 100%\nrename from stable.txt\nrename to a.txt\n"
+CHANGE = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-base\n+changed\n"
+
+
+@pytest.mark.parametrize("diff", [CHANGE, RENAME])
+@pytest.mark.parametrize("mode", ["120000", "160000"])
+def test_publish_refuses_a_path_that_is_no_regular_file_on_the_default_branch(monkeypatch, diff, mode):
     fake = FakeGithub()
-    fake.modes["a.txt"] = "120000"
-    diff = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-base\n+changed\n"
+    fake.modes["a.txt"] = mode
 
     with pytest.raises(ValueError, match="only regular files are supported"):
         _publish(monkeypatch, fake, diff)

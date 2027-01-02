@@ -14,7 +14,7 @@ from threading import Thread
 from typing import Any
 from uuid import uuid4
 
-from coder_job import REPOS, coder, coder_check, coder_start, start_coder
+from coder_job import CODER_JOBS, REPOS, start_coder
 from dev_job import DevJobs, dispatch_comment, is_running, job_state
 from github_audit import PR_URL, count_outcomes, pull_state
 from hatchet_client import hatchet
@@ -323,7 +323,7 @@ fanouts = [fan_out(name, entry) for name, entry in FANOUTS.items()]
 
 
 def main() -> None:
-    jobs = [dispatch, audit, dev_job_run, dev_job_item, coder, coder_start, coder_check]
+    jobs = [dispatch, audit, dev_job_run, dev_job_item, *CODER_JOBS]
     workflows = [*jobs, fanout_item, fanout_snapshot, approve, score, *fanouts]
     worker = hatchet.worker("work-loop-worker", workflows=workflows, slots=12)
     if os.environ.get("WORK_LOOP_OPERATOR_SLACK_USER"):

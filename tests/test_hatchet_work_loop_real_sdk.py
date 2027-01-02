@@ -77,15 +77,16 @@ def test_work_loop_workflows_use_the_pinned_real_sdk(monkeypatch):
         assert sdk.__file__ is not None
         worker = importlib.import_module("work_loop.worker")
 
+        coder, coder_start, coder_check = worker.CODER_JOBS
         workflows = (
             (worker.fanouts[0], "fanout-coding", [], []),
             (worker.fanouts[1], "fanout-triage", ["26 * * * *"], []),
             (worker.dispatch, "work-loop-dispatch", ["3-59/10 * * * *"], []),
             (worker.dev_job_run, "work-loop-dev-job", ["9-59/10 * * * *"], []),
             (worker.dev_job_item, "work-loop-dev-job-item", [], []),
-            (worker.coder_start, "work-loop-coder-start", [], []),
-            (worker.coder_check, "work-loop-coder-check", [], []),
-            (worker.coder, "work-loop-coder", [], []),
+            (coder_start, "work-loop-coder-start", [], []),
+            (coder_check, "work-loop-coder-check", [], []),
+            (coder, "work-loop-coder", [], []),
             (worker.audit, "work-loop-audit", ["11 */2 * * *"], []),
             (worker.approve, "work-loop-approve", [], []),
             (worker.score, "work-loop-score", ["41 * * * *"], []),
@@ -110,12 +111,12 @@ def test_work_loop_workflows_use_the_pinned_real_sdk(monkeypatch):
             assert concurrency[0].strategy == ("GROUP_ROUND_ROBIN" if queues else "CANCEL_NEWEST")
 
         assert worker.approve._task._retries == 3
-        assert worker.coder_start._task._retries == 0
-        assert worker.coder_start._task._execution_timeout == timedelta(minutes=5)
-        assert worker.coder_check._task._retries == 2
-        assert worker.coder_check._task._execution_timeout == timedelta(minutes=10)
-        assert worker.coder._task._retries == 2
-        assert worker.coder._task._execution_timeout == timedelta(hours=2)
+        assert coder_start._task._retries == 0
+        assert coder_start._task._execution_timeout == timedelta(minutes=5)
+        assert coder_check._task._retries == 2
+        assert coder_check._task._execution_timeout == timedelta(minutes=4)
+        assert coder._task._retries == 2
+        assert coder._task._execution_timeout == timedelta(hours=2)
         assert worker.dev_job_item._task._concurrency[0].expression == "string(input.id)"
         steps = (worker.dispatch, worker.audit, worker.dev_job_run, worker.dev_job_item, worker.fanout_item)
         assert {step._task._execution_timeout for step in steps} == {timedelta(minutes=15)}

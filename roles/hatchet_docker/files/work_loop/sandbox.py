@@ -185,8 +185,6 @@ def publish(repo: str, task_id: int, title: str, summary: str, diff: str) -> tup
     branch_files: dict[str, bytes | None] = {}
 
     def read_default(path: str) -> bytes | None:
-        if path in modes and modes[path] not in MODES:  # the contents API follows a symlink to its target
-            raise ValueError("only regular files are supported")
         if path not in base_files:
             base_files[path] = _content(repo_path, token, path, default_head)
         return base_files[path]
@@ -203,6 +201,8 @@ def publish(repo: str, task_id: int, title: str, summary: str, diff: str) -> tup
         for path in (file["filename"], file.get("previous_filename")):
             if path and path not in changes:
                 changes[path] = read_default(path)
+    if any(modes.get(path, 0o100644) not in MODES for path in changes):  # a symlink or a submodule
+        raise ValueError("only regular files are supported")
 
     additions, deletions = [], []
     for path, content in sorted(changes.items()):
