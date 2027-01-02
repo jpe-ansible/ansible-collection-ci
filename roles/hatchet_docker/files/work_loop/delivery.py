@@ -53,10 +53,10 @@ def semaphore(tool: str, **arguments) -> str:
     return reply["content"][0]["text"]
 
 
-def check_output(state: dict) -> list[str]:
-    """Return the output of the last check run, one part for each task."""
-    project = start_of(state["job"], "check")["project_id"]
-    return TASK.split(semaphore("get_task_raw_output", project_id=project, task_id=state["check"]))
+def run_output(state: dict, kind: str) -> list[str]:
+    """Return the output of the last run of this kind, one part for each task."""
+    project = start_of(state["job"], kind)["project_id"]
+    return TASK.split(semaphore("get_task_raw_output", project_id=project, task_id=state[kind]))
 
 
 def results(parts: list[str]) -> dict[str, list[str]]:
@@ -147,7 +147,7 @@ def finished(state: dict) -> dict:
 
 def fits(state: dict) -> dict:
     """Ask the model whether the check run shows the planned change and nothing else."""
-    parts = check_output(state)
+    parts = run_output(state, "check")
     output = "".join(part for part in parts if "\nchanged: [" in part)
     if not 0 < len(output) <= MAX_OUTPUT:
         raise Stop(f"check run {state['check']} shows {len(output)} characters of changes, the judge reads 1 to {MAX_OUTPUT}")
@@ -160,10 +160,13 @@ def fits(state: dict) -> dict:
 
 def settled(state: dict) -> dict:
     """Return the evidence that a check run after the converge has nothing left to change."""
-    after = results(check_output(state))
-    # A handler runs only after a change. Every other result must be the same as before, with each change now ok.
-    pending = {where: told for where, told in state["pending"].items() if not where.startswith("RUNNING HANDLER")}
+    after, ran = results(run_output(state, "check")), results(run_output(state, "converge"))
+    # A handler runs only after a change, so the converge run itself must show it as changed.
+    handlers = {where for where in state["pending"] if where.startswith("RUNNING HANDLER")}
+    # Every other result must be the same as before, with each change now ok.
+    pending = {where: told for where, told in state["pending"].items() if where not in handlers}
     left = {where for where, told in after.items() if "changed" in told}
+    left |= {where for where in handlers if "changed" not in ran.get(where, [])}
     left |= {where for where, told in pending.items() if after.get(where) != ["ok" if result == "changed" else result for result in told]}
     if left or not pending:
         raise Stop(f"check run {state['check']} after the converge does not show the change as done: {', '.join(sorted(left))}")

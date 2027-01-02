@@ -38,6 +38,7 @@ class World:
         self.verdict, self.judged = "pass", []
         # the check runs before and after the converge
         self.shown = [SAME + CHANGED + OTHER + HANDLER + RECAP, SAME + DONE + OTHER.replace("changed:", "ok:") + RECAP]
+        self.converged = None  # the output of the converge, when it is not that of the first check run
         self.merges, self.starts = [], []
 
     def bao_read(self, path):
@@ -63,8 +64,10 @@ class World:
         assert url == "https://router.example/mcp-rest/tools/call" and body["server_id"] == "semaphore_read"
         assert body["arguments"]["project_id"] == 2
         run = body["arguments"]["task_id"]
-        check = self.shown[self.runs[: run - 5].count("check") - 1]
-        answer = json.dumps({"status": self.ends[self.runs[run - 6]]}) if body["name"] == "get_task" else check
+        kind, output = self.runs[run - 6], self.shown[self.runs[: run - 5].count("check") - 1]
+        if kind == "converge" and self.converged:
+            output = self.converged
+        answer = json.dumps({"status": self.ends[kind]}) if body["name"] == "get_task" else output
         return {"content": [{"type": "text", "text": answer}]}
 
     def github_json(self, path):
@@ -160,6 +163,12 @@ def test_a_second_check_run_that_does_not_find_the_change_on_every_host_proves_n
     deliver.world.shown = [CHANGED.replace("[host]", "[host]\nchanged: [second]"), after]
     vikunja = deliver("repo: o/r\nconverge: apps-site")
     assert not vikunja.tasks[7]["done"] and "check run 8 after the converge does not show the change" in vikunja.texts(7)[0]
+
+
+def test_a_handler_that_failed_in_the_converge_proves_nothing(deliver):
+    deliver.world.converged = CHANGED + OTHER + HANDLER.replace("changed: [host]", "fatal: [host]: FAILED!\n...ignoring")
+    vikunja = deliver("repo: o/r\nconverge: apps-site")
+    assert not vikunja.tasks[7]["done"] and "RUNNING HANDLER [app : Restart it] [host]" in vikunja.texts(7)[0]
 
 
 def test_each_pending_task_must_be_ok_in_the_second_check_run(deliver):
