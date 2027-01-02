@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.37.2](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.37.1...v0.37.2) (2027-01-02)
+
+
+### Bug Fixes
+
+* **agent_sandbox:** install the principals file of the loop account ([#272](https://github.com/jpe-ansible/ansible-collection-ci/issues/272)) ([dd6c3cc](https://github.com/jpe-ansible/ansible-collection-ci/commit/dd6c3cc856183cb3db5155d37ed2de7540377b9f))
+
 ## [0.37.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.37.0...v0.37.1) (2027-01-02)
 
 
