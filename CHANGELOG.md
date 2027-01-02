@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.34.2](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.34.1...v0.34.2) (2027-01-02)
+
+
+### Bug Fixes
+
+* **zot_registry:** serve images in the Docker manifest format ([#252](https://github.com/jpe-ansible/ansible-collection-ci/issues/252)) ([c195c0d](https://github.com/jpe-ansible/ansible-collection-ci/commit/c195c0d4a9bb9314d44d5dd171bb212f055c7534))
+
 ## [0.34.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.34.0...v0.34.1) (2027-01-02)
 
 
