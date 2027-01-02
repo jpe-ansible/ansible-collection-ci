@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.35.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.34.2...v0.35.0) (2027-01-02)
+
+
+### Features
+
+* **agent_sandbox:** let the agent-loop account log in with a certificate ([#251](https://github.com/jpe-ansible/ansible-collection-ci/issues/251)) ([9df1fc2](https://github.com/jpe-ansible/ansible-collection-ci/commit/9df1fc278169f3810e29494cc92ab6f9a80f8986))
+
+
+### Bug Fixes
+
+* read the package index once per hour in install steps ([#259](https://github.com/jpe-ansible/ansible-collection-ci/issues/259)) ([c6ea16a](https://github.com/jpe-ansible/ansible-collection-ci/commit/c6ea16a4119ea369a407f33c0f7a3c1faf137b12))
+
 ## [0.34.2](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.34.1...v0.34.2) (2027-01-02)
 
 
