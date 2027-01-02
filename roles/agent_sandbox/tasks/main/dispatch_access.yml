@@ -113,7 +113,9 @@
       - agent_sandbox_loop_user != agent_sandbox_dispatch_user
       - agent_sandbox_loop_user != agent_sandbox_allow_user
       - agent_sandbox_loop_user != 'root'
-      - agent_sandbox_loop_command is match('^/[a-zA-Z0-9_./-]+$')
+      # Root owns these directories, so the account can't replace its own command or keys.
+      - agent_sandbox_loop_command is match('^/usr/local/s?bin/[a-zA-Z0-9_-]+$')
+      - agent_sandbox_loop_authorized_keys_file is match('^/etc/ssh/[a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+$')
       - agent_sandbox_loop_authorized_keys is not string
   when: agent_sandbox_loop_access_enabled | bool
 

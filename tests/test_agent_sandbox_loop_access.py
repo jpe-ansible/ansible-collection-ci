@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 import subprocess
 
@@ -135,3 +136,24 @@ def test_loop_account_is_off_by_default_and_all_account_tasks_are_gated():
     )
     assert user["group"] == "{{ agent_sandbox_loop_user }}"
     assert user["groups"] == ""
+
+
+@pytest.mark.parametrize(
+    ("variable", "writable_by_the_account"),
+    [
+        ("agent_sandbox_loop_command", "/home/agent-loop/agent-loop-ssh"),
+        ("agent_sandbox_loop_command", "/usr/local/bin/../../../home/agent-loop/run"),
+        ("agent_sandbox_loop_authorized_keys_file", "/home/agent-loop/.ssh/authorized_keys"),
+    ],
+)
+def test_command_and_keys_stay_in_directories_that_root_owns(variable, writable_by_the_account):
+    defaults = yaml.safe_load((ROLE / "defaults" / "main" / "00-runtime.yml").read_text(encoding="utf-8"))
+    tasks = yaml.safe_load((ROLE / "tasks" / "main" / "dispatch_access.yml").read_text(encoding="utf-8"))
+    checks = next(
+        task["ansible.builtin.assert"]["that"]
+        for task in tasks
+        if task["name"] == "Validate agent-loop SSH access configuration"
+    )
+    pattern = next(check.split("'")[1] for check in checks if check.startswith(f"{variable} is match"))
+    assert re.match(pattern, defaults[variable])
+    assert not re.match(pattern, writable_by_the_account)
