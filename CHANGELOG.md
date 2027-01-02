@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.33.2](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.33.1...v0.33.2) (2027-01-02)
+
+
+### Bug Fixes
+
+* **hatchet_docker:** name the kind of every refused task ([#243](https://github.com/jpe-ansible/ansible-collection-ci/issues/243)) ([3cb165a](https://github.com/jpe-ansible/ansible-collection-ci/commit/3cb165a8d77ecb808004018ca51734a390a5f81c))
+
 ## [0.33.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.33.0...v0.33.1) (2027-01-02)
 
 
