@@ -87,6 +87,16 @@
         job-started.sh: >-
           {{ lookup('ansible.builtin.file', role_path ~ '/../_shared/files/runner-job-started.sh') }}
 
+- name: Create the provider cache of each runner group
+  ansible.builtin.file:
+    path: "{{ github_runner_arc_tofu_plugin_cache_path }}/{{ item }}"
+    state: directory
+    # The user of the runner image.
+    owner: "1001"
+    group: "1001"
+    mode: "0755"
+  loop: "{{ github_runner_arc_scale_sets | map(attribute='group') | unique }}"
+
 - name: Install the ARC runner scale sets
   kubernetes.core.helm:
     kubeconfig: /etc/rancher/k3s/k3s.yaml
@@ -165,6 +175,9 @@
                 # Workflows read this address, as on the fixed runner slots.
                 - name: OPENBAO_ADDR
                   value: "{{ github_runner_bao_addr | default('', true) }}"
+                # tofu init keeps its providers here and takes them only when they match the lock file.
+                - name: TF_PLUGIN_CACHE_DIR
+                  value: /opt/tofu-plugins
                 - name: ACTIONS_RUNNER_HOOK_JOB_STARTED
                   value: /opt/hooks/job-started.sh
               resources:
@@ -179,6 +192,8 @@
                   mountPath: /home/runner/_work
                 - name: dind-sock
                   mountPath: /var/run
+                - name: tofu-plugins
+                  mountPath: /opt/tofu-plugins
                 - name: hooks
                   mountPath: /opt/hooks
                   readOnly: true
@@ -189,6 +204,10 @@
                 defaultMode: 365  # octal 0555: readable and executable
             - name: dind-sock
               emptyDir: {}
+            - name: tofu-plugins
+              hostPath:
+                path: "{{ github_runner_arc_tofu_plugin_cache_path }}/{{ item.group }}"
+                type: Directory
             - name: work
               emptyDir: "{{ item.work_volume | default({}) }}"
   loop: "{{ github_runner_arc_scale_sets }}"
