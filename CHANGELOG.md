@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.37.4](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.37.3...v0.37.4) (2027-01-02)
+
+
+### Performance
+
+* **github_runner_arc:** keep OpenTofu providers between jobs ([#278](https://github.com/jpe-ansible/ansible-collection-ci/issues/278)) ([03dbe4c](https://github.com/jpe-ansible/ansible-collection-ci/commit/03dbe4ccd49c386e6254ef14415651e056ce8c06))
+
 ## [0.37.3](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.37.2...v0.37.3) (2027-01-02)
 
 
