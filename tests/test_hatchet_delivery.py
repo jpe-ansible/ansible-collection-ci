@@ -36,7 +36,8 @@ class World:
         self.runs = []
         self.ends = {"check": "success", "converge": "success"}
         self.verdict, self.judged = "pass", []
-        self.shown = [SAME + CHANGED + OTHER + HANDLER + RECAP, SAME + DONE + OTHER.replace("changed:", "ok:") + RECAP]  # the check runs before and after the converge
+        # the check runs before and after the converge
+        self.shown = [SAME + CHANGED + OTHER + HANDLER + RECAP, SAME + DONE + OTHER.replace("changed:", "ok:") + RECAP]
         self.merges, self.starts = [], []
 
     def bao_read(self, path):
