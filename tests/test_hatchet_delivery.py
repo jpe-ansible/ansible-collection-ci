@@ -16,6 +16,7 @@ from hatchet_work_loop_support import DIFF, FakeContext, LoopVikunja, approval
 CHANGED = "TASK [app : Write the file] ***\n--- before\n+++ after\nchanged: [host]\n\n"
 OTHER = "TASK [app : Stamp the run] ***\nchanged: [host]\n\n"
 SAME = "PLAY [Deploy] ***\n\nTASK [app : Read the version] ***\nok: [host]\n\n"
+HANDLER = "RUNNING HANDLER [app : Restart it] ***\nchanged: [host]\n\n"
 DONE = CHANGED.replace("changed:", "ok:")
 RECAP = "PLAY RECAP ***\nhost : ok=3 changed=1\n"
 TEXT = "repo: o/r\nproof: app_build_info{version=~\".+\"}\nconverge: apps-site"
@@ -35,7 +36,7 @@ class World:
         self.runs = []
         self.ends = {"check": "success", "converge": "success"}
         self.verdict, self.judged = "pass", []
-        self.shown = [SAME + CHANGED + OTHER + RECAP, SAME + DONE + OTHER + RECAP]  # the check runs before and after the converge
+        self.shown = [SAME + CHANGED + OTHER + HANDLER + RECAP, SAME + DONE + OTHER + RECAP]  # the check runs before and after the converge
         self.merges, self.starts = [], []
 
     def bao_read(self, path):
@@ -134,7 +135,7 @@ def test_a_validated_pull_request_goes_live_and_its_task_closes_with_the_evidenc
     assert merged.endswith(MERGED)
     assert "pull/3 merged by the loop, release https://github.com/o/r/releases/v2. Check run 6, converge run 7 of apps-site." in evidence
     assert "no answer before the merge, 1 now." in evidence
-    assert world.judged == [{"plan": "dev-job plan:\nrepo: o/r\nGoal.", "output": CHANGED + OTHER}], "the judge reads the changed tasks only"
+    assert world.judged == [{"plan": "dev-job plan:\nrepo: o/r\nGoal.", "output": CHANGED + OTHER + HANDLER}], "the judge reads the changed tasks only"
 
 
 def test_without_a_query_a_second_check_run_proves_the_change(deliver):
@@ -160,8 +161,17 @@ def test_a_second_check_run_that_does_not_find_the_change_on_every_host_proves_n
     assert not vikunja.tasks[7]["done"] and "check run 8 after the converge does not show the change" in vikunja.texts(7)[0]
 
 
+@pytest.mark.parametrize("other", ["[host -> second]", "[host] => (item=b)"])
+def test_a_result_for_another_target_or_item_proves_nothing(deliver, other):
+    first = other.replace("second", "first").replace("=b", "=a")
+    deliver.world.shown = [CHANGED.replace("[host]", first), DONE.replace("[host]", other)]
+    assert not deliver("repo: o/r\nconverge: apps-site").tasks[7]["done"]
+    deliver.world.shown, deliver.world.runs = [CHANGED.replace("[host]", first), DONE.replace("[host]", first)], []
+    assert deliver("repo: o/r\nconverge: apps-site").tasks[7]["done"]
+
+
 def test_an_area_without_a_job_is_through_with_its_release_and_proof(deliver, work_loop):
-    sys.modules["coder_job"].AREAS["apps"]["converge"] = ""
+    del sys.modules["coder_job"].AREAS["apps"]["converge"]
     vikunja = deliver(TEXT.rsplit("\n", 1)[0])
     assert vikunja.tasks[7]["done"] and deliver.world.starts == []
 

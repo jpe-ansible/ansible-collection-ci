@@ -59,10 +59,10 @@ def check_output(state: dict) -> list[str]:
     return TASK.split(semaphore("get_task_raw_output", project_id=project, task_id=state["check"]))
 
 
-def results(parts: list[str], kind: str) -> set[tuple[str, str]]:
-    """Return the task and host of each result of one kind, `changed` or `ok`."""
-    found = re.compile(rf"^{kind}: \[([^\] ]+)", re.MULTILINE)
-    return {(part.split("\n", 1)[0].rstrip("* "), host) for part in parts for host in found.findall(part)}
+def results(parts: list[str], kind: str) -> set[tuple[str, ...]]:
+    """Return the task, host and, if there is one, the delegate and the loop item of each result: `changed` or `ok`."""
+    found = re.compile(rf"^{kind}: \[([^\] ]+)( -> [^\]]+)?\](?: => (\(item=.*\)))?", re.MULTILINE)
+    return {(part.split("\n", 1)[0].rstrip("* "), *where) for part in parts for where in found.findall(part)}
 
 
 def start_of(job: str, kind: str) -> dict:
@@ -81,7 +81,7 @@ def merge(state: dict) -> dict:
     if not (result and judged and judged[2] == "ready" and "dev-job:validated" in label_titles(task) and approved(task)):
         raise Stop("the task has no approved and validated pull request")
     proof, named = PROOF_LINE.search(text), CONVERGE_LINE.search(text)
-    job = named[1] if named else area_of(result["repo"])["converge"]
+    job = named[1] if named else area_of(result["repo"]).get("converge")
     if not (proof or job):
         raise Stop("the task has no job and no line `proof:` with a query that answers only after the change")
     if proof and query(proof[1]):
@@ -155,16 +155,16 @@ def fits(state: dict) -> dict:
 
 def settled(state: dict) -> dict:
     """Return the evidence that a check run after the converge finds the change of the one before it on every host."""
-    parts, before = check_output(state), {tuple(pair) for pair in state["pending"]}
+    parts, before = check_output(state), {tuple(result) for result in state["pending"]}
     after, now_ok = results(parts, "changed"), results(parts, "ok")
     gone = before - after
-    tasks = {task for task, _host in gone}
+    tasks = {task for task, *_where in gone}
     # A skipped task proves nothing, so each host needs a task that was pending and is ok now.
-    unproven = {host for _task, host in gone} - {host for _task, host in gone & now_ok}
-    if not gone or after - before or tasks & {task for task, _host in after} or unproven:
-        left = ", ".join(sorted({task for task, _host in after} | unproven))
+    unproven = {host for _task, host, *_rest in gone} - {host for _task, host, *_rest in gone & now_ok}
+    if not gone or after - before or tasks & {task for task, *_where in after} or unproven:
+        left = ", ".join(sorted({task for task, *_where in after} | unproven))
         raise Stop(f"check run {state['check']} after the converge does not show the change as done: {left}")
-    shown = ", ".join(sorted({task for task, _host in gone & now_ok}))[:600]
+    shown = ", ".join(sorted({task for task, *_where in gone & now_ok}))[:600]
     return {"evidence": f"Check run {state['before']} would change {shown}; check run {state['check']} finds it done."}
 
 
