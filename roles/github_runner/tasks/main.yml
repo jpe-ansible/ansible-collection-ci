@@ -207,7 +207,9 @@
     state: started
     enabled: true
     daemon_reload: true
-  when: not ansible_check_mode or github_runner_agent_unit_file.stat.exists
+  when:
+    - github_runner_replicas | int > 0
+    - not ansible_check_mode or github_runner_agent_unit_file.stat.exists
 
 # Without this, a changed agent config would not take effect until the end of
 # the play -- after the runner units had already been started against the old
@@ -223,6 +225,7 @@
     path: "{{ github_runner_token_env_file }}"
     search_regex: "ACCESS_TOKEN=."
     timeout: 60
+  when: github_runner_replicas | int > 0
 
 - name: Wait for the agent to render each pool registration token
   ansible.builtin.wait_for:

@@ -19,18 +19,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 WORK_LOOP = ROOT / "roles/hatchet_docker/files/work_loop"
 ROLE_DEFAULTS = ROOT / "roles/hatchet_docker/defaults/main.yml"
-MODULE_ROOTS = (
-    "hatchet_sdk",
-    "work_loop",
-    "dev_job",
-    "github_audit",
-    "hindsight",
-    "router_io",
-    "start_rules",
-    "task_item",
-    "urgency_score",
-    "slack_ok",
-)
+MODULE_ROOTS = ("hatchet_sdk", "work_loop", *(path.stem for path in WORK_LOOP.glob("*.py")))
 
 
 def _is_sdk_or_work_loop_module(name: str) -> bool:
@@ -51,6 +40,8 @@ def test_work_loop_workflows_use_the_pinned_real_sdk(monkeypatch):
     assert version("hatchet-sdk") == defaults["hatchet_docker_work_loop_sdk_version"]
     assert version("slack-sdk") == defaults["hatchet_docker_work_loop_slack_sdk_version"]
     assert version("unidiff") == defaults["hatchet_docker_work_loop_unidiff_version"]
+    assert version("asyncssh") == defaults["hatchet_docker_work_loop_asyncssh_version"]
+    assert version("dulwich") == defaults["hatchet_docker_work_loop_dulwich_version"]
 
     for name in tuple(os.environ):
         if name.startswith("HATCHET_CLIENT_"):
@@ -86,12 +77,16 @@ def test_work_loop_workflows_use_the_pinned_real_sdk(monkeypatch):
         assert sdk.__file__ is not None
         worker = importlib.import_module("work_loop.worker")
 
+        coder, coder_start, coder_check = worker.CODER_JOBS
         workflows = (
             (worker.fanouts[0], "fanout-coding", [], []),
             (worker.fanouts[1], "fanout-triage", ["26 * * * *"], []),
             (worker.dispatch, "work-loop-dispatch", ["3-59/10 * * * *"], []),
             (worker.dev_job_run, "work-loop-dev-job", ["9-59/10 * * * *"], []),
             (worker.dev_job_item, "work-loop-dev-job-item", [], []),
+            (coder_start, "work-loop-coder-start", [], []),
+            (coder_check, "work-loop-coder-check", [], []),
+            (coder, "work-loop-coder", [], []),
             (worker.audit, "work-loop-audit", ["11 */2 * * *"], []),
             (worker.approve, "work-loop-approve", [], []),
             (worker.score, "work-loop-score", ["41 * * * *"], []),
@@ -106,6 +101,9 @@ def test_work_loop_workflows_use_the_pinned_real_sdk(monkeypatch):
             assert workflow.input_validator.validate_python(payload) == payload
             assert workflow.input_validator.validate_python({}) == {}
             concurrency = workflow.tasks[0]._concurrency
+            if name.startswith("work-loop-coder"):  # the dispatch limits how many coders run
+                assert not concurrency
+                continue
             assert len(concurrency) == (2 if workflow is worker.dev_job_item else 1)
             assert isinstance(concurrency[0], sdk.ConcurrencyStrategy)
             assert concurrency[0].max_runs == 1
@@ -113,6 +111,12 @@ def test_work_loop_workflows_use_the_pinned_real_sdk(monkeypatch):
             assert concurrency[0].strategy == ("GROUP_ROUND_ROBIN" if queues else "CANCEL_NEWEST")
 
         assert worker.approve._task._retries == 3
+        assert coder_start._task._retries == 0
+        assert coder_start._task._execution_timeout == timedelta(minutes=5)
+        assert coder_check._task._retries == 2
+        assert coder_check._task._execution_timeout == timedelta(minutes=4)
+        assert coder._task._retries == 2
+        assert coder._task._execution_timeout == timedelta(hours=2)
         assert worker.dev_job_item._task._concurrency[0].expression == "string(input.id)"
         steps = (worker.dispatch, worker.audit, worker.dev_job_run, worker.dev_job_item, worker.fanout_item)
         assert {step._task._execution_timeout for step in steps} == {timedelta(minutes=15)}

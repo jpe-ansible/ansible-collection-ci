@@ -1,5 +1,6 @@
 """The dev-job workflow: plan, implement through OpenHands, test, and validate, each stage its own session."""
 
+import os
 import re
 from datetime import UTC, datetime, timedelta
 from html import escape
@@ -49,9 +50,10 @@ def job_state(task: dict) -> dict:
 
 def dispatch_comment(task_id: int, attempt: str) -> str:
     """Start one attempt. The comment carries the latest plan and the other comments, because OpenHands reads no comment."""
-    texts = [note["text"] for note in notes(task_id)]
-    parts = [text for text in texts if text.startswith(PLAN_MARK)][:1]
-    if earlier := [text for text in texts if not text.startswith(LOOP_MARKS)]:
+    found = notes(task_id)
+    planner = os.environ["WORK_LOOP_VIKUNJA_USER"]  # nobody else can send the coder a plan
+    parts = [note["text"] for note in found if note["author"] == planner and note["text"].startswith(PLAN_MARK)][:1]
+    if earlier := [note["text"] for note in found if not note["text"].startswith(LOOP_MARKS)]:
         parts.append(f"{EARLIER_MARK}\n" + "\n---\n".join(earlier)[:4000])
     line = f"openhands:dispatch task={task_id} attempt={attempt}"
     return f"<pre>{escape(chr(10).join([line, *parts]), quote=False)}</pre>" if parts else line
@@ -128,7 +130,9 @@ class DevJobs:
             emit(ctx, {"event": "refused", "run": run, "task": job["id"], **refused})
         if not plan or repo not in self.repos:
             return self.block(job, f"the planner refused: {answer['reason']}"[:200])
-        text = f"{PLAN_MARK}\nrepo: {repo}\n{plan[:4000]}"
+        title = " ".join(answer["title"].split())
+        summary = " ".join(answer["summary"].split())
+        text = f"{PLAN_MARK}\nrepo: {repo}\ntitle: {title}\nsummary: {summary}\n{plan[:4000]}"
         # The plan is on the task before the label lets a dispatch start.
         change(job["id"], comment=f"<pre>{escape(text, quote=False)}</pre>")
         change(job["id"], add=["dev-job:planned", "openhands:ready"])

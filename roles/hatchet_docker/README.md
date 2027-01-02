@@ -84,7 +84,7 @@ Hatchet never points at one by accident.
 - Migration and the credential seed run once per converge, on the first guest.
 - Both guests and the seed use the same cookie, encryption and JWT keysets.
 
-## Variables
+## Usage
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -103,6 +103,13 @@ it reads from OpenBao.
 
 The worker reads GitHub with a token it mints from the set `work-loop-read`, which only reads. No workflow picks up a
 task whose title or description matches `hatchet_docker_work_loop_skip_topics`.
+
+Set `hatchet_docker_work_loop_areas` to send the tasks of named repositories to the sandbox coder. Each area has a
+`repositories` list and may have `skills`, `docs` and `checks`. A skill is
+`{source: git+https://github.com/<owner>/<repo>@<commit>, path: <directory of its SKILL.md>}`. Areas need the sandbox's
+SSH host and its public host key, and a repository of an area cannot be on the OpenHands allowlist. The coder works in
+the sandbox without credentials; the worker publishes its patch as a pull request. For that, each repository of an area
+needs the OpenBao path `github-merge/token/work-loop-merge-<owner>-<repository>`, with the owner in lower case.
 
 Set `hatchet_docker_work_loop_operator_slack_user` to the approving Slack user id to start the Socket Mode listener.
 It records `Yes`, `Yes, first`, and `Never` clicks

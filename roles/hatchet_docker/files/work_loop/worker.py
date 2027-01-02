@@ -14,9 +14,11 @@ from threading import Thread
 from typing import Any
 from uuid import uuid4
 
+from coder_job import CODER_JOBS, REPOS, start_coder
 from dev_job import DevJobs, dispatch_comment, is_running, job_state
 from github_audit import PR_URL, count_outcomes, pull_state
-from hatchet_sdk import ConcurrencyStrategy, Context, Hatchet
+from hatchet_client import hatchet
+from hatchet_sdk import ConcurrencyStrategy, Context
 from hindsight import retain
 from router_io import decide, emit, load_entries
 from slack_ok import listen, save
@@ -26,7 +28,7 @@ HERE = Path(__file__).resolve().parent
 SETTINGS = {
     "dispatch_paused": os.environ.get("WORK_LOOP_DISPATCH_PAUSED", "true"),
     "openhands_project": os.environ.get("WORK_LOOP_OPENHANDS_PROJECT", ""),
-    "repo_allowlist": os.environ.get("WORK_LOOP_REPO_ALLOWLIST", ""),
+    "repo_allowlist": ", ".join(REPOS),
     "audit_task": os.environ.get("WORK_LOOP_AUDIT_TASK", ""),
     "max_runs": os.environ.get("WORK_LOOP_MAX_RUNS", "2"),
 }
@@ -38,10 +40,7 @@ SETTLED = {"review", "openhands:ready", "dev-job:blocked", "check:stale"}  # a p
 BLOCKED = re.compile(
     r"dev-job: blocked, |openhands:reconcile task=\S+ attempt=\S+ head=\S+ status=(?=blocked|failure|closed)(?:blocked reason=)?"
 )
-REPOS = [name.strip() for name in SETTINGS["repo_allowlist"].split(",") if name.strip()]
 DECISIONS["dev_plan"]["schema"]["properties"]["repo"]["enum"] = REPOS
-
-hatchet = Hatchet()
 
 
 def judge(kind: str, data: dict, ctx: Context, run: str) -> dict:
@@ -99,13 +98,15 @@ def dispatch_steps(ctx: Context, run: str) -> dict:
     for task in ready[: max(0, free)]:
         if paused():
             break
+        comment = dispatch_comment(task["id"], uuid4().hex)
         change(
             task["id"],
             add=["openhands"],
             remove=["openhands:ready", "review", "dev-job:validated"],
             values={"project_id": int(SETTINGS["openhands_project"])},
-            comment=dispatch_comment(task["id"], uuid4().hex),
+            comment=comment,
         )
+        start_coder(task["id"], comment, ctx)
         dispatched.append(task["id"])
     return {"running": running, "ready": len(ready), "in_review": in_review, "dispatched": dispatched}
 
@@ -322,7 +323,8 @@ fanouts = [fan_out(name, entry) for name, entry in FANOUTS.items()]
 
 
 def main() -> None:
-    workflows = [dispatch, audit, dev_job_run, dev_job_item, fanout_item, fanout_snapshot, approve, score, *fanouts]
+    jobs = [dispatch, audit, dev_job_run, dev_job_item, *CODER_JOBS]
+    workflows = [*jobs, fanout_item, fanout_snapshot, approve, score, *fanouts]
     worker = hatchet.worker("work-loop-worker", workflows=workflows, slots=12)
     if os.environ.get("WORK_LOOP_OPERATOR_SLACK_USER"):
         Thread(target=listen, args=(lambda click: approve.run(click, wait_for_result=False),), daemon=True).start()

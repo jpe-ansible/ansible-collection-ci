@@ -148,6 +148,14 @@ argument_specs:
         type: str
         default: "1.0.1"
         description: Version of C(unidiff) installed when C(hatchet-work-loop) starts.
+      hatchet_docker_work_loop_asyncssh_version:
+        type: str
+        default: "2.25.0"
+        description: Version of C(asyncssh) installed when C(hatchet-work-loop) starts.
+      hatchet_docker_work_loop_dulwich_version:
+        type: str
+        default: "1.2.22"
+        description: Version of C(dulwich) installed when C(hatchet-work-loop) starts.
       hatchet_docker_work_loop_operator_slack_user:
         type: str
         description: >-
@@ -183,6 +191,19 @@ argument_specs:
       hatchet_docker_work_loop_repo_allowlist:
         type: str
         description: Repository allowlist asserted non-empty and passed as C(WORK_LOOP_REPO_ALLOWLIST).
+      hatchet_docker_work_loop_areas:
+        type: dict
+        default: {}
+        description: >-
+          Area names mapped to repositories and optional skills, docs, and checks for sandbox coding jobs.
+      hatchet_docker_work_loop_sandbox_host:
+        type: str
+        default: ""
+        description: Sandbox SSH host, required when C(hatchet_docker_work_loop_areas) is non-empty.
+      hatchet_docker_work_loop_sandbox_host_key:
+        type: str
+        default: ""
+        description: OpenSSH public host key pinned by the work-loop worker for the sandbox.
       hatchet_docker_work_loop_audit_task:
         type: int
         default: 0
