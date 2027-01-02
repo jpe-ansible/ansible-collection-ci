@@ -9,7 +9,10 @@ from types import SimpleNamespace
 import pytest
 from hatchet_work_loop_support import FakeContext, LoopVikunja, ready
 
-ATTEMPT = {"task": 7, "attempt": "a", "repo": "o/r", "title": "feat: add it", "summary": "Adds it.", "plan": "Goal: add it.", "until": "2999-01-01T00:00:00+00:00"}
+ATTEMPT = {
+    "task": 7, "attempt": "a", "repo": "o/r", "title": "feat: add it", "summary": "Adds it.", "plan": "Goal: add it.",
+    "until": "2999-01-01T00:00:00+00:00",
+}
 
 
 @pytest.fixture
