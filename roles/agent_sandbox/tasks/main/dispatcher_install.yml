@@ -191,7 +191,7 @@
   # task past the controller's 240-second task_timeout.
   timeout: "{{ agent_sandbox_dispatch_image_pull_timeout }}"
   async: "{{ agent_sandbox_dispatch_image_pull_timeout }}"
-  poll: 10
+  poll: 1
 
 - name: Read the dispatcher sources from the pinned job image
   ansible.builtin.command:

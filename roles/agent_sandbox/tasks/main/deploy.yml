@@ -383,7 +383,7 @@
   # pulling here keeps that out of the compose task below.
   timeout: "{{ agent_sandbox_image_pull_timeout }}"
   async: "{{ agent_sandbox_image_pull_timeout }}"
-  poll: 10
+  poll: 1
 
 - name: List containers left by an interrupted compose recreate
   ansible.builtin.command:
