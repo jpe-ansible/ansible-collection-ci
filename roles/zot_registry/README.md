@@ -5,7 +5,7 @@ OCI-native container registry, on a Debian LXC as a **read-only pull-through
 cache** for the public registries (`docker.io`, `ghcr.io`, `quay.io`) via the
 `sync` extension with `onDemand` caching. The first pull of an image fetches it
 from upstream and caches it locally; subsequent pulls are served from local
-storage.
+storage. Images in the Docker manifest format are stored as they are.
 
 Clients read without an account and cannot upload, overwrite or delete. Zot has
 no accounts here on purpose: as soon as one policy names a user, Zot answers
