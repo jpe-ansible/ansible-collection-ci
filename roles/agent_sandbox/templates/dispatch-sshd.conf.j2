@@ -25,7 +25,8 @@ Match User {{ agent_sandbox_allow_user }}
 {% if agent_sandbox_loop_access_enabled | bool %}
 Match User {{ agent_sandbox_loop_user }}
     AuthorizedKeysFile {{ agent_sandbox_loop_authorized_keys_file }}
-    AuthorizedPrincipalsFile {{ agent_sandbox_loop_authorized_keys_file }}-principals
+    # Without a principals file, a certificate must name this account.
+    AuthorizedPrincipalsFile none
     AuthenticationMethods publickey
     PasswordAuthentication no
     KbdInteractiveAuthentication no
