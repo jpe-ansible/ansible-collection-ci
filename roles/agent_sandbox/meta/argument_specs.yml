@@ -113,7 +113,7 @@ argument_specs:
       agent_sandbox_loop_authorized_keys:
         type: list
         elements: str
-        description: SSH public keys allowed to start or read dispatcher jobs.
+        description: SSH public keys allowed to start or read dispatcher jobs; empty where only certificates log in.
       agent_sandbox_loop_authorized_keys_file:
         type: path
         description: Authorized keys file used by the agent-loop account.

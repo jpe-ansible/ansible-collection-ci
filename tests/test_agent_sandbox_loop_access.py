@@ -138,6 +138,24 @@ def test_loop_account_is_off_by_default_and_all_account_tasks_are_gated():
     assert user["groups"] == ""
 
 
+def test_only_the_loop_account_takes_certificates_and_meets_its_command():
+    environment = jinja2.Environment()
+    environment.filters["bool"] = bool
+    rendered = environment.from_string(
+        (ROLE / "templates" / "dispatch-sshd.conf.j2").read_text(encoding="utf-8")
+    ).render(
+        agent_sandbox_dispatch_user="agent-dispatch",
+        agent_sandbox_allow_access_enabled=True,
+        agent_sandbox_allow_user="agent-allow",
+        agent_sandbox_loop_access_enabled=True,
+        agent_sandbox_loop_user="agent-loop",
+        agent_sandbox_loop_command="/usr/local/bin/agent-loop-ssh",
+    )
+    blocks = {block.split()[0]: block for block in rendered.split("Match User ")[1:]}
+    assert {user for user, block in blocks.items() if "AuthorizedPrincipalsFile none" not in block} == {"agent-loop"}
+    assert "ForceCommand /usr/local/bin/agent-loop-ssh\n" in blocks["agent-loop"]
+
+
 @pytest.mark.parametrize(
     ("variable", "writable_by_the_account"),
     [
