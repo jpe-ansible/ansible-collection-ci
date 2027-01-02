@@ -108,7 +108,8 @@ Set `hatchet_docker_work_loop_areas` to send the tasks of named repositories to 
 `repositories` list and may have `skills`, `docs` and `checks`. A skill is
 `{source: git+https://github.com/<owner>/<repo>@<commit>, path: <directory of its SKILL.md>}`. Areas need the sandbox's
 SSH host and its public host key, and a repository of an area cannot be on the OpenHands allowlist. The coder works in
-the sandbox without credentials; the worker publishes its patch as a pull request.
+the sandbox without credentials; the worker publishes its patch as a pull request. For that, each repository of an area
+needs the OpenBao path `github-merge/token/work-loop-merge-<owner>-<repository>`, with the owner in lower case.
 
 Set `hatchet_docker_work_loop_operator_slack_user` to the approving Slack user id to start the Socket Mode listener.
 It records `Yes`, `Yes, first`, and `Never` clicks
