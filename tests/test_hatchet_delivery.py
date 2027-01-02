@@ -141,7 +141,7 @@ def test_a_validated_pull_request_goes_live_and_its_task_closes_with_the_evidenc
 def test_without_a_query_a_second_check_run_proves_the_change(deliver):
     vikunja = deliver(TEXT.replace('proof: app_build_info{version=~".+"}\n', ""))
     assert deliver.world.starts == ["check", "converge", "check"] and vikunja.tasks[7]["done"]
-    assert "Check run 6 would change TASK [app : Stamp the run], TASK [app : Write the file]; check run 8 finds it done." in vikunja.texts(7)[0]
+    assert "Check run 6 would change TASK [app : Stamp the run] [host], TASK [app : Write the file] [host]; check run 8 finds it done." in vikunja.texts(7)[0]
 
 
 @pytest.mark.parametrize(
@@ -166,6 +166,16 @@ def test_each_pending_task_must_be_ok_in_the_second_check_run(deliver):
     deliver.world.shown = [CHANGED + second, DONE + second.replace("changed:", "skipping:")]
     vikunja = deliver("repo: o/r\nconverge: apps-site")
     assert not vikunja.tasks[7]["done"] and "Write the unit" in vikunja.texts(7)[0]
+
+
+def test_a_task_of_the_same_name_does_not_stand_in_for_a_pending_one(deliver):
+    skipped = DONE.replace("ok:", "skipping:")
+    deliver.world.shown = [CHANGED + DONE, skipped + DONE]
+    assert not deliver("repo: o/r\nconverge: apps-site").tasks[7]["done"]
+    deliver.world.shown, deliver.world.runs = [CHANGED + skipped, skipped + DONE], []
+    assert not deliver("repo: o/r\nconverge: apps-site").tasks[7]["done"]
+    deliver.world.shown, deliver.world.runs = [CHANGED + skipped, DONE + skipped], []
+    assert deliver("repo: o/r\nconverge: apps-site").tasks[7]["done"]
 
 
 @pytest.mark.parametrize("where", ["[host -> {}]", "[host] => (item={})"])

@@ -59,10 +59,14 @@ def check_output(state: dict) -> list[str]:
     return TASK.split(semaphore("get_task_raw_output", project_id=project, task_id=state["check"]))
 
 
-def results(parts: list[str], kind: str) -> set[tuple[str, ...]]:
-    """Return the task, host and, if there is one, the delegate and the loop item of each result: `changed` or `ok`."""
-    found = re.compile(rf"^{kind}: \[([^\] ]+)( -> [^\]]+)?\](?: => (\(item=.*\)))?", re.MULTILINE)
-    return {(part.split("\n", 1)[0].rstrip("* "), *where) for part in parts for where in found.findall(part)}
+def results(parts: list[str]) -> dict[str, list[str]]:
+    """Return the results of each task in their order, for each host with its delegate and loop item."""
+    found = re.compile(r"^(changed|ok|skipping): (\[[^\]]+\](?: => \(item=.*\))?)", re.MULTILINE)
+    told: dict[str, list[str]] = {}
+    for part in parts:
+        for result, where in found.findall(part):
+            told.setdefault(part.split("\n", 1)[0].rstrip("* ") + f" {where}", []).append(result)
+    return told
 
 
 def start_of(job: str, kind: str) -> dict:
@@ -144,25 +148,26 @@ def finished(state: dict) -> dict:
 def fits(state: dict) -> dict:
     """Ask the model whether the check run shows the planned change and nothing else."""
     parts = check_output(state)
-    output = "".join(part for part in parts if results([part], "changed"))
+    output = "".join(part for part in parts if "\nchanged: [" in part)
     if not 0 < len(output) <= MAX_OUTPUT:
         raise Stop(f"check run {state['check']} shows {len(output)} characters of changes, the judge reads 1 to {MAX_OUTPUT}")
     verdict = decide(CHECK, {"plan": state["plan"], "output": output})
     if verdict["verdict"] != "pass":
         raise Stop(f"check run {state['check']} does not fit the plan: {verdict['reason']}")
-    return {"fits": verdict["reason"], "before": state["check"], "pending": sorted(results(parts, "changed"))}
+    pending = {where: told for where, told in results(parts).items() if "changed" in told}
+    return {"fits": verdict["reason"], "before": state["check"], "pending": pending}
 
 
 def settled(state: dict) -> dict:
     """Return the evidence that a check run after the converge has nothing left to change."""
-    parts = check_output(state)
-    # A handler runs only after a change. A skipped task proves nothing, so each pending task must be ok now.
-    pending = {tuple(result) for result in state["pending"] if not result[0].startswith("RUNNING HANDLER")}
-    left = results(parts, "changed") | (pending - results(parts, "ok"))
+    after = results(check_output(state))
+    # A handler runs only after a change. Every other result must be the same as before, with each change now ok.
+    pending = {where: told for where, told in state["pending"].items() if not where.startswith("RUNNING HANDLER")}
+    left = {where for where, told in after.items() if "changed" in told}
+    left |= {where for where, told in pending.items() if after.get(where) != ["ok" if result == "changed" else result for result in told]}
     if left or not pending:
-        names = ", ".join(sorted({task for task, *_where in left}))
-        raise Stop(f"check run {state['check']} after the converge does not show the change as done: {names}")
-    shown = ", ".join(sorted({task for task, *_where in pending}))[:600]
+        raise Stop(f"check run {state['check']} after the converge does not show the change as done: {', '.join(sorted(left))}")
+    shown = ", ".join(sorted(pending))[:600]
     return {"evidence": f"Check run {state['before']} would change {shown}; check run {state['check']} finds it done."}
 
 
