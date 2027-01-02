@@ -61,6 +61,8 @@ def test_a_kind_the_planner_names_goes_to_the_operator(loop, capsys, kind):
     ("Add the secret.", "", "access"),
     ("Widen the policy.", "", "access"),
     ("Take the next major version.", "", "major"),
+    ("Take the next major version.", "1. Remove the old pin.", "major"),
+    ("How long to keep", "days: 30", "delete"),
 ])
 def test_a_word_of_an_excluded_kind_stops_the_start_but_not_an_approval(loop, capsys, words, plan, kind):
     vikunja = LoopVikunja({**new(f"{SIMPLE}<p>{words}</p>"), "labels": ("dev-job", "size:1")})
