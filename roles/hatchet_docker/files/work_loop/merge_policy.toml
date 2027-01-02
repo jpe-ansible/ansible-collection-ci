@@ -17,6 +17,10 @@ tests = ["molecule/**", "roles/*/molecule/**", "tests/**"]
 prose = ["README.md", "changelogs/**", "docs/**", "roles/*/README.md", "roles/*/docs/**"]
 guard = ["roles/agent_sandbox/**", "roles/hatchet_docker/**", "tests/**/conftest.py", "tests/sanity/**"]
 
+# More `code` patterns for one repository, whose files have another layout.
+[code]
+"jpe-nix/nix-hermes" = ["data/skills/**", "lib/*.nix"]
+
 # Beginnings of words, in lower case; a space at the end makes it the whole word.
 # Punctuation and underscores count as spaces.
 [terms]

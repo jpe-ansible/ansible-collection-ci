@@ -225,7 +225,7 @@ class DevJobs:
             return send_back([verdict["reason"]])
         if pull_state(owner, repo, result["pr"])[::2] != ("success", head):
             return reconcile("pending")
-        found = {"diff": excluded_change(diff), "reviewer": verdict["excluded"].replace("none", "")}
+        found = {"diff": excluded_change(diff, result["repo"]), "reviewer": verdict["excluded"].replace("none", "")}
         for source, kind in found.items():
             if kind:
                 emit(ctx, {"event": "refused", "run": run, "task": job["id"], "kind": kind, "by": source, "pull_request": url})
