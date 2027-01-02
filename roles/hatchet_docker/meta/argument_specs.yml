@@ -195,7 +195,8 @@ argument_specs:
         type: dict
         default: {}
         description: >-
-          Area names mapped to repositories and optional skills, docs, and checks for sandbox coding jobs.
+          Area names mapped to repositories and optional skills, docs, checks, converge job and proof for sandbox
+          coding jobs.
       hatchet_docker_work_loop_sandbox_host:
         type: str
         default: ""
@@ -204,6 +205,10 @@ argument_specs:
         type: str
         default: ""
         description: OpenSSH public host key pinned by the work-loop worker for the sandbox.
+      hatchet_docker_work_loop_metrics_url:
+        type: str
+        default: "https://vmauth.{{ ingress_domain }}"
+        description: Base URL of the metrics API that answers the proof query of a delivered task.
       hatchet_docker_work_loop_audit_task:
         type: int
         default: 0

@@ -94,7 +94,7 @@ Hatchet never points at one by accident.
 
 ## Work-loop worker
 
-The optional `work-loop-worker` runs three loop workflows (dispatch, audit and dev-job) and one workflow per fan-out
+The optional `work-loop-worker` runs four loop workflows (dispatch, audit, dev-job and delivery) and one workflow per fan-out
 catalog entry. The worker package lives in `files/work_loop/`. It is off by default
 (`hatchet_docker_work_loop_enabled: false`). When enabled, the role requires a judgment model, the audit task id, the
 OpenHands project id, a repository allowlist, the topics the loop leaves out, the keys in
@@ -110,6 +110,14 @@ Set `hatchet_docker_work_loop_areas` to send the tasks of named repositories to 
 SSH host and its public host key, and a repository of an area cannot be on the OpenHands allowlist. The coder works in
 the sandbox without credentials; the worker publishes its patch as a pull request. For that, each repository of an area
 needs the OpenBao path `github-merge/token/work-loop-merge-<owner>-<repository>`, with the owner in lower case.
+
+`delivery` takes a pull request of an area from its passing verdict to a closed task: merge of the judged head, release,
+check run, comparison with the plan, real run, proof, and the evidence on the task. The task text may hold
+`proof: <PromQL>`, a query without an answer before the change, and `converge: <job>` in place of the `converge` of its
+area. Without `proof:`, a second check run is the proof: each task that the first one would change must now be ok for
+every host and item, and nothing may be left to change. An empty `converge` starts no job, so the task needs its `proof:`. An area may have
+`proof: {query, expected}`, a reading of its health. The jobs need signed start addresses in the OpenBao record
+`config/semaphore/work-loop`. A step that does not end well blocks the task with the reason.
 
 Set `hatchet_docker_work_loop_operator_slack_user` to the approving Slack user id to start the Socket Mode listener.
 It records `Yes`, `Yes, first`, and `Never` clicks
@@ -141,7 +149,7 @@ report names the reason for each: `a draft`, `no success from <check>`. It also 
 `dev-job:blocked`, with the reason and the day it was blocked. Nothing is dispatched while five open tasks carry
 the label `review`, so finished pull requests are read before new ones start.
 
-`hatchet_docker_work_loop_dispatch_paused` pauses all three loop workflows. Fan-outs run on.
+`hatchet_docker_work_loop_dispatch_paused` pauses dispatch, audit and dev-job, so no delivery starts. A running delivery and the fan-outs go on.
 
 ### Fan-out catalog
 

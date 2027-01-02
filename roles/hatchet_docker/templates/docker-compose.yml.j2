@@ -119,6 +119,7 @@ services:
       WORK_LOOP_AREAS: {{ hatchet_docker_work_loop_areas | to_json | replace('$', '$$') | to_json }}
       WORK_LOOP_SANDBOX_HOST: {{ hatchet_docker_work_loop_sandbox_host | replace('$', '$$') | to_json }}
       WORK_LOOP_SANDBOX_HOST_KEY: {{ hatchet_docker_work_loop_sandbox_host_key | replace('$', '$$') | to_json }}
+      WORK_LOOP_METRICS_URL: "{{ hatchet_docker_work_loop_metrics_url | replace('$', '$$') }}"
       WORK_LOOP_AUDIT_TASK: "{{ hatchet_docker_work_loop_audit_task }}"
       WORK_LOOP_MAX_RUNS: "{{ hatchet_docker_work_loop_max_runs }}"
       WORK_LOOP_DISPATCH_PAUSED: "{{ hatchet_docker_work_loop_dispatch_paused | bool | lower }}"

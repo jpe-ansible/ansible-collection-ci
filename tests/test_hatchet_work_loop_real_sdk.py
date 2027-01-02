@@ -78,6 +78,7 @@ def test_work_loop_workflows_use_the_pinned_real_sdk(monkeypatch):
         worker = importlib.import_module("work_loop.worker")
 
         coder, coder_start, coder_check = worker.CODER_JOBS
+        delivery, delivery_read, delivery_write = worker.DELIVERY_JOBS
         workflows = (
             (worker.fanouts[0], "fanout-coding", [], []),
             (worker.fanouts[1], "fanout-triage", ["26 * * * *"], []),
@@ -90,6 +91,7 @@ def test_work_loop_workflows_use_the_pinned_real_sdk(monkeypatch):
             (worker.audit, "work-loop-audit", ["11 */2 * * *"], []),
             (worker.approve, "work-loop-approve", [], []),
             (worker.score, "work-loop-score", ["41 * * * *"], []),
+            (delivery, "work-loop-delivery", [], []),
         )
         for workflow, name, crons, events in workflows:
             config = workflow._config
@@ -117,6 +119,8 @@ def test_work_loop_workflows_use_the_pinned_real_sdk(monkeypatch):
         assert coder_check._task._execution_timeout == timedelta(minutes=4)
         assert coder._task._retries == 2
         assert coder._task._execution_timeout == timedelta(hours=2)
+        assert (delivery._task._retries, delivery_read._task._retries, delivery_write._task._retries) == (2, 3, 0)
+        assert delivery._task._concurrency[0].expression == "string(input.task)"
         assert worker.dev_job_item._task._concurrency[0].expression == "string(input.id)"
         steps = (worker.dispatch, worker.audit, worker.dev_job_run, worker.dev_job_item, worker.fanout_item)
         assert {step._task._execution_timeout for step in steps} == {timedelta(minutes=15)}
