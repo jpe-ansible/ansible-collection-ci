@@ -5,6 +5,7 @@
   gather_facts: false
   vars:
     openbao_platform_env_doc: {}
+    agent_sandbox_opencode_context_tokens: 4096
   tasks:
     - name: Include agent_sandbox role
       ansible.builtin.include_role:

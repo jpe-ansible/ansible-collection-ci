@@ -13,6 +13,7 @@
       host.name: sandbox-fixture
       deployment.environment.name: test
     ingress_domain: example.invalid
+    agent_sandbox_opencode_context_tokens: 4096
     _dispatch_templates: "{{ playbook_dir }}/../../../roles/agent_sandbox/templates"
     _dispatch_state_task: >-
       {{ (lookup('file', playbook_dir ~ '/../../../roles/agent_sandbox/tasks/main/deploy.yml')

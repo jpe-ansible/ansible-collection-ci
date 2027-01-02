@@ -71,6 +71,7 @@ def rendered_dispatch_profile(tofu_data: dict, **overrides) -> str:
             },
             "agent_sandbox_dispatch_repo_allowlist": ["example-org"],
             "agent_sandbox_git_mirror_url": "https://mirror.example.invalid/public",
+            "agent_sandbox_opencode_context_tokens": 4096,
             "ingress_domain": "example.invalid",
             "tofu_data": tofu_data,
         }

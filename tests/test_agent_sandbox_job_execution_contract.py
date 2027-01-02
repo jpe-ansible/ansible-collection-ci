@@ -9,7 +9,7 @@ def test_default_and_mount_contract(sources):
     """Verify default settings, template exports, and container argument ordering."""
     # Verify default values
     assert DEFAULTS["agent_sandbox_job_github_write"] is False
-    assert DEFAULTS["agent_sandbox_opencode_context_tokens"] == 98304
+    assert "agent_sandbox_opencode_context_tokens" not in DEFAULTS
     assert DEFAULTS["agent_sandbox_opencode_output_tokens"] == 8192
     assert DEFAULTS["agent_sandbox_job_backstop_seconds"] == 14400
     assert DEFAULTS["agent_sandbox_zcode_first_response_seconds"] == 300

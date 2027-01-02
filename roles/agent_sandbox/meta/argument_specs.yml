@@ -235,6 +235,7 @@ argument_specs:
         description: Whether jobs may request a GitHub write token.
       agent_sandbox_opencode_context_tokens:
         type: int
+        required: true
         description: Context token limit configured for OpenCode jobs.
       agent_sandbox_opencode_output_tokens:
         type: int
