@@ -115,10 +115,14 @@ holds one judgment's `prompt` and `[schema]`. The worker reads and writes Vikunj
 in its text, and no label that stops it, such as `needs:info`. A change that deletes data, touches a firewall, a login
 or a permission, moves to a major version, or belongs to a client is never approved by the loop. The worker
 logs the event `refused` with the kind. When the planner names the kind, the task gets the label `operator:step`. When
-only the word list in `start_rules.py` hits, the task waits for an approval like any other.
-The same kinds are read once more from the paths and changed lines of the finished pull request, and so is one more: a
-change to what checks or steers the loop itself, such as a workflow, a lint rule or a removed assertion. After a hit the
-worker logs `refused`, and a pass gives the task only the label `review`, without `dev-job:validated`.
+only a term of `delete`, `firewall`, `access` or `major` in `merge_policy.toml` stands in the text, the task waits for
+an approval like any other.
+
+`merge_policy.toml` also says which files of a finished pull request the loop may merge. A person merges the rest: a file
+outside the listed paths, a diff that cannot be read, a changed or removed test line, a changed or removed line with a
+version or, outside a comment, with a number or an on/off value, a changed or special file mode, a line with a listed
+term, and every change for which the validating model names a kind. The worker logs `refused`, and a pass gives the task
+only the label `review`, without `dev-job:validated`. The comment of a pass names the commit that was read; only that commit may be merged.
 
 Everything that follows a rule is code. `dispatch` hands the ready tasks with the highest priority, then the oldest, to
 OpenHands while fewer runs than the limit are open; a run without a result counts as open for 75 minutes, then
