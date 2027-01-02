@@ -105,7 +105,7 @@ def test_start_drops_controls_and_bounds_the_utf8_prompt(monkeypatch):
 
     def ask(command):
         seen.append(command)
-        return {"id": "j-0123456789abcdef"}
+        return {"job": "j-0123456789abcdef"}
 
     monkeypatch.setattr(sandbox, "ask", ask)
     prompt = "--first\x00second\tline\n" + "é" * 10000

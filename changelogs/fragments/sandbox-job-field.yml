@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - hatchet_docker - Read the id of a sandbox job from the field C(job) that the dispatcher returns.

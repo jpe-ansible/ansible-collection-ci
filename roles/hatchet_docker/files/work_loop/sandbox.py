@@ -56,7 +56,7 @@ def start(repo: str, brief: str) -> str:
     """Start one trusted local coding job with a bounded, shell-safe prompt."""
     command = shlex.join(["start", "--profile", "trusted-local", "qwen-code-local", repo, _safe_prompt(brief)])
     answer = ask(command)
-    job = answer.get("id", "")
+    job = answer.get("job", "")
     if not JOB_ID.fullmatch(job):
         raise ValueError("sandbox returned an invalid job id")
     return job
