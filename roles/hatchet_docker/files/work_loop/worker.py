@@ -1,7 +1,7 @@
 """Hatchet worker for the Vikunja-to-OpenHands work loop.
 
-Three workflows run the loop: dispatch, audit and dev-job. Each file in fanout/ adds one more workflow, which runs the
-shared fanout-item task once per listed Vikunja task. Rules are code; every judgment is one schema-bound model call.
+Four workflows run the loop: dispatch, audit, dev-job and delivery. Each file in fanout/ adds one.
+Rules are code; every judgment is one schema-bound model call.
 """
 
 import asyncio
@@ -15,6 +15,7 @@ from typing import Any
 from uuid import uuid4
 
 from coder_job import CODER_JOBS, REPOS, start_coder
+from delivery import DELIVERY_JOBS, start_delivery
 from dev_job import DevJobs, dispatch_comment, is_running, job_state
 from github_audit import PR_URL, count_outcomes, pull_state
 from hatchet_client import hatchet
@@ -204,7 +205,10 @@ def dev_job_run(input: dict[str, Any] | None, ctx: Context) -> dict:
     retries=0,
 )
 def dev_job_item(input: dict[str, Any], ctx: Context) -> dict:
-    return run_workflow("dev-job", ctx, lambda ctx, run: DevJobs(judge, REPOS).step(int(input["id"]), ctx, run))
+    result = run_workflow("dev-job", ctx, lambda ctx, run: DevJobs(judge, REPOS).step(int(input["id"]), ctx, run))
+    if result:
+        start_delivery(int(input["id"]))
+    return result
 
 
 @hatchet.task(
@@ -323,9 +327,8 @@ fanouts = [fan_out(name, entry) for name, entry in FANOUTS.items()]
 
 
 def main() -> None:
-    jobs = [dispatch, audit, dev_job_run, dev_job_item, *CODER_JOBS]
-    workflows = [*jobs, fanout_item, fanout_snapshot, approve, score, *fanouts]
-    worker = hatchet.worker("work-loop-worker", workflows=workflows, slots=12)
+    loop = [dispatch, audit, dev_job_run, dev_job_item, *CODER_JOBS, *DELIVERY_JOBS, approve, score]
+    worker = hatchet.worker("work-loop-worker", workflows=[*loop, fanout_item, fanout_snapshot, *fanouts], slots=12)
     if os.environ.get("WORK_LOOP_OPERATOR_SLACK_USER"):
         Thread(target=listen, args=(lambda click: approve.run(click, wait_for_result=False),), daemon=True).start()
     worker.start()
