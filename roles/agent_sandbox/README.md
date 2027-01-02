@@ -142,8 +142,8 @@ state record under `agent_sandbox_allowlist_log_file`.
 
 The restricted `agent-loop` account has its own SSH identity. Set
 `agent_sandbox_loop_access_enabled`. It logs in with a key listed in
-`agent_sandbox_loop_authorized_keys`, or with a certificate for a principal that
-the host's own sshd configuration lists for this account. Both accept only
+`agent_sandbox_loop_authorized_keys`, or with a certificate for a principal of
+the account's own name, signed by a CA that the host's sshd trusts. Both accept only
 trusted-local `qwen-code-local` job starts and job status reads.
 
 Dispatcher jobs use `agent_sandbox_job_github_write: false` by default. They
