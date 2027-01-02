@@ -99,7 +99,7 @@ def test_an_error_and_a_timeout_both_end_the_attempt_as_failed(coder_job, vikunj
     assert result["status"] == parsed(vikunja)["status"] == "failed" and reason in parsed(vikunja)["reason"]
 
 
-def test_a_coder_that_does_not_start_ends_the_attempt_at_once(coder_job, vikunja, monkeypatch):
+def test_a_coder_that_does_not_start_ends_the_attempt_for_good(coder_job, vikunja, monkeypatch):
     def run(_attempt, wait_for_result):
         raise ConnectionError
 
@@ -109,3 +109,7 @@ def test_a_coder_that_does_not_start_ends_the_attempt_at_once(coder_job, vikunja
     coder_job.start_coder(7, plan, FakeContext())
 
     assert parsed(vikunja)["reason"] == "the coder did not start: ConnectionError"
+
+    monkeypatch.setattr(coder_job.sandbox, "publish", lambda *_args: pytest.fail("a failed attempt publishes nothing"))
+    monkeypatch.setattr(coder_job.sandbox, "status", lambda _job: {"state": "succeeded", "output": "patch"})
+    assert coder_job.coder_check({**ATTEMPT, "job": "j-0123456789abcdef"}, FakeContext())["ended"]

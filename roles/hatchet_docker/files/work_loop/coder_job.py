@@ -52,11 +52,16 @@ def start_coder(task_id: int, comment: str, ctx: Context) -> None:
             finish(attempt, ctx, "failed", f"the coder did not start: {type(error).__name__}")
 
 
+def has_result(input: dict[str, Any]) -> bool:
+    """Return whether the attempt has its result comment."""
+    found = (RESULT.fullmatch(note["text"]) for note in notes(int(input["task"])))
+    return any(match and match[4] == input["attempt"] for match in found)
+
+
 def finish(input: dict[str, Any], ctx: Context, status: str, reason: str, url: str = "none", head: str = "none") -> dict:
     """Write the result comment that the dev-job workflow reads."""
     reason = " ".join(str(reason).split())[:200] or "no reason given"
-    written = [match[4] for note in notes(int(input["task"])) if (match := RESULT.fullmatch(note["text"]))]
-    if input["attempt"] not in written:  # a retry follows a write whose answer got lost
+    if not has_result(input):  # a retry follows a write whose answer got lost
         line = (
             f"openhands:{status} {url} task={input['task']} attempt={input['attempt']} repo={input['repo']} "
             f"head={head} reason={reason}"
@@ -113,6 +118,8 @@ def coder_check(input: dict[str, Any], ctx: Context) -> dict:
         return finish(input, ctx, "failed", f"the sandbox job took longer than {LIMIT}")
     if state != "succeeded" or not answer.get("output"):
         return finish(input, ctx, "failed", answer.get("reason") or f"the sandbox job ended as {state} without a patch")
+    if has_result(input):  # the first result is final: a coder whose start got no answer runs on after a recorded failure
+        return {"ended": True}
     url, head = sandbox.publish(input["repo"], int(input["task"]), input["title"], input["summary"], answer["output"])
     return finish(input, ctx, "done", "patch published", url, head)
 
