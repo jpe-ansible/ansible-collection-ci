@@ -161,12 +161,20 @@ def test_a_second_check_run_that_does_not_find_the_change_on_every_host_proves_n
     assert not vikunja.tasks[7]["done"] and "check run 8 after the converge does not show the change" in vikunja.texts(7)[0]
 
 
-@pytest.mark.parametrize("other", ["[host -> second]", "[host] => (item=b)"])
-def test_a_result_for_another_target_or_item_proves_nothing(deliver, other):
-    first = other.replace("second", "first").replace("=b", "=a")
-    deliver.world.shown = [CHANGED.replace("[host]", first), DONE.replace("[host]", other)]
+def test_each_pending_task_must_be_ok_in_the_second_check_run(deliver):
+    second = CHANGED.replace("Write the file", "Write the unit")
+    deliver.world.shown = [CHANGED + second, DONE + second.replace("changed:", "skipping:")]
+    vikunja = deliver("repo: o/r\nconverge: apps-site")
+    assert not vikunja.tasks[7]["done"] and "Write the unit" in vikunja.texts(7)[0]
+
+
+@pytest.mark.parametrize("where", ["[host -> {}]", "[host] => (item={})"])
+def test_each_target_and_item_needs_its_own_result(deliver, where):
+    pending = "".join(CHANGED.replace("[host]", where.format(name)) for name in "ab")
+    done = pending.replace("changed:", "ok:")
+    deliver.world.shown = [pending, done.replace("ok: " + where.format("b"), "skipping: [host]")]
     assert not deliver("repo: o/r\nconverge: apps-site").tasks[7]["done"]
-    deliver.world.shown, deliver.world.runs = [CHANGED.replace("[host]", first), DONE.replace("[host]", first)], []
+    deliver.world.shown, deliver.world.runs = [pending, done], []
     assert deliver("repo: o/r\nconverge: apps-site").tasks[7]["done"]
 
 

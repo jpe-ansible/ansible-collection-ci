@@ -114,8 +114,8 @@ needs the OpenBao path `github-merge/token/work-loop-merge-<owner>-<repository>`
 `delivery` takes a pull request of an area from its passing verdict to a closed task: merge of the judged head, release,
 check run, comparison with the plan, real run, proof, and the evidence on the task. The task text may hold
 `proof: <PromQL>`, a query without an answer before the change, and `converge: <job>` in place of the `converge` of its
-area. Without `proof:`, a second check run is the proof: on every host, a task that the first one would change must now
-be ok, and no new change may show. An empty `converge` starts no job, so the task needs its `proof:`. An area may have
+area. Without `proof:`, a second check run is the proof: each task that the first one would change must now be ok for
+every host and item, and no new change may show. An empty `converge` starts no job, so the task needs its `proof:`. An area may have
 `proof: {query, expected}`, a reading of its health. The jobs need signed start addresses in the OpenBao record
 `config/semaphore/work-loop`. A step that does not end well blocks the task with the reason.
 

@@ -154,17 +154,17 @@ def fits(state: dict) -> dict:
 
 
 def settled(state: dict) -> dict:
-    """Return the evidence that a check run after the converge finds the change of the one before it on every host."""
+    """Return the evidence that a check run after the converge finds every pending change of the one before it done."""
     parts, before = check_output(state), {tuple(result) for result in state["pending"]}
-    after, now_ok = results(parts, "changed"), results(parts, "ok")
-    gone = before - after
-    tasks = {task for task, *_where in gone}
-    # A skipped task proves nothing, so each host needs a task that was pending and is ok now.
-    unproven = {host for _task, host, *_rest in gone} - {host for _task, host, *_rest in gone & now_ok}
-    if not gone or after - before or tasks & {task for task, *_where in after} or unproven:
-        left = ", ".join(sorted({task for task, *_where in after} | unproven))
+    after = results(parts, "changed")
+    # A handler runs only after a change. A skipped task proves nothing, so each task must be ok now.
+    gone = {result for result in before - after if not result[0].startswith("RUNNING HANDLER")}
+    open_tasks = {task for task, *_where in (after - before) | (gone - results(parts, "ok"))}
+    open_tasks |= {task for task, *_where in gone} & {task for task, *_where in after}
+    if not gone or open_tasks:
+        left = ", ".join(sorted(open_tasks or {task for task, *_where in after}))
         raise Stop(f"check run {state['check']} after the converge does not show the change as done: {left}")
-    shown = ", ".join(sorted({task for task, *_where in gone & now_ok}))[:600]
+    shown = ", ".join(sorted({task for task, *_where in gone}))[:600]
     return {"evidence": f"Check run {state['before']} would change {shown}; check run {state['check']} finds it done."}
 
 
