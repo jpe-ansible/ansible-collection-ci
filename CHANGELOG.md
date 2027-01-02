@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.37.1](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.37.0...v0.37.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **agent_sandbox:** name the certificate principal of the loop account ([#268](https://github.com/jpe-ansible/ansible-collection-ci/issues/268)) ([0214f20](https://github.com/jpe-ansible/ansible-collection-ci/commit/0214f20a4174a9c9795552cbc11164671d46cabf))
+* **hatchet_docker:** read job runs through the server semaphore_write ([#269](https://github.com/jpe-ansible/ansible-collection-ci/issues/269)) ([c2ec5ee](https://github.com/jpe-ansible/ansible-collection-ci/commit/c2ec5eec430b16fa03b41173406769090e82b8db))
+* **hatchet_docker:** read job runs through the server the router offers ([c2ec5ee](https://github.com/jpe-ansible/ansible-collection-ci/commit/c2ec5eec430b16fa03b41173406769090e82b8db))
+
 ## [0.37.0](https://github.com/jpe-ansible/ansible-collection-ci/compare/v0.36.0...v0.37.0) (2027-01-02)
 
 
